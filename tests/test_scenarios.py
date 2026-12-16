@@ -312,7 +312,7 @@ def _scripted(q: dict, h, sessions) -> list:
         ],
         "eau-semaine": [
             [("tool", "get_consommation", {"periode": "semaine"})],
-            [f"{h.litres} L cette semaine (arrosage et circulation NFT)."],
+            [f"{h.litres} L cette semaine (arrosage ; le NFT tourne en circuit fermé)."],
         ],
     }  # fmt: skip
     return steps[q["id"]]
@@ -370,7 +370,8 @@ def test_greenhouse_unaffected_when_the_llm_is_unavailable(hist):
     agent = Agent(sessions, ScriptedLLM([AgentIndisponible("clé API refusée (401)")]),
                   clock=lambda: h.now)  # fmt: skip
     events = list(agent.chat("Pourquoi la ventilation a tourné ?"))
-    assert events[-1]["type"] == "erreur" and "indisponible" in events[-1]["message"]
+    assert [e["type"] for e in events[-2:]] == ["erreur", "fin"]
+    assert "indisponible" in events[-2]["message"]
     with sessions() as s:
         assert s.scalars(select(m.Decision.id)).all() == before
 
@@ -411,3 +412,9 @@ def test_validated_proposals_go_through_the_controller(hist):
     assert any(isinstance(s, ActuatorState) and s.action == "pwm" for s in states)
     assert sum(1 for d in after.decisions if d.id == pompe and d.statut == "bloquee_securite") == 1
     assert out_of_limits(sessions) == []
+
+
+def test_muted_probe_cuts_the_heating():
+    """docs/18 C1: cold night, the air node goes silent while the zone is heated."""
+    res = verifier(run_fast(Scenario.load("sonde_muette_chauffage")))
+    assert res.ok, res.ecarts

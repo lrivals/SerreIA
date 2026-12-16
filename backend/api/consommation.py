@@ -1,7 +1,7 @@
 """Consumption (docs/09 §5, docs/12 §2.4): energy, water, inputs and light, estimated from
 the actuator states (`backend/consumption.py`) until a power meter is declared."""
 
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter
@@ -13,6 +13,13 @@ from .deps import Db, Now
 from .mesures import zone_setpoints_db
 
 router = APIRouter(tags=["consommation"])
+
+
+@router.get("/horloge")
+def horloge(now: Now) -> dict[str, datetime]:
+    """Time of the greenhouse. Not the one of the browser with a simulated greenhouse
+    (scenario, accelerated) or on a frozen history: "the last 24 h" start from here."""
+    return dict(maintenant=now)
 
 
 @router.get("/consommation")

@@ -108,6 +108,29 @@ void test_pump_safety() {
   TEST_ASSERT_EQUAL(Verdict::Ok, checkCommand("pompe_nutri", c, 300, true));  // off toujours
 }
 
+void test_heating_deadline() {
+  Command c;
+  parse(R"({"action":"on"})", c);  // sans durée : bornée quand même
+  TEST_ASSERT_EQUAL_FLOAT(7200.0f, effectiveDuration("chauffage", c, 7200));
+  TEST_ASSERT_TRUE(std::isnan(effectiveDuration("ventilo", c, 7200)));
+  parse(R"({"action":"on","duree_s":1800})", c);
+  TEST_ASSERT_EQUAL_FLOAT(1800.0f, effectiveDuration("chauffage", c, 7200));
+  parse(R"({"action":"on","duree_s":90000})", c);
+  TEST_ASSERT_EQUAL_FLOAT(7200.0f, effectiveDuration("chauffage", c, 7200));
+  parse(R"({"action":"off"})", c);
+  TEST_ASSERT_TRUE(std::isnan(effectiveDuration("chauffage", c, 7200)));
+
+  const uint32_t until = deadlineMs(1000, 7200);
+  TEST_ASSERT_FALSE(expired(1000 + 7199000u, until));
+  TEST_ASSERT_TRUE(expired(1000 + 7200000u, until));
+  TEST_ASSERT_FALSE(expired(5000, deadlineMs(1000, NAN)));  // sans échéance
+  // millis() repasse par zéro avant l'échéance
+  const uint32_t late = deadlineMs(UINT32_MAX - 1000u, 10);
+  TEST_ASSERT_FALSE(expired(UINT32_MAX, late));
+  TEST_ASSERT_TRUE(expired(9500, late));
+  TEST_ASSERT_NOT_EQUAL(0u, deadlineMs(UINT32_MAX - 999u, 1));  // 0 veut dire « aucune »
+}
+
 // --- mode dégradé, sondes de sol ------------------------------------------------------
 
 void test_degraded_plan() {
@@ -137,6 +160,7 @@ int main() {
   RUN_TEST(test_ld2450_resyncs_on_garbage_and_rejects_bad_footer);
   RUN_TEST(test_parse_command);
   RUN_TEST(test_pump_safety);
+  RUN_TEST(test_heating_deadline);
   RUN_TEST(test_degraded_plan);
   RUN_TEST(test_soil_percent);
   return UNITY_END();

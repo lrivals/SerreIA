@@ -431,6 +431,20 @@ qui lance localement ce que fait la CI. **Effort** : S.
 Q1 précède toute installation en serre réelle. Q2 précède l'essai de 7 jours sans intervention
 ([07](07-roadmap.md)). Q3 et Q4 peuvent avancer en parallèle.
 
+### État du lot Q1 (15/12/2026)
+
+| Item | État |
+|---|---|
+| C1 | ✅ ordre borné et renouvelé, coupure sur sonde muette, échéance dans le firmware, scénario `sonde_muette_chauffage` |
+| C2 | ✅ isolation par zone **et par étape** (la sécurité d'une zone survit à une règle cassée), alerte, watchdog |
+| C5 | ✅ les 5 constats (2, 4 et 5 étaient prévus en Q3) |
+| D5 | ✅ id d'alerte haché sur `(zone, ts, niveau, source, message)` (le contrat n'a pas de clé), thread d'écriture, configuration relue toutes les 60 s, `perdus` avec alerte. `perdus` n'est pas encore exposé par l'API (A5) |
+| A3 | ✅ mise à jour conditionnelle, commit puis publication, statut jamais rétrogradé, nouvel essai sur la version de configuration. Vérifié aussi sur TimescaleDB (`make test-pg`) |
+| G1 | ✅ `erreur` puis `fin` toujours émis, trace dans le journal, appel illisible rendu au modèle sans rejouer le texte |
+| O1 | 🔄 `.github/workflows/ci.yml` écrit, validé par actionlint, commandes passées en local ; **jamais exécuté sur GitHub** (rien n'est poussé) |
+| O2 | 🔄 `edge/deploy.sh` (tag, santé, retour arrière, porte), testé sur un dépôt jetable avec un faux `systemctl` ; à essayer sur le Pi |
+| V7 | 🔄 `--check` compare le code des cellules et laisse de côté sorties et paramètres : les notebooks exécutés gardent leurs sorties. `CLF_RUN` fixé dans le notebook 05 : avec le lot détection ([15](15-ameliorations-detection.md)) |
+
 ## 12. Ce qui demande le matériel
 
 Ces points restent hors de ce plan :

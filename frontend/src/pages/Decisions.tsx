@@ -1,7 +1,7 @@
 // Decision log (docs/12 §2.5): filterable list; a row opens the decision record.
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useDecisions } from "@/api/hooks";
+import { useDecisions, useMaintenant } from "@/api/hooks";
 import { Empty, ErrorBox, Loading, NiveauBadge, PageTitle, StatutBadge } from "@/components/common";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
@@ -24,14 +24,18 @@ export function Decisions() {
     setParams(next, { replace: true });
   };
   const periode = get("periode") || "7 j";
-  const debut = useMemo(() => new Date(Date.now() - PERIODES[periode] * 3600_000).toISOString(), [periode]);
-  const { data, isLoading, error } = useDecisions({
+  const maintenant = useMaintenant();
+  const debut = useMemo(
+    () => (maintenant === undefined ? undefined : new Date(maintenant - PERIODES[periode] * 3600_000).toISOString()),
+    [maintenant, periode],
+  );
+  const { data, isPending, error } = useDecisions({
     zone: get("zone") || undefined,
     type: get("type") || undefined,
     statut: get("statut") || undefined,
     debut,
     limit: 1000,
-  });
+  }, debut !== undefined);
   const rows = (data ?? []).filter(
     (d) =>
       (!get("emplacement") || d.emplacements.includes(get("emplacement"))) &&
@@ -71,7 +75,7 @@ export function Decisions() {
           ))}
         </Select>
       </div>
-      {isLoading && <Loading />}
+      {isPending && <Loading />}
       {error && <ErrorBox error={error} />}
       {data && (
         <Card>

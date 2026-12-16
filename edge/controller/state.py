@@ -8,6 +8,7 @@ time above a humidity threshold, 12 h mean temperature, natural DLI of the day�
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from typing import Literal
 
 from common.mqtt import (
     ActuatorState,
@@ -54,6 +55,15 @@ class Pending:
 
 
 @dataclass
+class Episode:
+    """A cause followed over time (docs/18 C5): it starts on the entry threshold, holds
+    on a wider one and only ends after a delay without the cause."""
+
+    vu: datetime  # last time the cause was there
+    image_id: str | None = None  # last confirming capture already decided
+
+
+@dataclass
 class ZoneState:
     zone: str
     readings: dict[Key, SensorReading] = field(default_factory=dict)
@@ -61,12 +71,18 @@ class ZoneState:
     actuators: dict[str, ActuatorState] = field(default_factory=dict)
     pending: dict[str, Pending] = field(default_factory=dict)
     last_on: dict[str, datetime] = field(default_factory=dict)  # last "on" sent per actuator
+    last_off: dict[str, datetime] = field(default_factory=dict)  # last on → off (`etat/`)
     owner: dict[str, str] = field(default_factory=dict)  # rule that switched an actuator on
+    # Another rule that needs the actuator on as it is: actuator -> (rule id, until).
+    co_owner: dict[str, tuple[str, datetime]] = field(default_factory=dict)
     rule_fired: dict[str, datetime] = field(default_factory=dict)  # last decision per rule id
     # Temporary setpoint changes decided by a rule: name -> (delta, until), docs/10 §5.
     consignes: dict[str, tuple[float, datetime]] = field(default_factory=dict)
     vision: deque[VisionResult] = field(default_factory=deque)
     spells: dict[float, Spell] = field(default_factory=dict)  # humidity threshold -> spell
+    episodes: dict[str, Episode] = field(default_factory=dict)  # see `follow`
+    first_tick: datetime | None = None  # first time the safety level watched the zone
+    heating_cut: bool = False  # heating cut on a muted temperature, until it comes back
     dli: float = 0.0  # mol/m², measured light of the current local day
     dli_day: object = None
     _last_lux: tuple[datetime, float] | None = None
@@ -101,6 +117,8 @@ class ZoneState:
         self._last_lux = (r.ts, r.valeur)
 
     def on_state(self, actuator: str, s: ActuatorState) -> None:
+        if s.action == "off" and self.actuator_on(actuator):
+            self.last_off[actuator] = s.ts
         self.actuators[actuator] = s
         h = self.history.setdefault(f"etat_{actuator}", deque())  # forecast input
         h.append((s.ts, self.actuator_level(actuator)))
@@ -111,6 +129,7 @@ class ZoneState:
             del self.pending[actuator]
         if s.action == "off":
             self.owner.pop(actuator, None)
+            self.co_owner.pop(actuator, None)
 
     def on_vision(self, r: VisionResult) -> None:
         self.vision.append(r)
@@ -153,6 +172,37 @@ class ZoneState:
     def mean(self, sensor: str, now: datetime, window: timedelta) -> float | None:
         values = self.recent(sensor, now, window)
         return sum(values) / len(values) if values else None
+
+    def last_usable(self, sensor: str) -> datetime | None:
+        """Time of the last reading of the zone that was not an `erreur`."""
+        h = self.history.get(sensor)
+        return h[-1][0] if h else None
+
+    def episode_open(self, key: str, now: datetime, fin_s: float) -> bool:
+        ep = self.episodes.get(key)
+        return ep is not None and (now - ep.vu).total_seconds() <= fin_s
+
+    def follow(
+        self, key: str, now: datetime, cause: bool, fin_s: float, image_id: str | None = None
+    ) -> Literal["cause", "maintien", "traite"] | None:
+        """Follow the episode `key`. `cause`: the condition, evaluated by the caller with
+        its holding threshold while `episode_open`, its entry one otherwise.
+
+        "cause": the condition holds; "maintien": it ended less than `fin_s` ago, the
+        episode (alert, latch) goes on; "traite": the episode is over, and either nothing
+        new was seen since (same last capture) or its cause did not come back; None: no
+        episode."""
+        ep, is_open = self.episodes.get(key), self.episode_open(key, now, fin_s)
+        if ep is not None and not is_open and now - ep.vu > VISION_HISTORY:
+            del self.episodes[key]
+            ep = None
+        if cause and (is_open or ep is None or image_id is None or image_id != ep.image_id):
+            self.episodes[key] = Episode(now, image_id)
+            return "cause"
+        if is_open:
+            ep.image_id = image_id or ep.image_id
+            return "maintien"
+        return "traite" if ep is not None else None
 
     def spell(self, seuil: float) -> Spell:
         """Spell above `seuil` % humidity; created on first use and fed from the history."""

@@ -13,6 +13,7 @@ from ..agent.consignes import apply_validated
 from ..db import models as m
 from ..db.session import utc
 from ..traceability import (
+    answer_decision,
     decision_message,
     decision_record,
     decision_summary,
@@ -63,15 +64,25 @@ def get_decision(decision_id: str, s: Db) -> dict:
     return decision_record(s, d)
 
 
-def _answer(s: Session, decision_id: str, now: datetime) -> m.Decision:
-    d = s.get(m.Decision, decision_id)
+def _answer(s: Session, decision_id: str, statut: str, note: str, now: datetime) -> m.Decision:
+    d = answer_decision(s, decision_id, statut, note, now)
+    if d is not None:
+        return d
+    d = s.get(m.Decision, decision_id, populate_existing=True)
     if d is None:
         raise HTTPException(404, f"décision inconnue {decision_id}")
     if d.statut != "proposee":
         raise HTTPException(409, f"{decision_id} est « {d.statut} », pas « proposee »")
-    if d.expire is not None and utc(d.expire) <= utc(now):  # `reconcile` will mark it
-        raise HTTPException(409, f"{decision_id} a expiré le {utc(d.expire).isoformat()}")
-    return d
+    # `reconcile` will mark it
+    raise HTTPException(409, f"{decision_id} a expiré le {utc(d.expire).isoformat()}")
+
+
+def _commit_then_publish(s: Session, pub, d: m.Decision) -> dict:
+    """The controller may answer at once: the new status is committed before it is told."""
+    message, summary = decision_message(d), decision_summary(d)
+    s.commit()
+    publish_decision(pub, message)
+    return summary
 
 
 def _note(r: Reponse, verbe: str) -> str:
@@ -84,20 +95,15 @@ def validate(decision_id: str, r: Reponse, s: Db, now: Now, pub: Pub, u: User) -
     """The controller runs the orders of the decision through safety.py, then publishes it
     again (`executee` or `bloquee_securite`) with its commands. A setpoint change of the
     agent is applied here, to the recipe (new `config_version`)."""
-    d = _answer(s, decision_id, now)
     r.utilisateur = u or r.utilisateur  # the user of the session, when logged in
-    d.statut, d.explication = "validee", d.explication + _note(r, "validée")
+    d = _answer(s, decision_id, "validee", _note(r, "validée"), now)
     apply_validated(s, d, now)  # recipe change proposed by the agent (docs/11 §3)
-    publish_decision(pub, decision_message(d))
-    return decision_summary(d)
+    return _commit_then_publish(s, pub, d)
 
 
 @router.post("/{decision_id}/rejeter")
 def reject(decision_id: str, r: Reponse, s: Db, now: Now, pub: Pub, u: User) -> dict:
-    d = _answer(s, decision_id, now)
     r.utilisateur = u or r.utilisateur
-    d.statut, d.explication = "rejetee", d.explication + _note(r, "rejetée")
-    s.flush()
+    d = _answer(s, decision_id, "rejetee", _note(r, "rejetée"), now)
     reconcile(s, now)
-    publish_decision(pub, decision_message(d))
-    return decision_summary(d)
+    return _commit_then_publish(s, pub, d)

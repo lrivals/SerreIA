@@ -109,15 +109,17 @@ def test_powdery_mildew_watch_and_recapture():
     feed_captures(state, "z1", "courge/maladie/oidium", NOON)
     (p,) = evaluate(state, gh)
     assert p.regle.id == "maladie.oidium.surveillance" and not p.validation
-    assert p.regle.version == 2
+    assert p.regle.version == 3
     assert p.captures == ["cam-z1-a"] and p.plantes == [("z1-A1", "a_surveiller")]
     state.zone("z1").rule_fired[p.regle.id] = LAST  # captured: wait for the period
     (p,) = evaluate(state, gh, now=LAST + minutes(30))
     assert p.captures == []
-    air(state, 45, 24, at=LAST + minutes(31))  # too dry for powdery mildew: only watched
-    assert ids(evaluate(state, gh, now=LAST + minutes(31))) == ["vision.anormal.surveillance"]
-    air(state, 85, 24, at=LAST + minutes(32))  # too humid (free water): only watched
-    assert ids(evaluate(state, gh, now=LAST + minutes(32))) == ["vision.anormal.surveillance"]
+    for m, hr in ((31, 50), (32, 90)):  # too dry, then too humid: the episode holds an hour…
+        air(state, hr, 24, at=LAST + minutes(m))
+        held = evaluate(state, gh, now=LAST + minutes(m))
+        assert ids(held) == ["maladie.oidium.surveillance"]
+    air(state, 90, 24, at=LAST + minutes(95))
+    assert evaluate(state, gh, now=LAST + minutes(95)) == []  # … then it is over, already decided
 
 
 def test_leaf_spots_with_misting_propose_to_stop_it():
@@ -221,3 +223,25 @@ def test_validation_is_configurable_per_rule():
     feed_captures(state, "z1", "tomate/virus/mosaique", NOON, n=2)
     (p,) = evaluate(state, gh, now=NOON + minutes(10))
     assert p.regle.id == "virus.isolement" and not p.validation
+
+
+def test_mildew_is_decided_once_per_set_of_captures():
+    """docs/16 constat 1: no new decision when the humidity comes back without new images,
+    and the plant never goes back from `malade` to `a_surveiller`."""
+    state = GreenhouseState()
+    air(state, 92, 18)
+    feed_captures(state, "z1", "tomate/maladie/mildiou", NOON)
+    both = {"maladie.mildiou.plante", "maladie.mildiou.isolement"}
+    assert set(ids(evaluate(state))) == both
+    air(state, 82, 18, at=LAST + minutes(1))  # below 85, above 80: same episode
+    assert set(ids(evaluate(state, now=LAST + minutes(1)))) == both
+    air(state, 60, 18, at=LAST + minutes(2))
+    assert set(ids(evaluate(state, now=LAST + minutes(2)))) == both  # held
+    for m in (70, 600):
+        air(state, 60, 18, at=LAST + minutes(m))
+        assert evaluate(state, now=LAST + minutes(m)) == []
+    again = LAST + minutes(700)
+    air(state, 92, 18, at=again)
+    assert evaluate(state, now=again) == []  # same images: already decided
+    feed_captures(state, "z1", "tomate/maladie/mildiou", again, n=1)
+    assert set(ids(evaluate(state, now=again))) == both  # seen again: a new episode

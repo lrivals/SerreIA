@@ -376,7 +376,8 @@ def test_loop_degrades_when_the_llm_is_unavailable(env):
     agent = Agent(sessions, ScriptedLLM([AgentIndisponible("API injoignable (réseau)")]),
                   clock=lambda: clock["t"])  # fmt: skip
     events = run(agent, "Bonjour")
-    assert events[-1] == {
+    assert events[-1]["type"] == "fin"
+    assert events[-2] == {
         "type": "erreur",
         "message": "agent indisponible : API injoignable (réseau)",
     }
@@ -390,11 +391,12 @@ def test_loop_budget(env):
     cfg = AgentConfig(tokens_conversation=1000)
     llm = ScriptedLLM([[("tool", "get_serre", {})], ["ok"]])
     events = run(Agent(sessions, llm, cfg=cfg, clock=lambda: clock["t"]), "Décris la serre")
-    assert events[-1]["type"] == "erreur" and "budget" in events[-1]["message"]
+    assert [e["type"] for e in events[-2:]] == ["erreur", "fin"]
+    assert "budget" in events[-2]["message"]
     assert len(llm.calls) == 1  # refused before the second call
     day = AgentConfig(tokens_jour=500)
     events = run(Agent(sessions, ScriptedLLM([["ok"]]), cfg=day, clock=lambda: clock["t"]), "x")
-    assert "journalier" in events[-1]["message"]
+    assert "journalier" in events[-2]["message"]
 
 
 def test_loop_tool_limit(env):
@@ -402,7 +404,94 @@ def test_loop_tool_limit(env):
     llm = ScriptedLLM([[("tool", "get_serre", {})]] * 3)
     cfg = AgentConfig(max_tours=3)
     events = run(Agent(sessions, llm, cfg=cfg, clock=lambda: clock["t"]), "x")
-    assert events[-1]["type"] == "erreur" and "trop d'appels" in events[-1]["message"]
+    assert events[-2]["type"] == "erreur" and "trop d'appels" in events[-2]["message"]
+
+
+def test_tool_crash_is_an_error_result_not_a_cut_stream(env, monkeypatch):
+    """docs/18 G1: a bug in a tool goes back to the model without its details, the trace is
+    in the log, and the conversation goes on."""
+    sessions, h, bus, clock, _ = env
+
+    def boom(self, args):
+        raise KeyError("colonne secrète")
+
+    monkeypatch.setattr("backend.agent.tools._Ctx.get_serre", boom)
+    llm = ScriptedLLM([[("tool", "get_serre", {})], ["Je ne peux pas lire la serre."]])
+    events = run(Agent(sessions, llm, clock=lambda: clock["t"]), "Décris la serre")
+    assert [e["type"] for e in events] == ["conversation", "outil", "texte", "fin"]
+    assert events[1]["erreur"]
+    (res,) = llm.calls[1]["messages"][-1]["content"]
+    assert res["is_error"] and "secrète" not in res["content"]
+    with sessions.begin() as s:
+        log = s.scalars(select(m.AgentJournal).where(
+            m.AgentJournal.type == "resultat_outil")).one()  # fmt: skip
+        assert "KeyError" in log.contenu["trace"]
+
+
+def test_unexpected_error_gives_erreur_then_fin(env):
+    sessions, h, bus, clock, _ = env
+    agent = Agent(sessions, ScriptedLLM([RuntimeError("bug")]), clock=lambda: clock["t"])
+    events = run(agent, "Bonjour")
+    assert [e["type"] for e in events] == ["conversation", "erreur", "fin"]
+    assert "bug" not in events[1]["message"]
+    with sessions.begin() as s:
+        log = s.scalars(select(m.AgentJournal).where(m.AgentJournal.type == "erreur")).one()
+        assert "RuntimeError" in log.contenu["trace"]
+
+
+def test_unreadable_tool_input_goes_back_to_the_model(env):
+    """The SDK raises ValueError in the middle of the stream: the text already shown is
+    kept, the call gets an error result, and the turn is not asked again."""
+    from types import SimpleNamespace as NS
+
+    from backend.agent.llm import ClaudeLLM
+
+    class Block:
+        def __init__(self, **kw):
+            self.kw = kw
+
+        def model_dump(self, **_):
+            return dict(self.kw)
+
+    usage = NS(input_tokens=10, output_tokens=5)
+    text = Block(type="text", text="Je regarde.")
+    call = Block(type="tool_use", id="toolu_1", name="get_serre", input={"a": 1})
+    broken = NS(content=[text, call], usage=usage, model="m")
+    final = NS(content=[Block(type="text", text="Voilà.")], usage=usage, model="m",
+               stop_reason="end_turn")  # fmt: skip
+    requests = []
+
+    class Stream:
+        def __init__(self, n):
+            self.n = n
+            self.current_message_snapshot = broken
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def __iter__(self):
+            yield NS(type="text", text="Je regarde." if self.n == 0 else "Voilà.")
+            if self.n == 0:
+                raise ValueError("Unable to parse tool parameter JSON from model")
+
+        def get_final_message(self):
+            return final
+
+    def stream(**kw):
+        requests.append([dict(x) for x in kw["messages"]])
+        return Stream(len(requests) - 1)
+
+    client = NS(beta=NS(messages=NS(stream=stream)))
+    sessions, h, bus, clock, _ = env
+    agent = Agent(sessions, ClaudeLLM(client=client), clock=lambda: clock["t"])
+    events = run(agent, "Décris la serre")
+    assert [e["type"] for e in events] == ["conversation", "texte", "outil", "texte", "fin"]
+    assert len(requests) == 2 and requests[1][1]["content"][1]["input"] == {}
+    (res,) = requests[1][2]["content"]
+    assert res["is_error"] and res["tool_use_id"] == "toolu_1" and "illisibles" in res["content"]
 
 
 # --- API ---------------------------------------------------------------------------------

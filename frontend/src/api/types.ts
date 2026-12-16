@@ -319,6 +319,7 @@ export interface ConsoActionneur {
   heures_on: number;
   kwh?: number | null;
   litres?: number | null;
+  litres_circules?: number | null;
   ml?: number | null;
   cout?: number | null;
   dli?: number | null;
@@ -329,12 +330,12 @@ export interface Consommation {
   du: string;
   au: string;
   jour_en_cours: boolean;
-  totaux: { kwh: number; litres: number; ml: number; cout: number | null };
+  totaux: { kwh: number; litres: number; litres_circules: number; ml: number; cout: number | null };
   tarif_kwh: number | null;
   actionneurs: Record<string, ConsoActionneur>;
   par_jour: {
     jour: string;
-    totaux: { kwh: number; litres: number; ml: number; cout: number };
+    totaux: { kwh: number; litres: number; litres_circules: number; ml: number; cout: number };
     actionneurs: Record<string, ConsoActionneur>;
   }[];
   lumiere: {

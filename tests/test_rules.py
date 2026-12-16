@@ -151,6 +151,45 @@ def test_no_circulation_cycles_in_dwc(gh):
     assert rules.circulation(ctx(dwc, GreenhouseState(), "z2", NOON)) == []  # immersed roots
 
 
+def test_humidity_ventilation_and_heating_exclude_each_other(gh):
+    """docs/16 constat 3: z1 day [21, 27], HR max 70."""
+    rid = "climat.humidite.ventilation"
+    s = GreenhouseState()
+    z = s.zone("z1")
+
+    def orders(t, hr, at):
+        feed(s, "z1", "temperature", t, at)
+        feed(s, "z1", "humidite", hr, at)
+        return [o.action for p in rules.humidity(ctx(gh, s, "z1", at)) for o in p.orders]
+
+    assert orders(22.5, 80, NOON) == []  # inside the heating band + margin: no start
+    assert orders(23.1, 80, NOON) == ["pwm"]
+    set_actuator(s, "z1", "ventilo", "pwm", NOON, 100)
+    z.owner["ventilo"], z.last_on["ventilo"] = rid, NOON
+    assert orders(22.4, 80, NOON + minutes(6)) == ["pwm"]  # keeps on down to min + h
+    assert orders(21.8, 80, NOON + minutes(7)) == ["off"]
+    assert orders(21.8, 80, NOON + minutes(2)) == []  # marche_min_s…
+    assert orders(20.9, 80, NOON + minutes(2)) == ["off"]  # …gives way when it gets cold
+    set_actuator(s, "z1", "chauffage", "on", NOON)
+    assert orders(24, 80, NOON + minutes(8)) == ["off"]
+    assert orders(21.5, 97, NOON + minutes(9)) == ["pwm"]  # near saturation: both wanted
+    assert orders(19.5, 97, NOON + minutes(10)) == ["off"]  # but never below min - h
+
+
+def test_minimal_off_time(gh):
+    """docs/16 constat 4: no new start less than `arret_min_s` after the last stop."""
+    s = GreenhouseState()
+    set_actuator(s, "z1", "ventilo", "pwm", NOON - minutes(10), 100)
+    set_actuator(s, "z1", "ventilo", "off", NOON)
+    set_actuator(s, "z1", "chauffage", "on", NOON - minutes(10))
+    set_actuator(s, "z1", "chauffage", "off", NOON)
+    for at, n in ((NOON + minutes(4), 0), (NOON + minutes(5), 1)):
+        feed(s, "z1", "temperature", 28, at)
+        assert len(rules.temperature(ctx(gh, s, "z1", at))) == n
+        feed(s, "z1", "temperature", 15, at)
+        assert len(rules.temperature(ctx(gh, s, "z1", at))) == n
+
+
 # --- docs/22: VPD, night misting, drainage EC, solution T°, DLI cap ------------------------
 
 
@@ -186,19 +225,21 @@ def test_low_vpd_starts_the_fan_and_holds_it(gh):
     assert rules.humidity(ctx(gh, s, "z1", NOON)) == []
     gh2 = greenhouse()
     sp = gh2.setpoints["z1"]
-    sp.vpd = (0.9, 1.2)  # a stricter recipe
+    sp.vpd = (1.0, 1.3)  # a stricter recipe
+    assert rules.humidity(ctx(gh2, s, "z1", NOON)) == []  # VPD low, but in the heating band
+    air(s, "z1", 69.5, 24, NOON)  # VPD 0.91
     p = ids(rules.humidity(ctx(gh2, s, "z1", NOON)))["climat.humidite.ventilation"]
-    assert p.orders[0].action == "pwm" and "VPD" in p.explication and p.regle.version == 2
+    assert p.orders[0].action == "pwm" and "VPD" in p.explication and p.regle.version == 3
     set_actuator(s, "z1", "ventilo", "pwm", NOON, 100)
     z = s.zone("z1")
     z.owner["ventilo"], z.last_on["ventilo"] = "climat.humidite.ventilation", NOON
     t = NOON + minutes(10)
-    air(s, "z1", 50, 21.5, t)  # HR well under max − hysteresis, VPD 1.28 > 0.9 + 0.1
+    air(s, "z1", 50, 24, t)  # HR well under max − hysteresis, VPD 1.49 > 1.0 + 0.1
     assert (
         ids(rules.humidity(ctx(gh2, s, "z1", t)))["climat.humidite.ventilation"].orders[0].action
         == "off"
     )
-    air(s, "z1", 62, 21.5, t)  # HR under max − hysteresis but VPD 0.97 < 0.9 + 0.1: held
+    air(s, "z1", 64, 24, t)  # HR under max − hysteresis but VPD 1.07 < 1.0 + 0.1: held
     assert "climat.humidite.ventilation" not in ids(rules.humidity(ctx(gh2, s, "z1", t)))
 
 

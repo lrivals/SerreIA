@@ -4,18 +4,26 @@ Subscribes to the `SUBSCRIPTIONS` of the contract, validates every message with
 `common.mqtt.decode` and writes it to its table. Invalid payloads are logged and counted,
 never raised: one broken node must not stop the ingestion. Rows are written in batches
 (every `batch_size` rows or `flush_s` seconds, and on `flush()` / `close()`); duplicates
-(QoS 1 redelivery, retained messages replayed at reconnection) are ignored.
+(QoS 1 redelivery, retained messages replayed at reconnection) are ignored, and a late
+message never brings a decision back to an earlier status.
+
+After `start()` (the service), a thread does the writing: the MQTT callback only fills the
+buffers, and a slow or unreachable database no longer blocks the reception. Without it
+(simulator, tests) the writing stays in the callback, in order. While the database is
+unreachable at most `MAX_PENDING` rows are kept: the oldest measurements go first, never a
+decision, a command or an alert; the loss is counted (`perdus`) and gives an alert.
 """
 
+import hashlib
 import logging
 import threading
 import time
-import uuid
 from collections import defaultdict
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from sqlalchemy import Table, select
+from sqlalchemy import Table, case, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -39,6 +47,43 @@ from ..db.session import insert, utc
 log = logging.getLogger(__name__)
 
 MAX_PENDING = 200_000  # rows kept while the database is unreachable
+RELOAD_S = 60.0  # the configuration edited in the UI is read again after this delay
+# What can be dropped when the buffer is full, in this order.
+PERDABLES = (m.Mesure, m.NoeudStatus, m.VisionResultat, m.EtatActionneur)
+
+
+def alert_id(zone: str, a: Alert) -> str:
+    """The same for a message delivered twice (QoS 1): no duplicate alert."""
+    key = "|".join((zone, utc(a.ts).isoformat(), a.niveau, a.source, a.message))
+    return hashlib.sha256(key.encode()).hexdigest()[:32]
+
+
+@dataclass
+class Batch:
+    """Rows waiting to be written."""
+
+    rows: dict[Table, list[dict]] = field(default_factory=lambda: defaultdict(list))
+    decisions: dict[str, dict] = field(default_factory=dict)
+    new_capteurs: dict[str, dict] = field(default_factory=dict)
+
+    def __len__(self) -> int:
+        return sum(map(len, self.rows.values())) + len(self.decisions) + len(self.new_capteurs)
+
+    def add_decision(self, row: dict) -> None:
+        old = self.decisions.get(row["id"])
+        if old is None or _rang(row["statut"]) >= _rang(old["statut"]):
+            self.decisions[row["id"]] = row
+
+    def extend(self, newer: "Batch") -> None:
+        for table, rows in newer.rows.items():
+            self.rows[table].extend(rows)
+        for row in newer.decisions.values():
+            self.add_decision(row)
+        self.new_capteurs.update(newer.new_capteurs)
+
+
+def _rang(statut: str) -> int:
+    return traceability.RANG_STATUT.get(statut, 0)
 
 
 class Ingestor:
@@ -51,23 +96,50 @@ class Ingestor:
     ):
         self.sessions, self.batch_size, self.flush_s = sessions, batch_size, flush_s
         self.clock = clock or (lambda: datetime.now(UTC))  # reception time (status)
-        self.lock = threading.RLock()
-        self.rows: dict[Table, list[dict]] = defaultdict(list)
-        self.decisions: dict[str, dict] = {}
-        self.new_capteurs: dict[str, dict] = {}
-        self.recus = self.rejets = self.ecrits = 0
-        self._last_flush = time.monotonic()
+        self.lock = threading.RLock()  # the buffers
+        self.write_lock = threading.RLock()  # one write at a time
+        self.batch = Batch()
+        self.recus = self.rejets = self.ecrits = self.perdus = 0
+        self._last_flush = self._last_reload = time.monotonic()
+        self._wake, self._stop = threading.Event(), threading.Event()
+        self._thread: threading.Thread | None = None
         self.reload()
 
     def reload(self) -> None:
         """Re-read the configuration used to enrich the rows (after a seed / UI change)."""
         with self.sessions() as s:
-            self.actuators = {(a.zone_id, a.type): a.id for a in s.scalars(select(m.Actionneur))}
-            self.emplacements = set(s.scalars(select(m.Emplacement.id)))
-            self.capteurs = set(s.scalars(select(m.Capteur.id)))
-            self.regions: dict[str, list[tuple[str, list[float] | None]]] = defaultdict(list)
+            actuators = {(a.zone_id, a.type): a.id for a in s.scalars(select(m.Actionneur))}
+            emplacements = set(s.scalars(select(m.Emplacement.id)))
+            capteurs = set(s.scalars(select(m.Capteur.id)))
+            regions: dict[str, list[tuple[str, list[float] | None]]] = defaultdict(list)
             for r in s.scalars(select(m.CameraRegion)):
-                self.regions[r.camera_id].append((r.emplacement_id, r.bbox))
+                regions[r.camera_id].append((r.emplacement_id, r.bbox))
+        with self.lock:
+            self.actuators, self.emplacements = actuators, emplacements
+            self.capteurs, self.regions = capteurs, regions
+        self._last_reload = time.monotonic()
+
+    def start(self) -> None:
+        """Write from a thread of its own (the service on a broker)."""
+        if self._thread is None:
+            self._stop.clear()
+            self._thread = threading.Thread(target=self._writer, name="ingestion", daemon=True)
+            self._thread.start()
+
+    def _writer(self) -> None:
+        while not self._stop.is_set():
+            self._wake.wait(self.flush_s)
+            self._wake.clear()
+            try:
+                if time.monotonic() - self._last_reload >= RELOAD_S:
+                    self.reload()
+            except SQLAlchemyError as e:
+                log.warning("configuration non relue : %s", str(e).splitlines()[0])
+                self._last_reload = time.monotonic()
+            try:
+                self.flush()
+            except Exception:  # the thread must survive: the rows are back in the buffer
+                log.exception("écriture de l'ingestion")
 
     def attach(self, bus) -> None:
         """`bus`: anything with `subscribe(pattern, handler)` (MqttPublisher, LoopbackBus…)."""
@@ -88,11 +160,13 @@ class Ingestor:
         with self.lock:
             self.recus += 1
             self._add(parsed.kind, parsed.scope, parsed.subject, message)
-            if (
-                self.pending >= self.batch_size
-                or time.monotonic() - self._last_flush >= self.flush_s
-            ):
-                self._flush()
+            full = len(self.batch) >= self.batch_size
+            due = full or time.monotonic() - self._last_flush >= self.flush_s
+        if self._thread is not None:
+            if full:
+                self._wake.set()
+        elif due:
+            self.flush()
 
     def _add(self, kind: TopicKind, scope: str, subject: str | None, msg) -> None:
         match kind:
@@ -108,17 +182,17 @@ class Ingestor:
                 self._state(scope, subject, msg)
             case TopicKind.STATUS:
                 row = dict(ts=utc(self.clock()), noeud=scope, status=msg)
-                self.rows[m.NoeudStatus.__table__].append(row)
+                self.batch.rows[m.NoeudStatus.__table__].append(row)
             case TopicKind.DECISION:
                 self._decision(msg)
 
     def _sensor(self, zone: str, sensor: str, r: SensorReading) -> None:
         cid = capteur_id(r.noeud, sensor, r.emplacement)
-        if cid not in self.capteurs and cid not in self.new_capteurs:
-            self.new_capteurs[cid] = dict(
+        if cid not in self.capteurs and cid not in self.batch.new_capteurs:
+            self.batch.new_capteurs[cid] = dict(
                 id=cid, noeud=r.noeud, zone=zone, type=sensor, emplacement=r.emplacement
             )
-        self.rows[m.Mesure.__table__].append(
+        self.batch.rows[m.Mesure.__table__].append(
             dict(
                 ts=utc(r.ts),
                 capteur_id=cid,
@@ -135,7 +209,7 @@ class Ingestor:
     def _vision(self, zone: str, v: VisionResult) -> None:
         regions = self.regions.get(v.camera, [])
         for i, d in enumerate(v.detections):
-            self.rows[m.VisionResultat.__table__].append(
+            self.batch.rows[m.VisionResultat.__table__].append(
                 dict(
                     ts=utc(v.ts),
                     image_id=v.image_id,
@@ -157,10 +231,10 @@ class Ingestor:
             )
 
     def _alert(self, zone: str, a: Alert) -> None:
-        self.rows[m.Alerte.__table__].append(
+        self.batch.rows[m.Alerte.__table__].append(
             dict(
                 ts=utc(a.ts),
-                id=uuid.uuid4().hex,
+                id=alert_id(zone, a),
                 zone=zone,
                 niveau=a.niveau,
                 message=a.message,
@@ -183,10 +257,10 @@ class Ingestor:
             source=c.source,
             decision_id=parse_raison(row["raison"])[0],
         )
-        self.rows[m.Commande.__table__].append(row)
+        self.batch.rows[m.Commande.__table__].append(row)
 
     def _state(self, zone: str, actuator: str, s: ActuatorState) -> None:
-        self.rows[m.EtatActionneur.__table__].append(
+        self.batch.rows[m.EtatActionneur.__table__].append(
             dict(
                 ts=utc(s.ts),
                 zone=zone,
@@ -198,38 +272,66 @@ class Ingestor:
         )
 
     def _decision(self, d: Decision) -> None:
-        self.decisions[d.id] = traceability.stored_row(d)  # the last status received wins
+        self.batch.add_decision(traceability.stored_row(d))
 
     # --- writing ---------------------------------------------------------------------
 
     @property
     def pending(self) -> int:
-        return sum(map(len, self.rows.values())) + len(self.decisions) + len(self.new_capteurs)
+        return len(self.batch)
 
     def flush(self) -> None:
-        with self.lock:
-            self._flush()
+        """Write everything received so far. The buffers are only locked to be taken."""
+        with self.write_lock:
+            with self.lock:
+                self._last_flush = time.monotonic()
+                batch, self.batch = self.batch, Batch()
+            if not len(batch):
+                return
+            try:
+                with self.sessions.begin() as s:
+                    self._write(s, batch)
+            except Exception as e:
+                with self.lock:  # back in front of what arrived meanwhile
+                    batch.extend(self.batch)
+                    self.batch = batch
+                    self._trim()
+                    n = len(self.batch)
+                if not isinstance(e, SQLAlchemyError):
+                    raise
+                log.exception("écriture en base impossible, %d lignes en attente", n)
+                return
+            with self.lock:
+                self.ecrits += len(batch)
+                self.capteurs |= set(batch.new_capteurs)
 
-    def _flush(self) -> None:
-        self._last_flush = time.monotonic()
-        if not self.pending:
+    def _trim(self) -> None:
+        """Buffer full: drop the oldest measurements, then the other series."""
+        excess, lost, zone = len(self.batch) - MAX_PENDING, 0, None
+        for model in PERDABLES:
+            rows = self.batch.rows.get(model.__table__)
+            if excess <= 0 or not rows:
+                continue
+            n = min(excess, len(rows))
+            zone = zone or rows[0].get("zone")
+            del rows[:n]
+            excess, lost = excess - n, lost + n
+        if not lost:
             return
-        try:
-            with self.sessions.begin() as s:
-                self._write(s)
-        except SQLAlchemyError:
-            log.exception("écriture en base impossible, %d lignes en attente", self.pending)
-            if self.pending > MAX_PENDING:
-                log.error("tampon plein : %d lignes abandonnées", self.pending)
-                self._clear()
-            return
-        self.ecrits += self.pending
-        self.capteurs |= set(self.new_capteurs)
-        self._clear()
+        log.error("tampon plein : %d lignes abandonnées", lost)
+        if not self.perdus:  # one alert, written with the rest once the database is back
+            a = Alert(
+                ts=self.clock(),
+                niveau="warning",
+                source="ingestion",
+                message="base injoignable, tampon plein : des mesures sont perdues",
+            )
+            self._alert(zone or "z1", a)
+        self.perdus += lost
 
-    def _write(self, s: Session) -> None:
-        if self.new_capteurs:
-            caps = list(self.new_capteurs.values())
+    def _write(self, s: Session, batch: Batch) -> None:
+        if batch.new_capteurs:
+            caps = list(batch.new_capteurs.values())
             s.execute(insert(s, m.Capteur.__table__).on_conflict_do_nothing(), caps)
             links = [
                 dict(capteur_id=c["id"], emplacement_id=c["emplacement"])
@@ -239,29 +341,34 @@ class Ingestor:
             if links:
                 table = m.CapteurEmplacement.__table__
                 s.execute(insert(s, table).on_conflict_do_nothing(), links)
-        for table, rows in self.rows.items():
+        for table, rows in batch.rows.items():
             if rows:
                 s.execute(insert(s, table).on_conflict_do_nothing(), rows)
-        if self.decisions:
-            stmt = insert(s, m.Decision.__table__)
-            cols = [c for c in next(iter(self.decisions.values())) if c != "id"]
+        if batch.decisions:
+            table = m.Decision.__table__
+            stmt = insert(s, table)
+            cols = [c for c in next(iter(batch.decisions.values())) if c != "id"]
+            rang = traceability.RANG_STATUT
             stmt = stmt.on_conflict_do_update(
-                index_elements=["id"], set_={c: stmt.excluded[c] for c in cols}
+                index_elements=["id"],
+                set_={c: stmt.excluded[c] for c in cols},
+                where=case(rang, value=stmt.excluded.statut, else_=0)
+                >= case(rang, value=table.c.statut, else_=0),
             )
-            s.execute(stmt, list(self.decisions.values()))
+            s.execute(stmt, list(batch.decisions.values()))
         # Actions of the decisions (docs/10 §3), then their confirmation by etat/.
-        traced = set(self.decisions)
-        commands = self.rows.get(m.Commande.__table__, ())
+        traced = set(batch.decisions)
+        commands = batch.rows.get(m.Commande.__table__, ())
         traced |= {r["decision_id"] for r in commands if r["decision_id"]}
         if traced:
             traceability.sync_actions(s, traced)
         traceability.reconcile(s, self.clock())
         consignes.restore_expired(s, self.clock())  # temporary setpoints of the agent
 
-    def _clear(self) -> None:
-        self.rows.clear()
-        self.decisions.clear()
-        self.new_capteurs.clear()
-
     def close(self) -> None:
+        if self._thread is not None:
+            self._stop.set()
+            self._wake.set()
+            self._thread.join(timeout=10)
+            self._thread = None
         self.flush()

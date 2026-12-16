@@ -4,7 +4,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/client";
-import { useArbre } from "@/api/hooks";
+import { useArbre, useMaintenant } from "@/api/hooks";
 import type { Mesures } from "@/api/types";
 import { actifsA, chronologie, entre, valeurA, type Chronologie } from "./rejeu";
 
@@ -31,19 +31,20 @@ export function useRejeu(zones: string[], surEvenements: (e: ReturnType<typeof e
     tRef.current = v;
     setTState(v);
   };
+  const maintenant = useMaintenant(`rejeu-${actif}-${periode}`);
   const bornes = useMemo(() => {
-    const fin = new Date();
+    const fin = new Date(maintenant ?? 0);
     fin.setSeconds(0, 0);
     const debut = new Date(fin.getTime() - (periode === "24h" ? 24 : 24 * 7) * 3600_000);
     return { debut: debut.toISOString(), fin: fin.toISOString() };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [periode, actif]);
-  const arbre = useArbre(bornes, actif);
+  }, [periode, maintenant]);
+  const pret = actif && maintenant !== undefined;
+  const arbre = useArbre(bornes, pret);
   const mesures = useQueries({
     queries: zones.map((zone) => ({
       queryKey: ["mesures", { zone, ...bornes, type: ["humidite", "temperature"], agregat: "moy_15min" }],
       queryFn: () => api<Mesures>("/mesures", { params: { zone, ...bornes, type: ["humidite", "temperature"], agregat: "moy_15min" } }),
-      enabled: actif,
+      enabled: pret,
     })),
   });
   const chrono = useMemo(

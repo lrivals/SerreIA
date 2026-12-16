@@ -145,7 +145,11 @@ export function Consommation() {
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat label="Énergie" value={fmtNum(data.totaux.kwh, 2)} unit="kWh" />
             <Stat label="Coût" value={data.totaux.cout !== null ? fmtNum(data.totaux.cout, 2) : "—"} unit={data.totaux.cout !== null ? "€" : undefined} />
-            <Stat label="Eau" value={fmtNum(data.totaux.litres, 1)} unit="L" />
+            <Stat
+              label={data.totaux.litres_circules > 0 ? `Eau apportée (+ ${fmtNum(data.totaux.litres_circules, 0)} L recirculés)` : "Eau apportée"}
+              value={fmtNum(data.totaux.litres, 1)}
+              unit="L"
+            />
             <Stat label="Intrants" value={fmtNum(data.totaux.ml, 0)} unit="mL" />
           </div>
           <div className="grid gap-4 xl:grid-cols-2">
@@ -156,7 +160,7 @@ export function Consommation() {
               </CardBody>
             </Card>
             <Card>
-              <CardHeader title="Eau par jour (L)" />
+              <CardHeader title="Eau apportée par jour (L)" />
               <CardBody>
                 <Empile data={data} measure="litres" unite="L" />
               </CardBody>
@@ -186,7 +190,8 @@ export function Consommation() {
                   <Th className="text-right">Heures</Th>
                   <Th className="text-right">kWh</Th>
                   <Th className="text-right">€</Th>
-                  <Th className="text-right">L</Th>
+                  <Th className="text-right">L apportés</Th>
+                  <Th className="text-right">L recirculés</Th>
                   <Th className="text-right">mL</Th>
                 </tr>
               </thead>
@@ -202,6 +207,7 @@ export function Consommation() {
                     <Td className="text-right">{fmtNum(a.kwh, 3)}</Td>
                     <Td className="text-right">{fmtNum(a.cout, 2)}</Td>
                     <Td className="text-right">{fmtNum(a.litres, 1)}</Td>
+                    <Td className="text-right">{fmtNum(a.litres_circules, 0)}</Td>
                     <Td className="text-right">{fmtNum(a.ml, 0)}</Td>
                   </tr>
                 ))}

@@ -6,7 +6,9 @@ weights are to be learnt on our data later.
 
 Rule `maladie.mildiou.ventilation` (docs/10 §5): mildew conditions, or mildew confirmed
 by vision (N consecutive captures) in a humid atmosphere → preventive ventilation of
-15 min, at most once per `periode_s`, and a warning.
+15 min, at most once per `periode_s`, and a warning. The conditions have a hysteresis and
+the warning ends `fin_sans_cause_s` after them (docs/18 C5): HR or the mean temperature
+oscillating around a threshold is one episode, not one alert per minute.
 """
 
 from collections.abc import Callable
@@ -32,6 +34,7 @@ class RiskIndex:
     t_moyenne: float | None
     vision: list[VisionResult]  # confirming captures (latest first), empty if none
     conditions: bool  # agronomic conditions met
+    episode: bool = False  # … or ended less than `fin_sans_cause_s` ago
 
 
 def confirmed(
@@ -58,18 +61,30 @@ def confirmed(
     return []
 
 
+def mildew_climate(ctx: Ctx, key: str, t: float | None) -> tuple[bool, bool]:
+    """(humid, temperature ok) for the mildew, with the wider thresholds while the episode
+    `key` is open. Humid: for a mildew already seen; leaf wetness is judged apart."""
+    cfg, regles = ctx.gh.cfg.risque, ctx.gh.regles
+    held = ctx.zs.episode_open(key, ctx.now, regles.fin_sans_cause_s)
+    seuil = cfg.hr_vision_fin if held else cfg.hr_vision
+    margin = ctx.gh.cfg.hysteresis.temperature if held else 0.0
+    hr = ctx.value(SensorType.HUMIDITE)
+    t_ok = t is not None and cfg.t_min - margin <= t <= cfg.t_max + margin
+    return hr is not None and hr > seuil, t_ok
+
+
 def mildew_risk(ctx: Ctx) -> RiskIndex:
     cfg = ctx.gh.cfg.risque
     wet = ctx.zs.spell(cfg.hr_humectation).hours(ctx.now)
     t12 = ctx.zs.mean(SensorType.TEMPERATURE, ctx.now, timedelta(hours=12))
     vision = confirmed(ctx.zs, "mildiou", allowed=ctx.gh.vision_auto)
-    t_ok = t12 is not None and cfg.t_min <= t12 <= cfg.t_max
-    hr = ctx.value(SensorType.HUMIDITE)
-    conditions = t_ok and (wet >= cfg.humectation_h or (bool(vision) and (hr or 0) > cfg.hr_vision))
+    humid, t_ok = mildew_climate(ctx, RULE_ID, t12)
+    conditions = t_ok and (wet >= cfg.humectation_h or (bool(vision) and humid))
+    phase = ctx.zs.follow(RULE_ID, ctx.now, conditions, ctx.gh.regles.fin_sans_cause_s)
     score = min(1.0, wet / cfg.humectation_h) * (1.0 if t_ok else 0.3)
     if vision:
         score = min(1.0, score + 0.5)
-    return RiskIndex(round(score, 3), wet, t12, vision, conditions)
+    return RiskIndex(round(score, 3), wet, t12, vision, conditions, phase in ("cause", "maintien"))
 
 
 def _vision_evidence(r: VisionResult) -> PreuveVision:
@@ -93,7 +108,7 @@ def _vision_evidence(r: VisionResult) -> PreuveVision:
 def mildew(ctx: Ctx) -> list[Proposal]:
     cfg = ctx.gh.cfg.risque
     risk = mildew_risk(ctx)
-    if not risk.conditions:
+    if not risk.episode or risk.t_moyenne is None:
         return []
     zone = ctx.zone
     capteurs = [
@@ -117,8 +132,10 @@ def mildew(ctx: Ctx) -> list[Proposal]:
     if risk.vision:
         why += f", mildiou vu sur {risk.vision[0].camera} ({CONFIRMATIONS} captures)"
     orders, fired = [], ctx.zs.rule_fired.get(RULE_ID)
-    if ctx.act(Actuator.VENTILO) and (
-        fired is None or ctx.now - fired >= timedelta(seconds=cfg.periode_s)
+    if (
+        risk.conditions
+        and ctx.act(Actuator.VENTILO)
+        and (fired is None or ctx.now - fired >= timedelta(seconds=cfg.periode_s))
     ):
         orders.append(
             Order(Actuator.VENTILO, "on", None, cfg.ventilation_s, "ventilation préventive mildiou")
@@ -131,7 +148,7 @@ def mildew(ctx: Ctx) -> list[Proposal]:
     return [
         Proposal(
             zone=zone,
-            regle=rule(RULE_ID),
+            regle=rule(RULE_ID, 2),
             niveau=1,
             type="exceptionnelle",
             explication=msg,

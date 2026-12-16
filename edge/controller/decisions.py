@@ -46,6 +46,12 @@ class Order:
     def is_on(self) -> bool:
         return self.action != "off"
 
+    @property
+    def owned(self) -> bool:
+        """The rule that sent it may stop it: an untimed "on", or the heating, whose
+        duration is only a safety bound (docs/18 C1)."""
+        return self.is_on and (self.duree_s is None or self.actuator == Actuator.CHAUFFAGE)
+
     def label(self) -> str:
         s = f"{self.actuator} {self.action}"
         if self.valeur is not None:

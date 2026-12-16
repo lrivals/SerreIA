@@ -9,12 +9,18 @@ Every tick (10 s), for each zone of `serre.yaml`:
 2. arbitration per actuator: a safety "off" always wins, otherwise the "on" of the highest
    priority; orders matching the real state (`etat/`) or a command still unconfirmed are
    dropped, so routines produce one decision per regulation cycle, not one per tick;
+   A rule whose order is already satisfied by another one is attached to it: the decision
+   says so (`maintien:`), and that other rule does not stop the actuator before the end;
 3. every remaining order goes through `safety.check` (refused → decision
    `bloquee_securite` + alert, shortened → noted);
 4. publication: `serre/<zone>/decision` first, then the `Command`s whose `raison` is
    "<decision id> | <text>", the capture requests, then the alerts (once while their
    condition holds, an info when it ends). Plant health states ("plante:z1-A1 malade") are
    only labels of the decision: the server applies them.
+
+An exception in one step of one zone never stops the others (docs/18 C2): it is logged, the
+alerts of the zone are kept as they are, and after `MAX_ERREURS` ticks in a row an alert
+`controleur.erreur` is published. The safety level runs first and apart from the rules.
 
 Life cycle (docs/10 §4): a proposal with `validation` gives a decision `proposee` (its
 `ordres`, no command) that expires after `regles.expiration_s`. A decision received on
@@ -28,6 +34,7 @@ import argparse
 import logging
 import signal
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -35,6 +42,7 @@ from zoneinfo import ZoneInfo
 
 from common.mqtt import (
     SUBSCRIPTIONS,
+    Actuator,
     Alert,
     CaptureRequest,
     Decision,
@@ -60,6 +68,7 @@ log = logging.getLogger("controller")
 
 NODE = "pi-controller"
 PENDING_TIMEOUT = timedelta(seconds=120)  # an unconfirmed command is re-sent after this
+MAX_ERREURS = 3  # failed ticks in a row of a zone before the alert
 MAX_DONE = 1000  # ids of validated decisions already run, kept against redelivery
 
 
@@ -81,6 +90,9 @@ class Controller:
         self.done: dict[str, None] = {}  # ids of validated decisions already run
         self.lock = threading.Lock()
         self.published: list[tuple[str, object]] = []
+        self.erreurs: dict[str, int] = {}  # zone -> failed ticks in a row
+        self.failed: set[str] = set()  # zones with an error in the current tick
+        self.tick_ok = True  # last tick: at least one zone went through (watchdog)
         gh = self.greenhouse
         self.state.tz = ZoneInfo(gh.cfg.fuseau)
         self.state.lux_to_ppfd = gh.cfg.lumiere.lux_vers_ppfd
@@ -119,19 +131,61 @@ class Controller:
         now = now or datetime.now(UTC)
         with self.lock:
             gh = self.greenhouse
-            ctxs = {z.id: make_ctx(gh, self.state.zone(z.id), now) for z in gh.cfg.zones}
-            proposals = safety.watch(self.state, ctxs)
-            for ctx in ctxs.values():
-                proposals += risk.mildew(ctx)
-                proposals += self.level2.evaluate(ctx)
-                proposals += self.rules.evaluate(ctx)
-                proposals += self.vision_rules.evaluate(ctx)
+            self.failed = set()
+            ctxs: dict[str, Ctx] = {}
+            for z in gh.cfg.zones:
+                with self._guard(z.id, "contexte"):
+                    ctxs[z.id] = make_ctx(gh, self.state.zone(z.id), now)
+            proposals: list[Proposal] = []
+            for zone, ctx in ctxs.items():
+                for step in (
+                    safety.watch_zone,
+                    risk.mildew,
+                    self.level2.evaluate,
+                    self.rules.evaluate,
+                    self.vision_rules.evaluate,
+                ):
+                    with self._guard(zone, getattr(step, "__qualname__", repr(step))):
+                        proposals += step(ctx)
+            for zone in list(ctxs)[:1]:
+                with self._guard(zone, "safety.watch_nodes"):
+                    proposals += safety.watch_nodes(self.state, ctxs)
             out = self._lifecycle(ctxs, now)
             out += self._execute(gh, ctxs, proposals, now)
+            out += self._errors([z.id for z in gh.cfg.zones], now)
+            self.tick_ok = len(self.failed) < len(gh.cfg.zones)
         for topic, message in out:
             if self.publisher is not None:
                 self.publisher.publish(topic, message)
         self.published += out
+        return out
+
+    @contextmanager
+    def _guard(self, zone: str, step: str):
+        """Isolate one step of one zone: the error is logged and counted."""
+        try:
+            yield
+        except Exception:
+            self.failed.add(zone)
+            if self.erreurs.get(zone, 0) < MAX_ERREURS:  # then the alert: no log flood
+                log.exception("zone %s : erreur dans %s", zone, step)
+
+    def _errors(self, zones: list[str], now: datetime) -> list[tuple[str, object]]:
+        out: list[tuple[str, object]] = []
+        for zone in zones:
+            n = self.erreurs.get(zone, 0)
+            alert = None
+            if zone in self.failed:
+                self.erreurs[zone] = n + 1
+                if n + 1 == MAX_ERREURS:
+                    alert = ("critique", f"{zone} : erreur du contrôleur sur {n + 1} cycles de "
+                             "suite, régulation incomplète (voir le journal)")  # fmt: skip
+            elif self.erreurs.pop(zone, 0) >= MAX_ERREURS:
+                alert = ("info", f"{zone} : contrôleur de nouveau normal")
+            if alert is not None:
+                niveau, message = alert
+                a = Alert(ts=now, niveau=niveau, message=message, source="controleur.erreur")
+                out.append((alert_topic(zone), a))
         return out
 
     def _arbitrate(self, ctxs: dict[str, Ctx], proposals: list[Proposal], now: datetime):
@@ -143,6 +197,7 @@ class Controller:
             for o in p.orders:
                 wanted.setdefault((p.zone, o.actuator), []).append((i, o))
         kept: dict[int, list[Order]] = {}
+        self.attached: dict[int, list[tuple[Order, str]]] = {}  # (order, rule that runs it)
         for (zone, act), items in wanted.items():
             zs = ctxs[zone].zs
             offs = [(i, o) for i, o in items if not o.is_on]
@@ -154,10 +209,19 @@ class Controller:
                 choice = max(ons, key=lambda io: proposals[io[0]].priority)
                 i, o = choice
                 if _matches(zs, act, o, now):
-                    if o.duree_s is None:  # an untimed "on": the new rule now owns it
-                        zs.owner[act] = proposals[i].regle.id
+                    rid = proposals[i].regle.id
+                    if o.owned:  # a regulation: the new rule now owns it
+                        zs.owner[act] = rid
+                    elif o.duree_s is not None and zs.owner.get(act) not in (None, rid):
+                        # Already on for another rule: attach to it (docs/18 C5).
+                        zs.co_owner[act] = (rid, now + timedelta(seconds=o.duree_s))
+                        zs.rule_fired[rid] = now
+                        self.attached.setdefault(i, []).append((o, zs.owner[act]))
                     continue
             else:
+                co = zs.co_owner.get(act)
+                if co is not None and now < co[1]:
+                    continue
                 choice = offs[0]
             i, o = choice
             if not o.is_on and not zs.actuator_on(act) and not _pending_on(zs, act, now):
@@ -172,41 +236,12 @@ class Controller:
         kept = self._arbitrate(ctxs, proposals, now)
         active = set()
         for i, p in enumerate(proposals):
-            ctx = ctxs[p.zone]
-            if p.key is not None:
-                active.add(p.key)
-            alert = None
-            if p.alerte is not None:
-                active.add(p.alerte.key)
-                if p.alerte.key not in self.alerts:
-                    self.alerts[p.alerte.key] = (p.zone, p.alerte.fin)
-                    alert = Alert(
-                        ts=now,
-                        niveau=p.alerte.niveau,
-                        message=p.alerte.message,
-                        source=f"{p.origine}/{p.regle.id}",
-                    )
-            if p.validation:
-                out += self._propose(gh, p, alert, now)
-                continue
-            first = p.key is None or p.key not in self.latched
-            plantes = p.plantes if first else []
-            consigne = p.consigne if first else None
-            if p.key is not None and (plantes or consigne):
-                self.latched.add(p.key)
-            orders = kept.get(i, [])
-            verdicts = [safety.check(ctx, o) for o in orders]
-            refused = [v for v in verdicts if not v.ok]
-            for v in refused:
-                key = f"{p.zone}/bloque/{p.regle.id}/{v.order.actuator}/{v.limite}"
-                active.add(key)
-                if key in self.alerts:
-                    verdicts.remove(v)  # already reported: no new decision
-                else:
-                    self.alerts[key] = (p.zone, None)
-            effects = (p.captures, plantes, consigne, alert)
-            out += self._publish(gh, ctx, p, verdicts, *effects, now)
+            with self._guard(p.zone, p.regle.id):
+                out += self._run(gh, ctxs[p.zone], p, kept.get(i, []), i, active, now)
 
+        # The proposals of a zone in error are incomplete: its alerts and latches stay.
+        active |= {k for k in self.alerts if self.alerts[k][0] in self.failed}
+        active |= {k for k in self.latched if k.partition("/")[0] in self.failed}
         for key in [k for k in self.alerts if k not in active]:
             zone, fin = self.alerts.pop(key)
             if fin:
@@ -217,6 +252,52 @@ class Controller:
                     )
                 )
         self.latched &= active
+        return out
+
+    def _run(
+        self,
+        gh: Greenhouse,
+        ctx: Ctx,
+        p: Proposal,
+        orders: list[Order],
+        i: int,
+        active: set[str],
+        now: datetime,
+    ) -> list[tuple[str, object]]:
+        """One proposal after the arbitration; adds its alert and latch keys to `active`."""
+        out: list[tuple[str, object]] = []
+        if p.key is not None:
+            active.add(p.key)
+        alert = None
+        if p.alerte is not None:
+            active.add(p.alerte.key)
+            if p.alerte.key not in self.alerts:
+                self.alerts[p.alerte.key] = (p.zone, p.alerte.fin)
+                alert = Alert(
+                    ts=now,
+                    niveau=p.alerte.niveau,
+                    message=p.alerte.message,
+                    source=f"{p.origine}/{p.regle.id}",
+                )
+        if p.validation:
+            return self._propose(gh, p, alert, now)
+        first = p.key is None or p.key not in self.latched
+        plantes = p.plantes if first else []
+        consigne = p.consigne if first else None
+        if p.key is not None and (plantes or consigne):
+            self.latched.add(p.key)
+        verdicts = [safety.check(ctx, o) for o in orders]
+        refused = [v for v in verdicts if not v.ok]
+        for v in refused:
+            key = f"{p.zone}/bloque/{p.regle.id}/{v.order.actuator}/{v.limite}"
+            active.add(key)
+            if key in self.alerts:
+                verdicts.remove(v)  # already reported: no new decision
+            else:
+                self.alerts[key] = (p.zone, None)
+        effects = (p.captures, plantes, consigne, alert)
+        held = self.attached.get(i, [])
+        out += self._publish(gh, ctx, p, verdicts, *effects, now, held=held)
         return out
 
     def _publish(
@@ -231,15 +312,18 @@ class Controller:
         alert: Alert | None,
         now: datetime,
         decision: Decision | None = None,
+        held: list[tuple[Order, str]] = (),
     ) -> list[tuple[str, object]]:
         """Decision, then its commands, capture requests and alerts. `decision`: a validated
-        one, published again under its id instead of a new decision."""
+        one, published again under its id instead of a new decision. `held`: orders already
+        satisfied by another rule, only noted in a decision published anyway."""
         ok = [v for v in verdicts if v.ok]
         refused = [v for v in verdicts if not v.ok]
         if not (ok or refused or alert or captures or plantes or consigne):
             return []
         labels = [f"cmd:{v.order.label()}" for v in ok] + (["alerte"] if alert else [])
         labels += [f"bloquee:{v.order.label()} ({v.limite})" for v in refused]
+        labels += [f"maintien:{o.label()} (déjà en marche : {rid})" for o, rid in held]
         labels += [f"capture:{c}" for c in captures]
         labels += [f"plante:{e} {etat}" for e, etat in plantes]
         if consigne is not None:
@@ -248,6 +332,8 @@ class Controller:
         notes = [v.note for v in verdicts if v.note and v.ok]
         if notes:
             explication += f" [sécurité : {'; '.join(notes)}]"
+        for o, rid in held:
+            explication += f" [{o.actuator} déjà en marche ({rid}), maintenu {o.duree_s:g} s]"
         if refused:
             explication += " [bloqué : " + "; ".join(v.note or v.limite for v in refused) + "]"
         statut = "bloquee_securite" if refused and not ok else "executee"
@@ -271,7 +357,7 @@ class Controller:
             zs.pending[v.order.actuator] = Pending(v.order.action, v.order.valeur, now)
             if v.order.is_on:
                 zs.last_on[v.order.actuator] = now
-                if v.order.duree_s is None:
+                if v.order.owned:
                     zs.owner[v.order.actuator] = p.regle.id
         for cam in captures:
             out.append((capture_topic(p.zone), CaptureRequest(ts=now, source=source, camera=cam)))
@@ -336,7 +422,8 @@ class Controller:
             if d.expire is not None and now >= d.expire:
                 out.append((decision_topic(d.zone), d.model_copy(update=dict(statut="expiree"))))
                 continue
-            out += self._run_validated(ctx, d, now)
+            with self._guard(d.zone, f"décision validée {d.id}"):
+                out += self._run_validated(ctx, d, now)
         return out
 
     def _run_validated(self, ctx: Ctx, d: Decision, now: datetime) -> list[tuple[str, object]]:
@@ -360,7 +447,12 @@ class Controller:
 
 
 def _matches(zs: ZoneState, act: str, o: Order, now: datetime) -> bool:
-    """The actuator is already (or about to be) in the state the order asks for."""
+    """The actuator is already (or about to be) in the state the order asks for. The
+    heating is sent again at half its duration: the node stops it at the deadline."""
+    if o.is_on and act == Actuator.CHAUFFAGE and o.duree_s is not None:
+        last = zs.last_on.get(act)
+        if last is None or (now - last).total_seconds() >= o.duree_s / 2:
+            return False
     p = zs.pending.get(act)
     if p is not None and now - p.ts < PENDING_TIMEOUT:
         return p.action == o.action and (o.action != "pwm" or p.valeur == o.valeur)
@@ -405,8 +497,13 @@ def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     try:
         while not stop.wait(args.periode):
-            ctl.tick()
-            sd_notify("WATCHDOG=1")
+            try:
+                ctl.tick()
+            except Exception:  # no watchdog: systemd restarts a controller stuck like this
+                log.exception("cycle du contrôleur en échec")
+                continue
+            if ctl.tick_ok:
+                sd_notify("WATCHDOG=1")
     except KeyboardInterrupt:
         pass
     finally:

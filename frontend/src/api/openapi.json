@@ -2894,6 +2894,33 @@
     }
    }
   },
+  "/api/horloge": {
+   "get": {
+    "tags": [
+     "consommation"
+    ],
+    "summary": "Horloge",
+    "description": "Time of the greenhouse. Not the one of the browser with a simulated greenhouse\n(scenario, accelerated) or on a frozen history: \"the last 24 h\" start from here.",
+    "operationId": "horloge_api_horloge_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string",
+          "format": "date-time"
+         },
+         "type": "object",
+         "title": "Response Horloge Api Horloge Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/consommation": {
    "get": {
     "tags": [

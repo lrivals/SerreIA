@@ -3,7 +3,9 @@
     python -m backend.consumption --jour 2026-10-16 [--db URL]
 
 No electrical measurement: energy = Σ puissance_w × state factor (on 1, pwm valeur/100,
-off 0) × duration, water = debit_l_h × "on" duration of the pumps, inputs (mL) =
+off 0) × duration, water = debit_l_h × "on" duration of the pumps (`litres`: brought to the
+plants; `litres_circules`: moved by a pump `recirculation`, which comes back to the tank;
+the top-ups of the tank are not measured), inputs (mL) =
 debit_ml_min × "on" duration of the dosing pumps (pH−, nutrients A / B; not counted as
 water), LED light = ppfd_max × valeur/100 × duration. The measured light integral comes
 from the lux sensor (× the `lux_vers_ppfd` factor of the serre); it includes the LED, so
@@ -144,7 +146,7 @@ def compute_day(session: Session, jour: date, now: datetime | None = None) -> di
     debut, fin = day_bounds(jour, serre.fuseau)
     fin = min(fin, now or datetime.now(UTC))
     if fin <= debut:
-        return {"kwh": 0.0, "litres": 0.0, "ml": 0.0, "cout": None}
+        return {"kwh": 0.0, "litres": 0.0, "litres_circules": 0.0, "ml": 0.0, "cout": None}
     rows, led_by_zone = [], {}
     for a in session.scalars(select(Actionneur).order_by(Actionneur.id)):
         iv = state_intervals(_states(session, a.zone_id, a.type, debut, fin), debut, fin)
@@ -153,7 +155,8 @@ def compute_day(session: Session, jour: date, now: datetime | None = None) -> di
         kind = Actuator(a.type)
         on_s = on_seconds(iv)
         water = kind.is_pump and not kind.is_dosing
-        litres = water_l(a.debit_l_h, on_s) if water and a.debit_l_h else None
+        volume = water_l(a.debit_l_h, on_s) if water and a.debit_l_h else None
+        circule = bool((a.parametres or {}).get("recirculation"))
         ml = inputs_ml(a.debit_ml_min, on_s) if kind.is_dosing and a.debit_ml_min else None
         dli = dli_led(a.ppfd_max, w) if a.type == Actuator.LED and a.ppfd_max else None
         if dli is not None:
@@ -167,7 +170,8 @@ def compute_day(session: Session, jour: date, now: datetime | None = None) -> di
                 type=a.type,
                 duree_on_s=w,
                 kwh=kwh,
-                litres=litres,
+                litres=None if circule else volume,
+                litres_circules=volume if circule else None,
                 ml=ml,
                 dli=dli,
                 cout=cout,
@@ -211,11 +215,13 @@ def compute_day(session: Session, jour: date, now: datetime | None = None) -> di
     return {
         "kwh": kwh,
         "litres": sum(r["litres"] or 0.0 for r in rows),
+        "litres_circules": sum(r["litres_circules"] or 0.0 for r in rows),
         "ml": sum(r["ml"] or 0.0 for r in rows),
         "cout": kwh * serre.tarif_kwh if serre.tarif_kwh else None,
     }
 
 
+TOTAUX = ("kwh", "litres", "litres_circules", "ml", "cout")
 PERIODES = {"jour": 1, "semaine": 7, "mois": 30}
 
 
@@ -251,12 +257,13 @@ def summary(
         t = tot[r.actionneur_id]
         t["zone"], t["type"] = r.zone, r.type  # type: ignore[assignment]
         t["heures_on"] += r.duree_on_s / 3600
-        for k in ("kwh", "litres", "ml", "cout", "dli"):
+        for k in (*TOTAUX, "dli"):
             if getattr(r, k) is not None:
                 t[k] += getattr(r, k)
         days[r.jour][r.actionneur_id] = dict(
             zone=r.zone, type=r.type, heures_on=_r(r.duree_on_s / 3600),
-            kwh=_r(r.kwh), litres=_r(r.litres), ml=_r(r.ml), cout=_r(r.cout),
+            kwh=_r(r.kwh), litres=_r(r.litres), litres_circules=_r(r.litres_circules),
+            ml=_r(r.ml), cout=_r(r.cout),
         )  # fmt: skip
     lq = select(LumiereJour).where(LumiereJour.jour.in_(jours)).order_by(LumiereJour.jour)
     if zone:
@@ -273,24 +280,20 @@ def summary(
         du=jours[0],
         au=last,
         jour_en_cours=last == today,
-        totaux={
-            k: _r(sum(v.get(k, 0.0) for v in tot.values())) for k in ("kwh", "litres", "ml", "cout")
-        },
+        totaux={k: _r(sum(v.get(k, 0.0) for v in tot.values())) for k in TOTAUX},
         tarif_kwh=serre.tarif_kwh,
         actionneurs=actionneurs,
         par_jour=[
             dict(
                 jour=j,
-                totaux={
-                    k: _r(sum(a[k] or 0.0 for a in acts.values()))
-                    for k in ("kwh", "litres", "ml", "cout")
-                },
+                totaux={k: _r(sum(a[k] or 0.0 for a in acts.values())) for k in TOTAUX},
                 actionneurs=acts,
             )
             for j, acts in days.items()
         ],  # fmt: skip
         lumiere=lumiere,
-        note="estimation à partir des états des actionneurs (pas de compteur)",
+        note="estimation à partir des états des actionneurs (pas de compteur) ; l'eau "
+        "recirculée (NFT) tourne en circuit fermé et n'est pas comptée comme apportée",
     )
 
 
@@ -337,10 +340,11 @@ def main() -> None:
                 100 * r.couverture,
             )
     log.info(
-        "%s : %.3f kWh, %.1f L, %.0f mL d'intrants, coût %s €",
+        "%s : %.3f kWh, %.1f L (+ %.1f L recirculés), %.0f mL d'intrants, coût %s €",
         args.jour,
         totals["kwh"],
         totals["litres"],
+        totals["litres_circules"],
         totals["ml"],
         _fmt(totals["cout"]),
     )

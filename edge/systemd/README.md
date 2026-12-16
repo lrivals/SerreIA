@@ -13,7 +13,7 @@ Services systemd, redémarrage automatique (`Restart=always`) et watchdog logici
 Installation (une fois, sur le Pi, utilisateur `serre`, dépôt dans `/home/serre/SerreIA`) :
 
 ```bash
-sudo apt install mosquitto hailo-all python3-picamera2
+sudo apt install mosquitto mosquitto-clients hailo-all python3-picamera2
 uv venv --system-site-packages        # picamera2 et hailo_platform viennent d'apt
 uv sync --extra edge --extra controle
 sudo cp edge/systemd/serreia-*.service /etc/systemd/system/
@@ -33,4 +33,5 @@ puis `sudo systemctl daemon-reexec`.
 Journaux : `journalctl -u serreia-camera -f`. Les échecs répétés d'une caméra sont publiés en
 alerte `warning` sur `serre/<zone>/alerte` (remontée des erreurs au serveur).
 
-Mise à jour : `edge/deploy.sh [bundle]` (git pull, uv sync, bascule du modèle, redémarrage).
+Mise à jour : `edge/deploy.sh [--tag vX] [bundle]` (dernier tag par défaut, uv sync, bascule du modèle,
+redémarrage, contrôle de santé, retour arrière automatique). Retour à la main : `edge/deploy.sh --rollback`.

@@ -369,7 +369,8 @@ class ConsommationJour(Base):
     type: Mapped[str] = mapped_column(String(32))
     duree_on_s: Mapped[float] = mapped_column(Float)  # weighted by the PWM duty cycle
     kwh: Mapped[float | None] = mapped_column(Float)
-    litres: Mapped[float | None] = mapped_column(Float)
+    litres: Mapped[float | None] = mapped_column(Float)  # brought to the plants
+    litres_circules: Mapped[float | None] = mapped_column(Float)  # closed loop (NFT)
     ml: Mapped[float | None] = mapped_column(Float)  # dosing pumps: inputs (pH−, A, B)
     dli: Mapped[float | None] = mapped_column(Float)  # LED only, mol/m²/day
     cout: Mapped[float | None] = mapped_column(Float)

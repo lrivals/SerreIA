@@ -87,6 +87,8 @@ def test_compute_day_writes_the_tables():
                 etat("z1", "pompe_nutri", h(7), "on"),
                 etat("z1", "pompe_nutri", h(7) + timedelta(seconds=45), "off"),
                 etat("z1", "chauffage", h(20), "on"),  # still on at `now`
+                etat("z2", "pompe_nutri", h(9), "on"),  # NFT: closed loop, 300 L/h
+                etat("z2", "pompe_nutri", h(9.5), "off"),
                 etat("z2", "pompe_ph_down", h(9), "on"),
                 etat("z2", "pompe_ph_down", h(9) + timedelta(seconds=2), "off"),
                 etat("z2", "pompe_ph_down", h(10), "on"),
@@ -113,6 +115,9 @@ def test_compute_day_writes_the_tables():
         light = {r.zone: r for r in s.scalars(select(m.LumiereJour))}
     assert rows["led-z1"].kwh == pytest.approx(0.24) and rows["led-z1"].dli == pytest.approx(1.62)
     assert rows["arrosage-z1"].litres == pytest.approx(1.5)
+    nft = rows["pompe-nft-z2"]  # docs/16 constat 5: recirculated, not consumed
+    assert nft.litres is None and nft.litres_circules == pytest.approx(150)
+    assert totals["litres_circules"] == pytest.approx(150)
     assert rows["chauffage-z1"].kwh == pytest.approx(1500 * 2 / 1000)  # 20 h → now (22 h)
     assert rows["ventilo-z1"].duree_on_s == 0  # no state received: nothing counted
     assert rows["ph-down-z2"].kwh is None  # no declared power
@@ -120,7 +125,7 @@ def test_compute_day_writes_the_tables():
     assert rows["ph-down-z2"].litres is None  # inputs, not water
     assert totals["ml"] == pytest.approx(4.0) and totals["litres"] == pytest.approx(1.5)
     assert rows["led-z1"].cout == pytest.approx(0.24 * 0.25)
-    expected_kwh = 0.24 + 20 * 45 / 3.6e6 + 3.0
+    expected_kwh = 0.24 + 20 * 45 / 3.6e6 + 3.0 + 25 * 0.5 / 1000
     assert totals["kwh"] == pytest.approx(expected_kwh)
     assert totals["cout"] == pytest.approx(expected_kwh * 0.25)
     z1 = light["z1"]

@@ -10,7 +10,7 @@ from edge.publisher import LoopbackBus, LoopbackPublisher
 from sim.faults import Faults, parse_fault
 from sim.simulation import Simulation
 
-from .controller_utils import NOON, feed, greenhouse, minutes, set_actuator
+from .controller_utils import NOON, feed, feed_captures, greenhouse, minutes, set_actuator
 
 
 def controller():
@@ -102,3 +102,87 @@ def test_simulation_with_controller_regulates():
     assert sim.act_node.level("z2", "pompe_nutri") == 0.0  # pumps stopped on the empty tank
     t = sim.models["z1"].t
     assert 10 < t < 35
+
+
+def test_failing_rule_does_not_stop_the_other_zones(monkeypatch):
+    """docs/18 C2: the tick goes on, the safety of the failing zone still runs, an alert is
+    published after 3 failures in a row, and its open alerts are not closed by the error."""
+    ctl, _ = controller()
+    evaluate = ctl.rules.evaluate
+
+    def broken(ctx):
+        if ctx.zone == "z1":
+            raise ZeroDivisionError("règle cassée")
+        return evaluate(ctx)
+
+    feed(ctl.state, "z1", "temperature", 36.0, NOON)
+    set_actuator(ctl.state, "z1", "chauffage", "on", NOON)
+    feed(ctl.state, "z2", "niveau_cuve", 80, NOON, node="esp32-03")
+    monkeypatch.setattr(ctl.rules, "evaluate", broken)
+    out = ctl.tick(NOON)
+    cmds = {t: m.action for t, m in out if "/cmd/" in t}
+    assert cmds["serre/z1/cmd/chauffage"] == "off"  # safety of the broken zone
+    assert cmds["serre/z2/cmd/pompe_nutri"] == "on"  # the other zone is regulated
+    assert ctl.tick_ok and ctl.erreurs == {"z1": 1}
+
+    def errors(out):
+        return [m for _, m in out if getattr(m, "source", "") == "controleur.erreur"]
+
+    assert errors(ctl.tick(NOON + minutes(0.2))) == []
+    (alert,) = errors(ctl.tick(NOON + minutes(0.4)))
+    assert alert.niveau == "critique" and "z1" in alert.message
+    assert errors(ctl.tick(NOON + minutes(0.6))) == []  # once
+    monkeypatch.setattr(ctl.rules, "evaluate", evaluate)
+    (end,) = errors(ctl.tick(NOON + minutes(0.8)))
+    assert end.niveau == "info" and ctl.erreurs == {}
+
+
+def test_tick_not_ok_when_every_zone_fails(monkeypatch):
+    ctl, _ = controller()
+    monkeypatch.setattr(ctl.rules, "evaluate", lambda ctx: 1 / 0)
+    ctl.tick(NOON)
+    assert not ctl.tick_ok  # no watchdog: systemd restarts the service
+
+
+def test_heating_is_bounded_and_renewed():
+    ctl, _ = controller()
+
+    def heat(at):
+        feed(ctl.state, "z1", "temperature", 15.0, at)
+        return [m for t, m in ctl.tick(at) if t == "serre/z1/cmd/chauffage"]
+
+    (cmd,) = heat(NOON)
+    assert cmd.action == "on" and cmd.duree_s == 7200
+    set_actuator(ctl.state, "z1", "chauffage", "on", NOON)
+    assert ctl.state.zone("z1").owner["chauffage"] == "climat.temperature.chauffage"
+    assert heat(NOON + minutes(59)) == []
+    (cmd,) = heat(NOON + minutes(60))  # renewed before the deadline of the node
+    assert cmd.action == "on" and cmd.duree_s == 7200
+    assert heat(NOON + minutes(61)) == []
+
+
+def test_mildew_decision_is_attached_to_the_running_ventilation():
+    """docs/16 constat 2: the fan already runs for the humidity when the mildew is seen."""
+    ctl, _ = controller()
+    z = ctl.state.zone("z1")
+    for i in range(13):
+        at = NOON - minutes(60 - 5 * i)
+        feed(ctl.state, "z1", "temperature", 24.0, at)
+        feed(ctl.state, "z1", "humidite", 90.0, at)
+    ctl.tick(NOON)
+    set_actuator(ctl.state, "z1", "ventilo", "pwm", NOON, 100)
+    assert z.owner["ventilo"] == "climat.humidite.ventilation"
+    feed_captures(ctl.state, "z1", "tomate/maladie/mildiou", NOON - minutes(20))
+    out = ctl.tick(NOON + minutes(1))
+    (d,) = [m for t, m in out if t.endswith("/decision")
+            and m.regle.id == "maladie.mildiou.ventilation"]  # fmt: skip
+    assert any(a.startswith("maintien:ventilo") for a in d.actions)
+    assert "climat.humidite.ventilation" in d.explication
+    assert not [t for t, _ in out if t == "serre/z1/cmd/ventilo"]
+    # The humidity rule may not stop the fan before the 15 min of the mildew rule.
+    for m, stopped in ((8, False), (17, True)):
+        at = NOON + minutes(m)
+        feed(ctl.state, "z1", "temperature", 24.0, at)
+        feed(ctl.state, "z1", "humidite", 50.0, at)
+        cmds = [c.action for t, c in ctl.tick(at) if t == "serre/z1/cmd/ventilo"]
+        assert cmds == (["off"] if stopped else [])

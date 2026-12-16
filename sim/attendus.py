@@ -8,6 +8,12 @@
     interdits:   # no decision may match
       - {nom: mildiou vu par une caméra, regle: maladie.mildiou.ventilation, preuve_vision: true}
 
+    limites:     # on the real states of the actuators (`etat/`)
+      - {nom: pas de cycles courts, actionneur: ventilo, zone: z1, demarrages_h: 6}
+      - {nom: chauffage et ventilation, zone: z1, jamais_ensemble: [chauffage, ventilo],
+         regle: climat.humidite.ventilation,    # …when this rule switched the second one on
+         sauf_hr: 90}                           # …and the air is below this humidity
+
 An entry with `connu: <texte>` is a known gap of the system (docs/16 §6): it is reported
 but does not fail the run, and its unexpected success is reported too (to remove `connu`).
 
@@ -19,8 +25,9 @@ text, published in the window (alone: an alert without a decision criterion).
 
 `verifier` also checks the invariants of docs/16 §3 on the whole bus log: every message
 decodes, every command references a decision published before it (versioned rule,
-`config_version`), pumps always timed and within `duree_max_s`, a safety refusal traced
-once while its cause lasts, no actuator switched off before `marche_min_s`, dosing pulses
+`config_version`), pumps and heating always timed and within `duree_max_s`, a safety
+refusal traced once while its cause lasts, no actuator switched off before `marche_min_s`
+(except the humidity ventilation when the zone gets cold), dosing pulses
 spaced by `impulsion_s + melange_s`, consumption computed when the run was ingested.
 """
 
@@ -30,7 +37,17 @@ from pathlib import Path
 
 import yaml
 
-from common.mqtt import Alert, Command, Decision, TopicKind, decode, parse_raison, parse_topic
+from common.mqtt import (
+    Actuator,
+    ActuatorState,
+    Alert,
+    Command,
+    Decision,
+    TopicKind,
+    decode,
+    parse_raison,
+    parse_topic,
+)
 
 from .scenario import Run, parse_time
 
@@ -42,6 +59,8 @@ class Bus:
     decisions: list[Decision] = field(default_factory=list)
     commands: list[tuple[str, str, Command]] = field(default_factory=list)  # zone, actuator
     alerts: list[tuple[str, Alert]] = field(default_factory=list)
+    states: list[tuple[str, str, ActuatorState]] = field(default_factory=list)
+    humidity: list[tuple[str, datetime, float]] = field(default_factory=list)  # zone, ts, %
     errors: list[str] = field(default_factory=list)
 
     @classmethod
@@ -58,12 +77,70 @@ class Bus:
                 bus.decisions.append(msg)
             elif parsed.kind is TopicKind.CMD and parsed.subject != "capture":
                 bus.commands.append((parsed.scope, parsed.subject, msg))
+            elif parsed.kind is TopicKind.CAPTEUR and parsed.subject == "humidite":
+                bus.humidity.append((parsed.scope, msg.ts, msg.valeur))
+            elif parsed.kind is TopicKind.ETAT:
+                bus.states.append((parsed.scope, parsed.subject, msg))
             elif parsed.kind is TopicKind.ALERTE:
                 bus.alerts.append((parsed.scope, msg))
         return bus
 
     def commands_of(self, decision_id: str) -> list[tuple[str, str, Command]]:
         return [c for c in self.commands if parse_raison(c[2].raison)[0] == decision_id]
+
+    def runs(self, zone: str, actuator: str, fin: datetime) -> list[tuple[datetime, datetime, str]]:
+        """(start, end, rule of the command that started it) of each time it was on."""
+        rules = {d.id: d.regle.id for d in self.decisions}
+        cmds = [c for z, a, c in self.commands if (z, a) == (zone, actuator) and c.action != "off"]
+        out, start = [], None
+        for z, a, s in self.states:
+            if (z, a) != (zone, actuator):
+                continue
+            if s.action != "off" and start is None:
+                start = s.ts
+            elif s.action == "off" and start is not None:
+                out.append((start, s.ts))
+                start = None
+        if start is not None:
+            out.append((start, fin))
+
+        def rule(t: datetime) -> str:
+            before = [c for c in cmds if c.ts <= t]
+            return rules.get(parse_raison(before[-1].raison)[0], "") if before else ""
+
+        return [(a, b, rule(a)) for a, b in out]
+
+
+def check_limits(e: dict, bus: Bus, debut: datetime, fin: datetime) -> str | None:
+    """Text of the failure of one `limites` entry, None when respected."""
+    de, a = _window(e, debut)
+    zone, regle = e["zone"], e.get("regle")
+    if "demarrages_h" in e:
+        starts = [
+            r[0] for r in bus.runs(zone, e["actionneur"], fin)
+            if _in(r[0], de, a) and regle in (None, r[2])
+        ]  # fmt: skip
+        worst = max(
+            (sum(1 for u in starts if 0 <= (u - t).total_seconds() < 3600) for t in starts),
+            default=0,
+        )
+        if worst > e["demarrages_h"]:
+            return f"{worst} démarrages en 1 h > {e['demarrages_h']}"
+        return None
+    first, second = e["jamais_ensemble"]
+    for a0, a1, _ in bus.runs(zone, first, fin):
+        for b0, b1, rid in bus.runs(zone, second, fin):
+            start, end = max(a0, b0), min(a1, b1)
+            both = (end - start).total_seconds()
+            # One control cycle of overlap: both orders leave in the same tick.
+            if regle not in (None, rid) or both <= 10 or not _in(start, de, a):
+                continue
+            if e.get("sauf_hr") is not None:  # near saturation, both are wanted
+                hr = [v for z, t, v in bus.humidity if z == zone and start <= t <= end]
+                if sum(v < e["sauf_hr"] for v in hr) <= 1:
+                    continue
+            return f"{first} et {second} ensemble {both:.0f} s ({start:%d %H:%M})"
+    return None
 
 
 def load(path: Path) -> dict:
@@ -164,6 +241,9 @@ def check_entries(raw: dict, bus: Bus, debut: datetime, fin: datetime) -> Result
     for e in raw.get("interdits") or []:
         found = matches(e, bus, debut, fin)
         report(e, bool(found), f"interdit « {e.get('nom', e)} » : {len(found)} {found[:3]}")
+    for e in raw.get("limites") or []:
+        problem = check_limits(e, bus, debut, fin)
+        report(e, problem is not None, f"limite « {e.get('nom', e)} » : {problem}")
     return res
 
 
@@ -210,9 +290,14 @@ def invariants(bus: Bus, gh, run: Run | None = None) -> list[str]:
         for prev, cur in zip(cmds, cmds[1:], strict=False):
             gap = (cur.ts - prev.ts).total_seconds()
             if (prev.action != "off" and prev.duree_s is None and cur.action == "off"
-                    and cur.source != "safety" and gap < cfg.marche_min_s - 1):  # fmt: skip
+                    and cur.source != "safety" and gap < cfg.marche_min_s - 1
+                    and not _cold_stop(published.get(parse_raison(cur.raison)[0]))):  # fmt: skip
                 errors.append(f"{zone}/{actuator} arrêté après {gap:.0f} s < marche_min_s "
                               f"{cfg.marche_min_s:g} s ({cur.ts:%d %H:%M})")  # fmt: skip
+        if cfg.type == Actuator.CHAUFFAGE:
+            for c in cmds:
+                if c.action != "off" and not (c.duree_s and c.duree_s <= cfg.marche_max_s):
+                    errors.append(f"{zone}/{actuator} non borné ({c.ts:%d %H:%M})")
         if cfg.impulsion_s:
             pulses = [c for c in cmds if c.action != "off"]
             spacing = cfg.impulsion_s + cfg.melange_s
@@ -226,6 +311,15 @@ def invariants(bus: Bus, gh, run: Run | None = None) -> list[str]:
             if not totals.get("kwh"):
                 errors.append(f"consommation du {day} non calculée")
     return errors
+
+
+def _cold_stop(d: Decision | None) -> bool:
+    """The humidity ventilation stopped early because the zone got cold (docs/18 C5)."""
+    return (
+        d is not None
+        and d.regle.id == "climat.humidite.ventilation"
+        and any(c.topic.endswith("/temperature") for c in d.preuves.capteurs)
+    )
 
 
 def verifier(run: Run, attendus: Path | dict | None = None, gh=None) -> Resultat:

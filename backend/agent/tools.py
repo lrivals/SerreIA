@@ -17,6 +17,8 @@ Times: ISO 8601; without an offset, local time of the greenhouse. Answers are in
 """
 
 import json
+import logging
+import traceback
 import uuid
 from collections import defaultdict
 from collections.abc import Callable
@@ -28,7 +30,7 @@ from zoneinfo import ZoneInfo
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from common.mqtt import PHYSICAL_RANGE, Actuator, Ordre, SensorType, sensor_topic
@@ -51,6 +53,8 @@ from ..traceability import (
 )
 from .config import AgentConfig
 from .consignes import label as consigne_label
+
+log = logging.getLogger(__name__)
 
 CATALOGUE = Path(__file__).with_name("regles.yaml")
 REGLES_YAML = ROOT / "edge/controller/regles.yaml"
@@ -221,7 +225,8 @@ SPECS = [
     ToolSpec("get_arbre_actions", "Arbre des actions : zones → routines agrégées / "
              "exceptionnelles / sécurité / manuelles → décisions → actions et résultats.",
              ArbreArgs),
-    ToolSpec("get_consommation", "Consommation estimée par actionneur (kWh, litres, mL "
+    ToolSpec("get_consommation", "Consommation estimée par actionneur (kWh, litres d'eau apportés, "
+             "litres_circules : circuit fermé de l'hydroponie, pas de l'eau consommée, mL "
              "d'intrants, coût) et lumière du jour (DLI mesuré, part LED) sur la période.",
              ConsommationArgs),
     ToolSpec("get_regle", "Description d'une règle du contrôleur, sa version et ses seuils "
@@ -255,6 +260,7 @@ class ToolResult:
     error: bool = False
     proposition: dict | None = None  # record of the created decision (UI card)
     resume: str = ""
+    trace: str | None = None  # internal error: for the log, never sent to the model
 
     def text(self) -> str:
         return json.dumps(self.content, ensure_ascii=False, separators=(",", ":"), default=str)
@@ -286,6 +292,14 @@ class Tools:
                 return getattr(ctx, name)(parsed)
         except ToolError as e:
             return ToolResult({"erreur": str(e)}, error=True, resume=f"refus : {e}")
+        except Exception as e:  # a bug or the database: the conversation goes on (docs/18 G1)
+            log.exception("outil %s", name)
+            return ToolResult(
+                {"erreur": "erreur interne de l'outil, ses données sont indisponibles"},
+                error=True,
+                resume=f"erreur interne ({type(e).__name__})",
+                trace=traceback.format_exc(),
+            )
 
 
 @dataclass
@@ -889,7 +903,11 @@ class _Ctx:
         if statut == "proposee":
             sync_actions(self.s, [msg.id])  # not published before validation (docs/11 §4.1)
         else:
-            publish_decision(self.tools.publisher, msg)  # the ingestion traces it
+            # After the commit: the answers of the controller must find the decision.
+            publisher = self.tools.publisher
+            event.listen(
+                self.s, "after_commit", lambda _: publish_decision(publisher, msg), once=True
+            )
         return self.s.get(m.Decision, msg.id)
 
 

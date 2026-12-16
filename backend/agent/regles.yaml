@@ -15,6 +15,7 @@ securite.cuve_vide:
 securite.ph_bas: {version: 1, niveau: 0, description: "dosage pH− refusé sous le pH minimal", parametres: [securite.ph_min]}
 securite.ph: {version: 1, niveau: 0, description: "alerte pH hors limites", parametres: [securite.ph_min, securite.ph_max]}
 securite.t_max: {version: 1, niveau: 0, description: "chauffage refusé ou coupé au-dessus de T max", parametres: [securite.t_max]}
+securite.chauffage_sans_sonde: {version: 1, niveau: 0, description: "chauffage coupé ou refusé sans T° valide récente", parametres: [securite.capteur_muet_s]}
 securite.t_min: {version: 1, niveau: 0, description: "ventilation refusée ou coupée sous T min", parametres: [securite.t_min]}
 securite.presence: {version: 1, niveau: 0, description: "brumisation refusée ou coupée en présence d'une personne"}
 securite.capteur_muet: {version: 1, niveau: 0, description: "alerte : capteur sans mesure", parametres: [securite.capteur_muet_s]}
@@ -29,8 +30,8 @@ climat.temperature.chauffage:
   {version: 1, niveau: 1, description: "chauffage sous la T min de la recette (hystérésis)",
    parametres: [hysteresis.temperature]}
 climat.humidite.ventilation:
-  {version: 2, niveau: 1, description: "ventilation au-dessus de l'HR max ou sous le VPD min de la recette, pas sous la T min ; arrêt seulement une fois le VPD revenu",
-   parametres: [hysteresis.humidite]}
+  {version: 3, niveau: 1, description: "ventilation au-dessus de l'HR max ou sous le VPD min de la recette, seulement au-dessus de la plage de chauffage et jamais avec le chauffage, sauf HR critique ; arrêt une fois le VPD revenu",
+   parametres: [hysteresis.humidite, hysteresis.temperature, risque.hr_critique]}
 climat.humidite.brumisation:
   {version: 2, niveau: 1, description: "brumisation sous l'HR min de la recette, si le VPD dépasse son max (recette avec VPD), jamais sous le VPD min ni la nuit sauf brumisation_nuit",
    parametres: [hysteresis.humidite]}
@@ -49,14 +50,14 @@ presence.intrusion: {version: 1, niveau: 1, description: "alerte de présence ho
 
 # --- niveau 1 : risque et vision (risk.py, vision_rules.py) -------------------------------
 maladie.mildiou.ventilation:
-  {version: 1, niveau: 1, description: "humectation longue (HR élevée, T modérée) ou mildiou confirmé par la vision → ventilation et alerte",
-   parametres: [risque.hr_humectation, risque.humectation_h, risque.t_min, risque.t_max, risque.ventilation_s, regles.confirmations, regles.classe_conf_min]}
+  {version: 2, niveau: 1, description: "humectation longue (HR élevée, T modérée) ou mildiou confirmé par la vision → ventilation et alerte",
+   parametres: [risque.hr_humectation, risque.humectation_h, risque.t_min, risque.t_max, risque.ventilation_s, regles.confirmations, regles.classe_conf_min, risque.hr_vision, risque.hr_vision_fin, regles.fin_sans_cause_s]}
 maladie.mildiou.plante:
-  {version: 1, niveau: 1, description: "mildiou confirmé → plante malade et consigne HR max abaissée temporairement, sans descendre sous le plancher",
-   parametres: [regles.confirmations, regles.classe_conf_min, regles.hr_abaissement, regles.hr_abaissement_h, regles.hr_min_abaissement, risque.hr_vision]}
-maladie.mildiou.isolement: {version: 1, niveau: 1, description: "mildiou confirmé → proposition d'isoler la plante (avec validation)"}
+  {version: 2, niveau: 1, description: "mildiou confirmé → plante malade et consigne HR max abaissée temporairement, sans descendre sous le plancher",
+   parametres: [regles.confirmations, regles.classe_conf_min, regles.hr_abaissement, regles.hr_abaissement_h, regles.hr_min_abaissement, risque.hr_vision, risque.hr_vision_fin, regles.fin_sans_cause_s]}
+maladie.mildiou.isolement: {version: 2, niveau: 1, description: "mildiou confirmé → proposition d'isoler la plante (avec validation)"}
 maladie.oidium.surveillance:
-  {version: 2, niveau: 1, description: "oïdium avec HR 60–80 % et T 20–28 °C → plante à surveiller, recapture rapprochée",
+  {version: 3, niveau: 1, description: "oïdium avec HR 60–80 % et T 20–28 °C → plante à surveiller, recapture rapprochée",
    parametres: [regles.recapture_s]}
 maladie.taches.arrosage:
   {version: 1, niveau: 1, description: "taches foliaires → arrêt de l'aspersion, arrosage au pied, inspection (avec validation)"}

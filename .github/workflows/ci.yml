@@ -1,0 +1,131 @@
+# Intégration continue (docs/18 O1). Les mêmes commandes passent en local : `make ci`.
+# Les tests vision (torch) n'y sont pas : ils tournent sur le PC avec `make test`.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  UV_PYTHON: "3.12"
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --extra backend --extra controle --extra hardware
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uvx --from shellcheck-py shellcheck edge/deploy.sh
+      - run: uv run pytest -q --ignore tests/test_scenarios.py
+
+  scenarios:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        nom: [journee, mildiou, sonde_muette_chauffage]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --extra backend --extra controle
+      - run: make scenario NOM=${{ matrix.nom }} PY="uv run python"
+
+  scenarios-agent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --extra backend --extra controle
+      - run: uv run pytest -q tests/test_scenarios.py
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: timescale/timescaledb:2.17.2-pg16
+        env:
+          POSTGRES_USER: serreia
+          POSTGRES_PASSWORD: serreia
+          POSTGRES_DB: serreia_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U serreia -d serreia_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --extra backend --extra controle
+      - run: uv run pytest -q tests/test_ingestion_sim.py
+        env:
+          SERREIA_TEST_PG: postgresql+psycopg://serreia:serreia@localhost:5432/serreia_test
+
+  front:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    if: github.ref == 'refs/heads/main'
+    needs: [python, front]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: uv sync --extra backend --extra controle
+      - run: npm ci && npx playwright install --with-deps chromium && npm run build
+        working-directory: frontend
+      - run: npx playwright test
+        working-directory: frontend
+
+  firmware:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ hashFiles('firmware/platformio.ini') }}
+      - run: uv venv ~/pio && uv pip install --python ~/pio/bin/python platformio pip
+      - run: ~/pio/bin/pio test -e native
+      # Compilation seulement : identifiants d'exemple, rien n'est flashé.
+      - run: cp include/secrets.example.h include/secrets.h && ~/pio/bin/pio run
+
+  notebooks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: uv run python -m tools.notebooks.build --check

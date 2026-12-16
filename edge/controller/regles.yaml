@@ -14,6 +14,7 @@ hr_min_abaissement: 60      # … sans descendre sous 60 % (acariens, thrips : d
 surface_baisse: 0.15        # surface verte en baisse de plus de 15 %…
 surface_fenetre_h: 48       # … sur 48 h : stress hydrique possible
 brumisation_s: 30           # acarien seulement, de jour : brumisation légère (docs/22 L8)
+fin_sans_cause_s: 3600      # maladie : fin de l'épisode (alerte close) après ce délai sans la cause
 
 # true : la décision naît « proposee » et attend la validation de l'utilisateur ;
 # false : exécutée automatiquement (toujours après safety.py).

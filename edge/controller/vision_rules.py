@@ -6,6 +6,10 @@ captures of the emplacement (`regles.yaml`: `confirmations`), each with
 of the plant (otherwise: an "incohérence espèce" alert only). Cameras that only see
 species outside the taxonomy (`Greenhouse.vision_auto`) never trigger these rules.
 
+The mildew and powdery mildew rules follow episodes (docs/18 C5, `ZoneState.follow`): the
+conditions have a hysteresis, the alert ends `fin_sans_cause_s` after them, and the same
+confirming captures never give a second decision.
+
 Rules (class of the taxonomy, sensor condition → decision):
 - `maladie.mildiou.plante`: `*/maladie/mildiou`, HR > 85 % (`risque.hr_vision`) or wet
   > 10 h, 10–25 °C → plant `malade`, HR max −10 pts for 72 h (never below
@@ -47,8 +51,11 @@ from common.mqtt import (
 from .context import Ctx
 from .decisions import AlertSpec, Consigne, Order, Proposal, evidence, fmt, rule
 from .psychro import vpd
-from .risk import mildew_risk
+from .risk import mildew_climate, mildew_risk
 
+# Returned by a rule whose episode is over: nothing to do, not even `_watch`, which would
+# bring a plant already `malade` back to `a_surveiller`.
+DECIDED: list[Proposal] = []
 TACHES = ("septoriose", "alternariose", "tache_bacterienne")
 OIDIUM_HR, OIDIUM_T = (60.0, 80.0), (20.0, 28.0)  # `2026-fanourakis#027.0`
 ACARIEN_HR_MAX, ACARIEN_VPD_MIN = 50.0, 1.2  # spider mite favoured (`2026-fanourakis#032.0`)
@@ -191,6 +198,11 @@ class VisionRules:
         return [camera] if last is None or ctx.now - last >= period else []
 
     @staticmethod
+    def _follow(ctx: Ctx, key: str, cause: bool, c: list[Observation]):
+        fin_s = ctx.gh.regles.fin_sans_cause_s
+        return ctx.zs.follow(key, ctx.now, cause, fin_s, c[0].result.image_id)
+
+    @staticmethod
     def _what(c: list[Observation]) -> str:
         d = c[0].det
         return f"{d.classe} sur {c[0].emplacement} (conf. {fmt(d.classe_conf, 2)}, {len(c)} images)"
@@ -224,7 +236,7 @@ class VisionRules:
             out = self._virus(ctx, emp, c)
         else:
             out = []
-        return out or self._watch(ctx, emp, c)
+        return self._watch(ctx, emp, c) if not out and out is not DECIDED else out
 
     def _anomaly(self, ctx: Ctx, emp: str, c: list[Observation], cam: str) -> list[Proposal]:
         score, seuil = c[0].result.score_anomalie, ctx.gh.regles.anomalie_seuil
@@ -252,9 +264,16 @@ class VisionRules:
         hr = ctx.value(SensorType.HUMIDITE)
         t = ctx.zs.mean(SensorType.TEMPERATURE, ctx.now, timedelta(hours=12))
         wet = ctx.zs.spell(risque.hr_humectation).hours(ctx.now)
-        humid = (hr is not None and hr > risque.hr_vision) or wet >= risque.humectation_h
-        if not humid or t is None or not risque.t_min <= t <= risque.t_max:
+        episode = f"maladie.mildiou.plante/{emp}"
+        humid, t_ok = mildew_climate(ctx, episode, t)
+        cause = t_ok and (humid or wet >= risque.humectation_h)
+        phase = self._follow(ctx, episode, cause, c)
+        if phase == "traite":
+            return DECIDED
+        if phase is None:
             return []
+        if t is None:
+            return DECIDED
         capteurs = [
             evidence(ctx.zone, SensorType.HUMIDITE, ctx.reading(SensorType.HUMIDITE),
                      seuil=risque.hr_vision),
@@ -277,6 +296,7 @@ class VisionRules:
                 plantes=[(emp, "malade")],
                 consigne=consigne,
                 capteurs=capteurs,
+                version=2,
             ),
             self._p(
                 ctx,
@@ -287,16 +307,26 @@ class VisionRules:
                 default_validation=True,
                 plantes=[(emp, "isolee")],
                 capteurs=capteurs,
+                version=2,
             ),
         ]
 
     def _powdery(self, ctx: Ctx, emp: str, c: list[Observation], cam: str) -> list[Proposal]:
         hr, t = ctx.value(SensorType.HUMIDITE), ctx.value(SensorType.TEMPERATURE)
-        if hr is None or t is None:
-            return []
-        if not (OIDIUM_HR[0] <= hr <= OIDIUM_HR[1] and OIDIUM_T[0] <= t <= OIDIUM_T[1]):
-            return []
         rid = "maladie.oidium.surveillance"
+        episode = f"{rid}/{emp}"
+        held = ctx.zs.episode_open(episode, ctx.now, ctx.gh.regles.fin_sans_cause_s)
+        dh = ctx.gh.cfg.hysteresis.humidite if held else 0.0
+        dt = ctx.gh.cfg.hysteresis.temperature if held else 0.0
+        cause = hr is not None and t is not None
+        cause = cause and OIDIUM_HR[0] - dh <= hr <= OIDIUM_HR[1] + dh
+        cause = cause and OIDIUM_T[0] - dt <= t <= OIDIUM_T[1] + dt
+        phase = self._follow(ctx, episode, cause, c)
+        if phase == "traite":
+            return DECIDED
+        if phase is None:
+            return []
+        hr, t = hr or 0.0, t or 0.0  # muted while the episode holds: only in the texts
         why = f"{self._what(c)}, HR {fmt(hr)} % et {fmt(t)} °C favorables"
         return [
             self._p(
@@ -313,7 +343,7 @@ class VisionRules:
                     evidence(ctx.zone, SensorType.HUMIDITE, ctx.reading(SensorType.HUMIDITE)),
                     evidence(ctx.zone, SensorType.TEMPERATURE, ctx.reading(SensorType.TEMPERATURE)),
                 ],
-                version=2,
+                version=3,
             )
         ]
 

@@ -25,6 +25,7 @@ class Turn:
     stop_reason: str
     usage: dict = field(default_factory=dict)  # input/output/cache_read/cache_creation
     modele: str = ""
+    illisibles: frozenset[str] = frozenset()  # tool_use ids whose input was not JSON
 
     @property
     def tool_uses(self) -> list[dict]:
@@ -53,7 +54,6 @@ class ClaudeLLM:
     default of the current models), its depth set by `effort`."""
 
     FALLBACK_BETA = "server-side-fallback-2026-07-01"
-    JSON_RETRIES = 2
 
     def __init__(self, cfg: AgentConfig | None = None, client=None):
         import anthropic  # optional dependency (extra `backend`)
@@ -80,31 +80,46 @@ class ClaudeLLM:
         )
         if self.cfg.fallbacks:
             kwargs.update(betas=[self.FALLBACK_BETA], fallbacks="default")
-        retries = 0
-        while True:
-            try:
-                with self.client.beta.messages.stream(**kwargs) as stream:
-                    for event in stream:
-                        if event.type == "text":
-                            yield event.text
-                    final = stream.get_final_message()
-                break
-            except ValueError:  # tool input that is not JSON at all: re-issue the turn
-                retries += 1
-                if retries > self.JSON_RETRIES:
-                    raise AgentIndisponible("entrée d'outil illisible") from None
-            except a.AuthenticationError as e:
-                raise AgentIndisponible(f"clé API refusée ({e.status_code})") from e
-            except a.RateLimitError as e:
-                raise AgentIndisponible("quota de l'API atteint, réessayer plus tard") from e
-            except a.APIStatusError as e:
-                raise AgentIndisponible(f"erreur de l'API ({e.status_code})") from e
-            except a.APIConnectionError as e:
-                raise AgentIndisponible("API injoignable (réseau)") from e
-            except (a.AnthropicError, TypeError) as e:  # TypeError: no credentials found
-                raise AgentIndisponible(str(e).splitlines()[0]) from e
+        stream = None
+        try:
+            with self.client.beta.messages.stream(**kwargs) as stream:
+                for event in stream:
+                    if event.type == "text":
+                        yield event.text
+                final = stream.get_final_message()
+        except ValueError as e:  # tool input that is not JSON at all
+            return self._unreadable(stream, e)
+        except a.AuthenticationError as e:
+            raise AgentIndisponible(f"clé API refusée ({e.status_code})") from e
+        except a.RateLimitError as e:
+            raise AgentIndisponible("quota de l'API atteint, réessayer plus tard") from e
+        except a.APIStatusError as e:
+            raise AgentIndisponible(f"erreur de l'API ({e.status_code})") from e
+        except a.APIConnectionError as e:
+            raise AgentIndisponible("API injoignable (réseau)") from e
+        except (a.AnthropicError, TypeError) as e:  # TypeError: no credentials found
+            raise AgentIndisponible(str(e).splitlines()[0]) from e
         content = [b.model_dump(mode="json", exclude_none=True) for b in final.content]
         return Turn(content, final.stop_reason or "end_turn", _usage(final.usage), final.model)
+
+    @staticmethod
+    def _unreadable(stream, error: ValueError) -> Turn:
+        """What was received before an unreadable tool input. Its text is already on the
+        screen, so the turn is not asked again (docs/18 G1): the call goes back to the model
+        with an error result, without its input."""
+        try:
+            snapshot = stream.current_message_snapshot
+        except (AttributeError, AssertionError):  # nothing received yet
+            snapshot = None
+        content = [
+            b.model_dump(mode="json", exclude_none=True, warnings=False)
+            for b in getattr(snapshot, "content", None) or []
+        ]
+        if not content or content[-1].get("type") != "tool_use":
+            raise AgentIndisponible("réponse du modèle illisible") from error
+        content[-1]["input"] = {}
+        bad = frozenset({content[-1]["id"]})
+        return Turn(content, "tool_use", _usage(snapshot.usage), snapshot.model, bad)
 
 
 class ScriptedLLM:

@@ -44,6 +44,13 @@ class Ctx:
         t = self.zs.last_on.get(actuator)
         return (self.now - t).total_seconds() if t else float("inf")
 
+    def can_start(self, actuator: str) -> bool:
+        """The actuator runs, or has been off for at least `arret_min_s` (no short cycle)."""
+        cfg, off = self.act(actuator), self.zs.last_off.get(actuator)
+        if cfg is None or off is None or self.zs.actuator_on(actuator):
+            return True
+        return (self.now - off).total_seconds() >= cfg.arret_min_s
+
     def window(self) -> tuple[datetime, datetime]:
         """Photoperiod window (local) of the current or next day."""
         h = self.sp.photoperiode_h if self.sp else 0.0

@@ -100,6 +100,7 @@ def run_broker(args, sessions) -> None:
     from edge.publisher import MqttPublisher
 
     ingestor = Ingestor(sessions)
+    ingestor.start()
     client = MqttPublisher(NODE, args.host, args.port)
     ingestor.attach(client)
     job = ConsumptionJob(sessions)
@@ -107,14 +108,18 @@ def run_broker(args, sessions) -> None:
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     try:
         while not stop.wait(1.0):
-            ingestor.flush()  # also when no message arrives
             job.maybe_run(datetime.now(UTC))
     except KeyboardInterrupt:
         pass
     finally:
-        ingestor.close()
         client.close()
-        log.info("%d messages ingérés, %d rejetés", ingestor.recus, ingestor.rejets)
+        ingestor.close()
+        log.info(
+            "%d messages ingérés, %d rejetés, %d lignes perdues",
+            ingestor.recus,
+            ingestor.rejets,
+            ingestor.perdus,
+        )
 
 
 def main() -> None:

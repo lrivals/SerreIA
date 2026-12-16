@@ -5,8 +5,9 @@
 - `texte` {texte}: a delta of the answer, as it streams;
 - `outil` {nom, arguments, resume, erreur}: a tool call and the summary of its result;
 - `proposition` {decision}: a proposal created (card Valider / Rejeter of the UI);
-- `fin` {tokens}: tokens of this message; `erreur` {message}: agent unavailable, budget
-  reached, refusal of the model…
+- `erreur` {message}: agent unavailable, budget reached, refusal of the model, internal
+  error…;
+- `fin` {tokens}: always the last event, with the tokens of this message.
 
 Everything is logged in `agent_journal` (docs/11 §4.6): user message, answers with the
 model and the tokens, tool calls with their arguments and results, errors. Budgets
@@ -16,6 +17,7 @@ saved only at consistent points (no `tool_use` without its result).
 
 import json
 import logging
+import traceback
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
@@ -30,7 +32,7 @@ from .config import AgentConfig
 from .consignes import restore_expired
 from .llm import AgentIndisponible, Turn
 from .prompts import system_blocks
-from .tools import Tools, definitions
+from .tools import ToolResult, Tools, definitions
 
 log = logging.getLogger(__name__)
 
@@ -60,6 +62,31 @@ class Agent:
     def chat(
         self, message: str, conversation_id: str | None = None, utilisateur: str = "ui"
     ) -> Iterator[dict]:
+        """The events of one message; an unexpected error gives `erreur` too, never a cut
+        stream, and `fin` always closes it (docs/18 G1)."""
+        cid, total = conversation_id, dict(entree=0, sortie=0, cache_lus=0, cache_ecrits=0)
+        try:
+            for e in self._chat(message, conversation_id, utilisateur, total):
+                if e["type"] == "conversation":
+                    cid = e["id"]
+                yield e
+        except Exception:
+            log.exception("agent %s", cid)
+            yield self._crash(cid, traceback.format_exc())
+        yield dict(type="fin", conversation=cid, tokens=total)
+
+    def _crash(self, cid: str | None, trace: str) -> dict:
+        message = "erreur interne de l'agent (voir le journal du serveur)"
+        try:
+            with self.sessions.begin() as s:
+                self._log(s, cid or "", "erreur", {"message": message, "trace": trace})
+        except Exception:  # the database itself may be the cause
+            log.exception("journal de l'agent")
+        return dict(type="erreur", message=message)
+
+    def _chat(
+        self, message: str, conversation_id: str | None, utilisateur: str, total: dict
+    ) -> Iterator[dict]:
         now = utc(self.clock())
         with self.sessions.begin() as s:
             reconcile(s, now)  # expired proposals, plant states…
@@ -85,7 +112,6 @@ class Agent:
         local = now.astimezone(ZoneInfo(tz)).isoformat(timespec="minutes")
         history.append({"role": "user", "content": f"[{local}] {message}"})
         self._save(cid, history)
-        total = dict(entree=0, sortie=0, cache_lus=0, cache_ecrits=0)
         tools = definitions()
         for _ in range(self.cfg.max_tours):
             refus = self._budget(cid)
@@ -119,7 +145,6 @@ class Agent:
             uses = turn.tool_uses
             if not uses:
                 self._save(cid, history)
-                yield dict(type="fin", conversation=cid, tokens=total)
                 return
             if turn.stop_reason == "max_tokens":  # a truncated tool input is never run
                 history.pop()
@@ -128,12 +153,21 @@ class Agent:
                 return
             results = []
             for use in uses:
-                r = self.tools.run(use["name"], use.get("input"), cid)
+                if use["id"] in turn.illisibles:
+                    r = ToolResult(
+                        {"erreur": "arguments illisibles (JSON invalide) : refaire l'appel"},
+                        error=True,
+                        resume="arguments illisibles",
+                    )
+                else:
+                    r = self.tools.run(use["name"], use.get("input"), cid)
                 with self.sessions.begin() as s:
                     call = {"id": use["id"], "nom": use["name"]}
                     self._log(s, cid, "appel_outil", dict(call, arguments=use.get("input")))
-                    self._log(s, cid, "resultat_outil",
-                              dict(call, erreur=r.error, resultat=r.content))  # fmt: skip
+                    detail = dict(call, erreur=r.error, resultat=r.content)
+                    if r.trace:
+                        detail["trace"] = r.trace
+                    self._log(s, cid, "resultat_outil", detail)
                 yield dict(type="outil", nom=use["name"], arguments=use.get("input"),
                            resume=r.resume, erreur=r.error)  # fmt: skip
                 if r.proposition is not None:

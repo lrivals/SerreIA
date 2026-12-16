@@ -73,3 +73,18 @@ def test_topic_formats_and_limits():
     assert '"offline"' in src and '"online"' in src  # LWT and connection status
     limit = re.search(r"#define MAX_PUMP_S ([\d.]+)f", src)
     assert float(limit.group(1)) == PUMP_MAX_S  # the simulator emulates the same limit
+
+
+def test_heating_limit_is_the_same_everywhere():
+    """docs/18 C1: node, controller and simulator cut the heating after the same delay."""
+    import re
+    from pathlib import Path
+
+    from edge.controller.config import CHAUFFAGE_MAX_S, load_greenhouse
+    from sim.nodes import HEAT_MAX_S
+
+    header = Path(__file__).resolve().parents[1] / "firmware/include/node_config.h"
+    limit = float(re.search(r"#define MAX_HEAT_S ([\d.]+)f", header.read_text())[1])
+    assert limit == CHAUFFAGE_MAX_S == HEAT_MAX_S
+    heaters = [a for a in load_greenhouse().cfg.actionneurs if a.type == "chauffage"]
+    assert heaters and all(a.marche_max_s <= limit for a in heaters)

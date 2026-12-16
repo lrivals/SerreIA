@@ -5,7 +5,8 @@
         --candidate har:edge/models/v1/clf.q.har          # or hailo:edge/models/v1
     # Deployment gate: new model vs current one on the frozen greenhouse set
     python -m vision.export.evaluate_backend --reference onnx:edge/models/current \\
-        --candidate onnx:edge/models/v2 --sources serre --splits gel --max-drop 0
+        --candidate onnx:edge/models/v2 --sources serre --splits gel --max-drop 0 \\
+        --out edge/models/v2/porte.json      # then edge/deploy.sh edge/models/v2
 
 Backends: `onnx:<bundle>`, `hailo:<bundle>` (HEF of the manifest, on the Pi) or
 `har:<file.q.har>` (DFC emulator). Labels come from the reference bundle. Accuracy per
@@ -122,7 +123,17 @@ def main() -> None:
     ok = bool(results) and verdict(results, args.max_drop)
     print(f"perte max autorisée {args.max_drop:g} pt : {'OK' if ok else 'ÉCHEC'}")
     if args.out:
-        args.out.write_text(json.dumps({"resultats": results, "ok": ok}, indent=1))
+        # `porte.json` of the candidate, read by edge/deploy.sh (docs/05 §5).
+        report = {
+            "ok": ok,
+            "reference": bundle.resolve().name,
+            "candidat": Path(args.candidate.partition(":")[2]).resolve().name,
+            "sources": args.sources,
+            "splits": args.splits,
+            "max_drop": args.max_drop,
+            "resultats": results,
+        }
+        args.out.write_text(json.dumps(report, indent=1))
     sys.exit(0 if ok else 1)
 
 

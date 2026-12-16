@@ -10,8 +10,8 @@ toutes les briques en place. Deux scénarios rejoués par le simulateur :
 Les deux scénarios se regardent dans l'interface classique ([12](12-interface-utilisateur.md)) et
 dans la vue jeu ([13](13-interface-jeu-pixel-art.md)).
 
-> Statut : **outillage en place, premier passage en mode rapide fait** (§6). Restent les parcours
-> de l'UI en direct, les captures d'écran et l'agent avec Claude réel (§7).
+> Statut : **scénarios verts sans écart connu, constats 1 à 5 corrigés, parcours de l'UI en direct
+> faits** (§6). Reste l'agent avec Claude réel (§7).
 
 ### Prérequis
 
@@ -106,6 +106,8 @@ vision:                                                  # événements vision f
   de la zone dans la fenêtre ; seul, une alerte sans décision).
 - Une entrée `connu: <texte>` est un **écart connu** : signalé (⚠) sans faire échouer, et signalé
   aussi le jour où il disparaît (✔ « retirer `connu` »).
+- `limites` porte sur les états réels des actionneurs : `demarrages_h` (démarrages en 1 h) et
+  `jamais_ensemble: [a, b]` (`regle` : celle qui a allumé le second ; `sauf_hr` : toléré au-dessus).
 - Invariants vérifiés en plus sur tout le bus (critères de §3) : messages décodables, chaque
   commande rattachée à une décision publiée avant elle, `config_version` présente, pompes toujours
   minutées et dans `duree_max_s`, refus de sécurité tracé une fois tant que la cause dure, pas
@@ -272,7 +274,17 @@ Déroulé d'une séance :
 | 2026-10-17 | mildiou, mode rapide + figé | idem | §4 | 597 décisions, 225 commandes, 324 alertes ; mildiou confirmé J2 2 h 00 avec les 3 images | 1 écart connu (constat 1) ; constats 2 et 5 | — |
 | 2026-10-17 | mildiou, agent factice | idem | §4 dialogues, garde-fous | 4 dialogues et 7 garde-fous verts (`tests/test_scenarios.py`) | — | — |
 
+| 2026-12-15 | journee, rapide + direct (×700) | 64d0902 + lot Q1 | §3, `limites` | 162 décisions, 155 commandes, 13 alertes ; 15/07 : 3,3 L apportés + 3 600 L recirculés ; aucune erreur dans l'UI | aucun | tableau, décisions, arbre, consommation, jeu |
+| 2026-12-15 | mildiou, rapide + direct (×1500) | idem | §4, `limites` | 260 décisions, 256 commandes, 8 alertes (contre 597 / 225 / 324) ; une seule décision mildiou ; isolement validé dans l'UI, exécuté (`terminee`) | aucun | idem + proposition |
+| 2026-12-15 | sonde_muette_chauffage, rapide | idem | [18 C1](18-ameliorations-logicielles.md) | chauffage coupé moins de 6 min après le silence de la sonde, jamais rallumé sans T°, repris à son retour | aucun | — |
+
 ### Constats
+**Les constats 1 à 5 sont corrigés (15/12/2026)**, comme proposé dans
+[18 C5](18-ameliorations-logicielles.md#c5--constats-1-à-5-de-la-doc-16-p0-pour-1-et-3-p1-sinon).
+Le comportement est décrit en [06 §6](06-capteurs-controle.md#6-implémentation-et-test-sur-pc) et
+surveillé par la section `limites` des attendus (démarrages par heure, chauffage et ventilation
+d'humidité jamais ensemble sous 90 % d'HR). Le texte d'origine est gardé ci-dessous.
+
 1. **Décisions mildiou republiées en boucle (écart connu, à corriger)**. Le 22/07, après 8 h, l'HR
    oscille autour de 85 %, et la T° moyenne autour de 25 °C l'après-midi. Ce sont les seuils de
    `maladie.mildiou.plante` et de `maladie.mildiou.ventilation` « avec vision ». Comme il n'y a
@@ -305,10 +317,13 @@ Déroulé d'une séance :
 6. **Performance** (corrigé). Le contrôleur relisait à chaque tick les 26 h d'historique d'une
    mesure (capteur figé, moyenne 12 h). Il ne lit plus que la fin de la fenêtre
    (`ZoneState.recent`) : 28 h simulées passent de 55 s à 23 s, le Pi en profite aussi.
+7. **Journal, arbre et rejeu vides en scénario** (trouvé et corrigé le 15/12/2026). Ces trois écrans
+   comptaient « 24 h » et « 7 j » depuis l'horloge du navigateur, alors que la serre simulée est en
+   juillet. Ils partent maintenant de l'heure de la serre (`GET /api/horloge`).
 
 ## 7. Reste à faire
-- parcours de l'UI classique et de la vue jeu en direct sur les deux scénarios, captures d'écran ;
+- refaire l'historique figé (`make scenario-figer NOM=mildiou` et `NOM=journee`) : celui de
+  `data/scenarios/` et la démo de la vue jeu datent d'avant la correction des constats ;
 - agent avec Claude réel sur l'historique figé (`make agent-eval HISTORIQUE=…`) : taux de
   réussite, coût par conversation ; porter `questions.yaml` à ~30 questions ;
-- corriger les constats 1 à 5, puis retirer `connu` de l'attendu ;
 - scénarios suivants : panne réseau du Pi, broker redémarré, configuration rechargée à chaud.

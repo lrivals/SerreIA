@@ -18,6 +18,28 @@ cuda-torch:
 test:
 	$(PY) -m pytest -q
 
+# What the CI runs (docs/18 O1, .github/workflows/ci.yml), except PostgreSQL and the firmware.
+ci:
+	$(PY) -m ruff format --check . && $(PY) -m ruff check .
+	$(PY) -m tools.notebooks.build --check
+	$(PY) -m pytest -q
+	$(MAKE) scenario NOM=sonde_muette_chauffage
+	cd frontend && npm run typecheck && npm test && npm run build
+
+# Database tests on a throwaway TimescaleDB (docs/18 D6).
+PG_TEST := serreia-test-pg
+test-pg:
+	docker run -d --rm --name $(PG_TEST) -e POSTGRES_USER=serreia -e POSTGRES_PASSWORD=serreia \
+		-e POSTGRES_DB=serreia_test -p 127.0.0.1:55439:5432 timescale/timescaledb:2.17.2-pg16
+	until docker exec $(PG_TEST) pg_isready -h localhost -U serreia -d serreia_test; do sleep 1; done
+	SERREIA_TEST_PG=postgresql+psycopg://serreia:serreia@localhost:55439/serreia_test \
+		$(PY) -m pytest -q tests/test_ingestion_sim.py; r=$$?; docker stop $(PG_TEST); exit $$r
+
+# Firmware (firmware/README.md): native tests, then the four nodes compiled, nothing flashed.
+PIO ?= pio
+firmware:
+	cd firmware && $(PIO) test -e native && $(PIO) run
+
 lint:
 	$(PY) -m ruff format . && $(PY) -m ruff check .
 
@@ -135,7 +157,7 @@ config-export:
 sim-demo:
 	$(PY) -m backend.ingestion --sim --duree-h 24 --debut $$(date -u -d '-24 hours' +%Y-%m-%dT%H:%M:%S+00:00)
 
-# Scripted scenarios (docs/16), NOM=journee|mildiou. `scenario`: replayed at full speed
+# Scripted scenarios (docs/16), NOM=journee|mildiou|sonde_muette_chauffage. `scenario`: replayed at full speed
 # and checked against sim/scenarios/<nom>.attendus.yaml; `scenario-figer`: frozen history in
 # data/scenarios/<nom>/ (SQLite, report) and its game view (/jeu?demo=<nom>);
 # `api-historique`: the API, UI and agent on that history (clock stopped at its end).
@@ -155,4 +177,4 @@ api-historique:
 sim-live:
 	$(PY) -m sim --avec-controleur
 
-.PHONY: setup check-env cuda-torch test lint mlflow harvest harvest-all notebooks stack-up stack-down db-init ingest api api-sim front-install front-dev front-build front-test openapi e2e agent-eval arbre config-export sim-demo sim-live scenario scenario-figer api-historique hardware etiquettes
+.PHONY: setup check-env cuda-torch test ci test-pg firmware lint mlflow harvest harvest-all notebooks stack-up stack-down db-init ingest api api-sim front-install front-dev front-build front-test openapi e2e agent-eval arbre config-export sim-demo sim-live scenario scenario-figer api-historique hardware etiquettes

@@ -5,7 +5,8 @@ firmware, so the controller cannot tell the simulator from the real greenhouse.
 - radar (in the air node): `presence` on every change and every 30 s;
 - actuator node: `serre/<zone>/cmd/#` → `etat/` (retained) on change; pump commands
   without `duree_s` or beyond the firmware maximum are refused; pumps cut at the deadline
-  and forbidden when the tank is empty (local float switch, independent of the Pi);
+  and forbidden when the tank is empty (local float switch, independent of the Pi); the
+  heating always has a deadline, the firmware maximum at most;
 - camera (`camera_service` + classifier): a `VisionResult` every 10 min and on
   `serre/<zone>/cmd/capture`, one detection per visible emplacement, healthy unless a
   `maladie:` fault puts a class on it. No image: the classification is given.
@@ -62,6 +63,7 @@ CLAMPED = {
 }
 FLOAT_SWITCH_MIN = 5.0  # % : the float switch of the actuator node opens below
 PUMP_MAX_S = 1800.0  # firmware limit (MAX_PUMP_S in firmware/include/node_config.h)
+HEAT_MAX_S = 7200.0  # longest heating without a new order (MAX_HEAT_S, idem)
 DIGITS = {SensorType.PH: 2, SensorType.EC: 2, SensorType.PRESENCE: 0}
 
 
@@ -179,7 +181,10 @@ class ActuatorNode:
             if self.tank.get(zone, 100.0) < FLOAT_SWITCH_MIN:
                 self.refused.append((topic, "cuve vide"))
                 return
-        until = t + timedelta(seconds=cmd.duree_s) if cmd.duree_s else None
+        duree_s = cmd.duree_s
+        if a == Actuator.CHAUFFAGE:
+            duree_s = min(duree_s or HEAT_MAX_S, HEAT_MAX_S)
+        until = t + timedelta(seconds=duree_s) if duree_s else None
         self._set(zone, a, ActuatorState(ts=t, action=cmd.action, valeur=cmd.valeur), until)
 
     def step(self, t: datetime) -> None:

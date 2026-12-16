@@ -208,7 +208,7 @@ export function contenuBulle(cible: Ref, d: Donnees, conso: Consommation | undef
         corps: (
           <>
             {ligne("État", `${etatTexte(x.etat?.action, x.etat?.valeur)}${depuis != null ? ` depuis ${fmtDuration(depuis)}` : ""}`)}
-            {c && ligne("Aujourd'hui", [`${fmtNum(c.heures_on)} h en marche`, c.kwh != null && `${fmtNum(c.kwh, 2)} kWh`, c.litres != null && `${fmtNum(c.litres)} L`, c.ml != null && `${fmtNum(c.ml, 0)} mL`].filter(Boolean).join(" · "))}
+            {c && ligne("Aujourd'hui", [`${fmtNum(c.heures_on)} h en marche`, c.kwh != null && `${fmtNum(c.kwh, 2)} kWh`, c.litres != null && `${fmtNum(c.litres)} L`, c.litres_circules != null && `${fmtNum(c.litres_circules, 0)} L recirculés`, c.ml != null && `${fmtNum(c.ml, 0)} mL`].filter(Boolean).join(" · "))}
             {x.duree_max_s && ligne("Durée max", fmtDuration(x.duree_max_s))}
           </>
         ),

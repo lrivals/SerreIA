@@ -86,3 +86,45 @@ def test_on_timescaledb():
             ).scalars()
         )
     assert {"mesure", "etat_actionneur", "vision_resultat"} <= hypertables
+
+
+@pytest.mark.skipif(not os.environ.get("SERREIA_TEST_PG"), reason="SERREIA_TEST_PG non défini")
+def test_decision_answers_on_postgresql():
+    """docs/18 A3, D5: of eight simultaneous answers only one wins, a late status is ignored
+    and a redelivered alert is stored once."""
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import UTC, datetime
+
+    from backend.db.session import make_engine
+    from backend.ingestion.mqtt_ingest import Ingestor
+    from backend.traceability import answer_decision
+    from common.mqtt import Alert, Decision, alert_topic, decision_topic, encode
+
+    from .backend_utils import T0, seeded_db
+
+    url = os.environ["SERREIA_TEST_PG"]
+    m.Base.metadata.drop_all(make_engine(url))
+    _, sessions = seeded_db(url)
+    ing = Ingestor(sessions, clock=lambda: T0)
+    d = Decision(id="dec-pg-1", ts=T0, zone="z1", niveau=1, origine="controller",
+                 regle={"id": "virus.isolement", "version": 1}, type="exceptionnelle",
+                 explication="x", actions=[], statut="proposee",
+                 expire=datetime(2030, 1, 1, tzinfo=UTC))  # fmt: skip
+    alert = encode(Alert(ts=T0, niveau="info", message="m", source="s"))
+    ing.on_message(decision_topic("z1"), encode(d))
+    for _ in range(2):
+        ing.on_message(alert_topic("z1"), alert)
+        ing.flush()
+
+    def answer(i):
+        with sessions.begin() as s:
+            return answer_decision(s, d.id, "validee", f" [{i}]", T0) is not None
+
+    with ThreadPoolExecutor(8) as pool:
+        assert sum(pool.map(answer, range(8))) == 1
+    for statut in ("executee", "validee", "proposee"):
+        ing.on_message(decision_topic("z1"), encode(d.model_copy(update={"statut": statut})))
+        ing.flush()
+    with sessions() as s:
+        assert s.get(m.Decision, d.id).statut in ("executee", "terminee")
+        assert len(s.query(m.Alerte).all()) == 1

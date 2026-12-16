@@ -2,12 +2,15 @@
 // firmware, indépendantes du Pi (docs/06 §3) :
 //   - toute commande de pompe sans `duree_s`, ou au-delà de la durée max, est refusée ;
 //   - pompes interdites quand la cuve est vide ;
+//   - le chauffage a toujours une échéance, même demandé sans `duree_s` : il s'arrête seul si
+//     le contrôleur ne renouvelle pas l'ordre (docs/18 C1) ;
 //   - `pwm` exige `valeur` 0..100, et seulement lui.
 #pragma once
 
 #include <ArduinoJson.h>
 
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 
 namespace serre {
@@ -70,6 +73,26 @@ inline Verdict checkCommand(const char* type, const Command& c, float maxPumpS, 
   if (c.duree_s > maxPumpS) return Verdict::PumpTooLong;
   if (tankEmpty) return Verdict::TankEmpty;
   return Verdict::Ok;
+}
+
+// Durée appliquée par le nœud : celle de la commande, et pour le chauffage au plus maxHeatS.
+// NaN : sans échéance.
+inline float effectiveDuration(const char* type, const Command& c, float maxHeatS) {
+  if (c.action == Action::Off) return NAN;
+  if (std::strcmp(type, "chauffage") != 0) return c.duree_s;
+  return (std::isnan(c.duree_s) || c.duree_s > maxHeatS) ? maxHeatS : c.duree_s;
+}
+
+// Échéance en millis() (0 : aucune, jamais rendu pour une durée réelle).
+inline uint32_t deadlineMs(uint32_t nowMs, float dureeS) {
+  if (std::isnan(dureeS)) return 0;
+  const uint32_t until = nowMs + static_cast<uint32_t>(dureeS * 1000.0f);
+  return until == 0 ? 1 : until;
+}
+
+// Échéance passée, y compris quand millis() repasse par zéro (49,7 jours).
+inline bool expired(uint32_t nowMs, uint32_t untilMs) {
+  return untilMs != 0 && static_cast<int32_t>(nowMs - untilMs) >= 0;
 }
 
 // Niveau 0..1 d'un actionneur (on = 1, pwm = valeur / 100).

@@ -30,6 +30,11 @@ attendus:
      statut: bloquee_securite, de: J1 20:00, max: 1}
   - {nom: présence de nuit, regle: presence.intrusion, zone: z1, de: J1 23:00, a: J1 23:10,
      alerte: intrusion}
+limites:
+  - {nom: chauffage et ventilation d'humidité, zone: z1, jamais_ensemble: [chauffage, ventilo],
+     regle: climat.humidite.ventilation, sauf_hr: 90}   # HR critique : les deux sont voulus
+  - {nom: cycles du ventilateur, zone: z1, actionneur: ventilo, demarrages_h: 6}
+  - {nom: cycles du chauffage, zone: z1, actionneur: chauffage, demarrages_h: 6}
 interdits:
   - {nom: preuve vision sans caméra, preuve_vision: true}
   - {nom: pompe z2 lancée cuve vide, zone: z2, actionneur: pompe_nutri, action: "on",
