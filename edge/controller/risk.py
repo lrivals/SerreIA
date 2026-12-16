@@ -66,7 +66,7 @@ def mildew_climate(ctx: Ctx, key: str, t: float | None) -> tuple[bool, bool]:
     `key` is open. Humid: for a mildew already seen; leaf wetness is judged apart."""
     cfg, regles = ctx.gh.cfg.risque, ctx.gh.regles
     held = ctx.zs.episode_open(key, ctx.now, regles.fin_sans_cause_s)
-    seuil = regles.hr_mildiou_fin if held else regles.hr_mildiou
+    seuil = cfg.hr_vision_fin if held else cfg.hr_vision
     margin = ctx.gh.cfg.hysteresis.temperature if held else 0.0
     hr = ctx.value(SensorType.HUMIDITE)
     t_ok = t is not None and cfg.t_min - margin <= t <= cfg.t_max + margin
