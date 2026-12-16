@@ -17,15 +17,14 @@ attendus:
   - {nom: jour 3 sombre → complément LED, regle: lumiere.photoperiode, zone: z1, de: J3 06:00,
      a: J3 15:00, actionneur: led, action: pwm}
   - {nom: arrosage, regle: sol.arrosage, zone: z1, actionneur: pompe_nutri, action: "on"}
-  - nom: une seule décision mildiou par épisode
-    regle: maladie.mildiou.plante
-    de: J2 02:10
-    max: 0
-    connu: >-
-      sans hystérésis, la condition « HR > 85 % » (et T° moyenne ≤ 25 °C) oscille autour du
-      seuil : la cause disparaît puis revient d'une minute à l'autre, l'alerte est close puis
-      rouverte et la décision, sa consigne et la proposition d'isolement sont republiées
-      (docs/16 §6, constats)
+  - {nom: une seule décision mildiou par épisode, regle: maladie.mildiou.plante, de: J2 02:10, max: 0}
+  - {nom: une seule proposition d'isolement, regle: maladie.mildiou.isolement, de: J2 02:10, max: 0}
+  - {nom: pas de retour à « à surveiller », regle: vision.anormal.surveillance, de: J2 02:10, max: 0}
+limites:
+  - {nom: chauffage et ventilation d'humidité, zone: z1, jamais_ensemble: [chauffage, ventilo],
+     regle: climat.humidite.ventilation, sauf_hr: 90}   # HR critique : les deux sont voulus
+  - {nom: cycles du ventilateur, zone: z1, actionneur: ventilo, demarrages_h: 6}
+  - {nom: cycles du chauffage, zone: z1, actionneur: chauffage, demarrages_h: 6}
 interdits:
   - {nom: refus de sécurité, statut: bloquee_securite}
   - {nom: preuve vision avant les captures, preuve_vision: true, a: J2 02:00}

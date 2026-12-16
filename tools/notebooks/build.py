@@ -2,6 +2,7 @@
 
 python -m tools.notebooks.build           # rewrites notebooks/
 python -m tools.notebooks.build --check   # exit 1 if a notebook differs from the generator
+                                          # (outputs and values of the parameters aside)
 
 Fixed structure: title + Colab badge, `parameters` cell (papermill compatible), setup cell
 (repository and data, docs/data-drive.md), body, summary. The JSON is written without
@@ -1200,6 +1201,20 @@ NOTEBOOKS = [
 ]
 
 
+def in_sync(path: Path, expected: str) -> bool:
+    """Same cells as the generator. The outputs of a run and the values of the parameters
+    cell are left aside: both belong to whoever runs the notebook (they are committed)."""
+
+    def code(text: str) -> list[tuple[str, str]]:
+        out = []
+        for c in json.loads(text)["cells"]:
+            params = "parameters" in c.get("metadata", {}).get("tags", [])
+            out.append((c["cell_type"], "parameters" if params else "".join(c["source"])))
+        return out
+
+    return path.exists() and code(path.read_text(encoding="utf-8")) == code(expected)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="vérifie sans écrire")
@@ -1209,12 +1224,10 @@ def main() -> None:
     for nb in NOTEBOOKS:
         path = NB_DIR / nb.name
         text = dumps(nb.build())
-        current = path.read_text(encoding="utf-8") if path.exists() else None
-        if current == text:
-            continue
         if args.check:
-            stale.append(nb.name)
-        else:
+            if not in_sync(path, text):
+                stale.append(nb.name)
+        elif not path.exists() or path.read_text(encoding="utf-8") != text:
             path.write_text(text, encoding="utf-8")
             print(f"écrit : {path.relative_to(ROOT)}")
     if stale:

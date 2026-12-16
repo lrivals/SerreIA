@@ -59,8 +59,14 @@ def test_mildew_decision_traced_from_the_simulator_to_the_api():
 
     vent = client.get(f"/api/decisions/{by_rule['maladie.mildiou.ventilation']['id']}").json()
     (act,) = [a for a in vent["actions_detail"] if a["cible"] == "actionneur:ventilo"]
+    # The fan already runs for the humidity: the decision is attached to it (docs/16 §6).
+    assert act["resultat"] == "confirmee" and "climat.humidite.ventilation" in act["label"]
+    routine = client.get("/api/decisions", params={"zone": "z1", "type": "routine"}).json()
+    start = [d for d in routine if d["regle"]["id"] == "climat.humidite.ventilation"][-1]
+    start = client.get(f"/api/decisions/{start['id']}").json()
+    (act,) = start["actions_detail"]
     assert act["resultat"] == "confirmee" and act["commande"]["source"] == "controller"
-    assert vent["commandes"][0]["raison"].startswith(vent["id"])
+    assert start["commandes"][0]["raison"].startswith(start["id"])
 
     # The isolation waits for the user; validated through the API, run by the controller.
     (prop,) = client.get("/api/decisions", params={"statut": "proposee"}).json()

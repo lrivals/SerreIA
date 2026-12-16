@@ -27,6 +27,8 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = Path(__file__).with_name("serre.yaml")
 
 ModeCulture = Literal["terre", "substrat", "hydro_nft", "hydro_dwc", "ebb_flow", "aeroponie"]
+# Longest heating command (docs/18 C1), MAX_HEAT_S of the firmware: renewed by the rule.
+CHAUFFAGE_MAX_S = 7200.0
 HYDRO = ("hydro_nft", "hydro_dwc", "ebb_flow", "aeroponie")
 
 
@@ -112,16 +114,26 @@ class ActionneurCfg(_Cfg):
     type: Actuator
     noeud: str = "esp32-04"
     commande: Literal["on_off", "pwm"] = "on_off"
-    duree_max_s: float | None = None  # pumps: must be <= the firmware limit
+    # Longest "on" of one command: pumps and heating, must be <= the firmware limit.
+    duree_max_s: float | None = None
     duree_s: float | None = None  # duration of a routine "on" (watering, misting)
     impulsion_s: float | None = None  # dosing pumps: one pulse
     melange_s: float = 600.0  # dosing pumps: wait before re-measuring
     delai_min_s: float = 0.0  # minimal time between two "on"
     marche_min_s: float = 300.0  # regulation: minimal "on" time (no short cycles)
+    arret_min_s: float = 300.0  # regulation: minimal "off" time before the next start
+    recirculation: bool = False  # the pump only moves the water of the tank (NFT)
     puissance_w: float | None = None
     ppfd_max: float | None = None  # LED: µmol/m²/s at canopy level, 100 %
     debit_l_h: float | None = None  # pumps: flow, base of the water estimate (docs/09 §5)
     debit_ml_min: float | None = None  # dosing pumps: flow, base of the inputs estimate
+
+    @property
+    def marche_max_s(self) -> float | None:
+        """`duree_max_s`; a heater always has one, even when the file does not set it."""
+        if self.duree_max_s is None and self.type == Actuator.CHAUFFAGE:
+            return CHAUFFAGE_MAX_S
+        return self.duree_max_s
 
     @model_validator(mode="after")
     def _pump_bounded(self) -> "ActionneurCfg":
@@ -195,6 +207,7 @@ class RisqueCfg(_Cfg):
     t_max: float = 25.0
     ventilation_s: float = 900.0
     periode_s: float = 3600.0  # preventive ventilation at most once per period
+    hr_critique: float = 95.0  # % above which humidity is vented even while heating
 
 
 class LumiereCfg(_Cfg):
@@ -223,7 +236,18 @@ class ReglesCfg(_Cfg):
     surface_baisse: float = Field(default=0.15, gt=0, lt=1)
     surface_fenetre_h: float = 48.0
     brumisation_s: float = 30.0
+    # Hysteresis of the mildew conditions (docs/18 C5): HR above `hr_mildiou` starts an
+    # episode, below `hr_mildiou_fin` for `fin_sans_cause_s` ends it.
+    hr_mildiou: float = 85.0
+    hr_mildiou_fin: float = 80.0
+    fin_sans_cause_s: float = 3600.0
     validation: dict[str, bool] = Field(default_factory=dict)  # rule id -> born `proposee`
+
+    @model_validator(mode="after")
+    def _hysteresis(self) -> "ReglesCfg":
+        if self.hr_mildiou_fin > self.hr_mildiou:
+            raise ValueError("hr_mildiou_fin doit être <= hr_mildiou")
+        return self
 
     def needs_validation(self, rule_id: str, default: bool) -> bool:
         return self.validation.get(rule_id, default)

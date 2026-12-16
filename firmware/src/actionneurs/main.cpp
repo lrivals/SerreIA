@@ -3,7 +3,8 @@
 // - abonnement à serre/<zone>/cmd/# -> exécution -> serre/<zone>/etat/<actionneur> (retain) ;
 // - sécurités locales indépendantes du Pi : pompe sans `duree_s` ou au-delà de MAX_PUMP_S
 //   refusée, échéance `duree_s` coupée par le nœud, pompes interdites cuve vide (flotteur
-//   câblé sur PUMP_FLOAT_PIN, et en secours le topic niveau_cuve de la zone) ;
+//   câblé sur PUMP_FLOAT_PIN, et en secours le topic niveau_cuve de la zone) ; chauffage
+//   coupé au bout de MAX_HEAT_S sans nouvel ordre ;
 // - perte MQTT supérieure à 2 min -> mode dégradé : programme horaire minimal d'arrosage et
 //   de ventilation (heure locale, seulement si l'heure a été synchronisée), tout le reste
 //   à l'arrêt ; retour au pilotage normal (tout à l'arrêt, puis commandes) à la reconnexion.
@@ -95,8 +96,7 @@ void onCommand(const char* topic, const uint8_t* payload, size_t len) {
       return;
     }
     if (inDegraded) return;  // ne devrait pas arriver : reçue = connecté
-    const uint32_t until = isnan(c.duree_s) ? 0 : millis() + static_cast<uint32_t>(c.duree_s * 1000);
-    set(o, c, until);
+    set(o, c, serre::deadlineMs(millis(), serre::effectiveDuration(type, c, MAX_HEAT_S)));
     return;
   }
 }
@@ -112,8 +112,7 @@ void enforce() {
   const bool empty = tankEmpty();
   for (auto& o : outputs) {
     if (o.cmd.action == serre::Action::Off) continue;
-    const bool expired = o.untilMs != 0 && static_cast<int32_t>(millis() - o.untilMs) >= 0;
-    if (expired || (empty && serre::isPump(o.cfg.type))) off(o);
+    if (serre::expired(millis(), o.untilMs) || (empty && serre::isPump(o.cfg.type))) off(o);
   }
 }
 

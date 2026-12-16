@@ -1,6 +1,6 @@
 # 06 — Capteurs, électronique et contrôle
 
-> Statut : **implémenté et testé sur PC** (contrôleur, simulateur, contrat MQTT). Firmware écrit, pas encore compilé sur cible. Voir [§6](#6-implémentation-et-test-sur-pc).
+> Statut : **implémenté et testé sur PC** (contrôleur, simulateur, contrat MQTT). Firmware **compilé** pour les 4 nœuds (15/12/2026), pas encore flashé. Voir [§6](#6-implémentation-et-test-sur-pc).
 
 ## 1. Matériel des nœuds
 
@@ -148,7 +148,12 @@ Tout se teste sans électronique : le simulateur publie sur les mêmes topics qu
 
 Choix d'implémentation :
 - **Arbitrage**. Un « off » du niveau sécurité l'emporte toujours ; sinon c'est le « on » de plus haute priorité (sécurité > manuel > exceptionnel > routine). Un ordre identique à l'état réel, ou à une commande non confirmée depuis moins de 2 min, est ignoré : une décision par cycle de régulation, pas par mesure.
-- **Arrêt d'un actionneur**. Seule la règle qui a allumé un actionneur peut l'éteindre, et pas avant `marche_min_s` (300 s par défaut, contre les cycles courts).
+- **Arrêt d'un actionneur**. Seule la règle qui a allumé un actionneur peut l'éteindre, et pas avant `marche_min_s` (300 s par défaut, contre les cycles courts). Une régulation ne le rallume qu'après `arret_min_s` (300 s).
+- **Chauffage borné**. Chaque ordre `on` porte une durée (`duree_max_s`, 2 h) que la règle renouvelle à mi-parcours. Le nœud coupe à l'échéance, même si le contrôleur est mort. Sans T° valide depuis `capteur_muet_s` (5 min), le chauffage est coupé et refusé (`securite.chauffage_sans_sonde`, critique).
+- **Chauffage et ventilation d'humidité s'excluent**. La ventilation démarre au-dessus de `min + 2 × hystérésis` et s'arrête sous `min + hystérésis`, ou dès que la zone passe sous le min. Exception : HR au-dessus de `risque.hr_critique` (95 %), où l'air est renouvelé même en chauffant.
+- **Épisodes de maladie**. Les conditions mildiou et oïdium ont une hystérésis (HR 85 % / 80 %). L'alerte se ferme `fin_sans_cause_s` (1 h) après la fin de la cause, et les mêmes captures ne donnent jamais une seconde décision.
+- **Décision rattachée**. Si l'actionneur voulu tourne déjà pour une autre règle, la décision le dit (`maintien:ventilo …`) et cette autre règle ne l'arrête pas avant la durée demandée.
+- **Erreur isolée**. Une exception dans une règle n'arrête ni les autres zones ni la sécurité de la zone. Au bout de 3 cycles de suite, alerte `controleur.erreur`. Le watchdog systemd n'est plus nourri si toutes les zones échouent.
 - **Dosage pH / EC**. Une impulsion, puis une nouvelle impulsion seulement après `melange_s` **et** une mesure postérieure. Sans pompe pH+, un pH bas donne une alerte.
 - **Lumière**. LED seulement dans la photopériode. Avec un capteur de lux et une cible DLI, il s'agit d'un complément : DLI mesuré + lumière naturelle actuelle (lux × 0,0185, contribution LED retirée) × durée restante < cible. Chaque décision est maintenue au moins 30 min (bruit, nuages).
 - **Ventilation d'humidité**. Elle ne démarre pas si T° < min de la recette, et s'arrête sous min − hystérésis.
@@ -197,7 +202,7 @@ uv run python -m edge.controller.forecast train --donnees historique.parquet
 Tests : `tests/test_mqtt_contract.py`, `test_recipes.py`, `test_safety.py`, `test_rules.py`, `test_risk.py`, `test_forecast.py` (GRU non entraîné, sans apprentissage), `test_sim.py`, `test_controller.py` (simulateur + contrôleur de bout en bout), `test_firmware_contract.py`.
 
 Reste à faire :
-- compiler et flasher le firmware ;
+- flasher le firmware (compilation faite) ;
 - entraîner le GRU (simulateur, puis plusieurs semaines de données réelles) ;
 - brancher l'API météo (entrée `t_ext`, absente au runtime pour l'instant) ;
 - construire le niveau 3 (la traçabilité côté serveur est faite : [10 §8](10-decisions-tracabilite.md#8-implémentation-et-test-sur-pc)).

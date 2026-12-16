@@ -140,6 +140,7 @@ Implémentation (`backend/consumption.py`, table `consommation_jour` par actionn
 - un état est supposé tenir jusqu'au suivant (topic `etat/` en retain) ; avant le premier état reçu, rien n'est compté ; la journée en cours est comptée jusqu'à l'instant du calcul ;
 - `puissance_w`, `debit_l_h`, `ppfd_max` viennent de `serre.yaml` (actionneurs) et `tarif_kwh` de la serre ;
 - le lux mesuré **inclut** déjà les LED : `dli_total` = intégrale de `lux × lux_vers_ppfd` (trapèzes, trous > 15 min ignorés, champ `couverture` = part de la journée couverte), `dli_led` = estimation à partir des états LED, `dli_naturel` = différence ;
+- eau recirculée : une pompe `recirculation: true` (NFT) déplace l'eau de la cuve sans en consommer. Son volume va dans `litres_circules`, jamais dans `litres` (eau apportée aux plantes). Les appoints de cuve ne sont pas mesurés ;
 - intrants (mL) : `debit_ml_min` des pompes doseuses (pompe péristaltique, à mesurer une fois au verre doseur), colonne `ml` ; ils ne comptent pas dans les `litres` d'eau.
 
 L'écart entre DLI obtenu et DLI cible de la recette alimente la règle de complément lumineux ([06 §4](06-capteurs-controle.md#niveau-1--règles-et-régulateurs-rulespy)).
@@ -199,7 +200,7 @@ Tables classiques :
   decision(id, ts, zone, …, preuves, actions, ordres, statut, expire)   upsert par id (doc 10 §2)
   action(id, decision_id, zone, type, cible, label, commande, resultat, ts_debut, ts_fin)
                                                         dérivée des décisions et commandes (doc 10 §3)
-  consommation_jour(jour, actionneur_id, zone, type, duree_on_s, kwh, litres, ml, dli, cout)
+  consommation_jour(jour, actionneur_id, zone, type, duree_on_s, kwh, litres, litres_circules, ml, dli, cout)
   lumiere_jour(jour, zone, dli_total, dli_led, dli_naturel, couverture)
   config_export(version, ts, sha256, contenu)          versions exportées vers le Pi (§8)
 ```

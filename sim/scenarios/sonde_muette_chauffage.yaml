@@ -1,0 +1,13 @@
+# Scénario « sonde muette pendant le chauffage » (docs/18 C1) : nuit froide de janvier, le
+# nœud air de z1 se tait pendant que le chauffage tourne. Le contrôleur coupe le chauffage,
+# ne le rallume pas sans T°, puis reprend au retour de la sonde.
+# Heures « J1 hh:mm » = 16 janvier, heure locale. Attendus : sonde_muette_chauffage.attendus.yaml.
+#   python -m sim --scenario sonde_muette_chauffage --mqtt none --accel 0
+nom: sonde_muette_chauffage
+debut: 2026-01-15T20:00+01:00
+duree_h: 10
+seed: 3
+pannes:
+  - {panne: "deconnexion:esp32-01", de: J1 01:00, a: J1 03:00}
+forcages: []
+vision: []

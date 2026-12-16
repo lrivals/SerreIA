@@ -100,3 +100,49 @@ def test_watch_frozen_sensor(gh):
     assert "securite.capteur_fige" in watch(gh, s)
     feed(s, "z1", "temperature", 21.8, NOON)
     assert "securite.capteur_fige" not in watch(gh, s)
+
+
+def test_heating_is_always_bounded_and_needs_a_temperature(gh):
+    s = GreenhouseState()
+    order = Order(Actuator.CHAUFFAGE, "on")
+    assert check(gh, s, "z1", order).limite == "securite.chauffage_sans_sonde"
+    feed(s, "z1", "temperature", 12, NOON)
+    v = check(gh, s, "z1", order)
+    assert v.ok and v.order.duree_s == 7200 and v.note is None
+    v = check(gh, s, "z1", Order(Actuator.CHAUFFAGE, "on", duree_s=20_000))
+    assert v.ok and v.order.duree_s == 7200 and v.limite == "securite.duree_max"
+
+
+def test_heating_cut_when_the_temperature_is_muted(gh):
+    """docs/18 C1: heating on, last temperature 6 min old → safety "off"."""
+    rid = "securite.chauffage_sans_sonde"
+    s = GreenhouseState()
+    feed(s, "z1", "temperature", 12, NOON - minutes(6))
+    assert rid not in watch(gh, s)  # heating off: nothing to cut
+    set_actuator(s, "z1", "chauffage", "on", NOON - minutes(10))
+    p = watch(gh, s)[rid]
+    assert p.orders == [Order(Actuator.CHAUFFAGE, "off", texte="T° non mesurée")]
+    assert p.type == "securite" and p.alerte.niveau == "critique"
+    set_actuator(s, "z1", "chauffage", "off", NOON)
+    assert rid in watch(gh, s, NOON + minutes(1))  # the alert holds until the probe is back
+    feed(s, "z1", "temperature", 12, NOON + minutes(2))
+    assert rid not in watch(gh, s, NOON + minutes(2))
+
+
+def test_heating_kept_at_start_until_the_first_reading_is_late(gh):
+    """Controller restarted while heating: the retained state comes before any reading."""
+    rid = "securite.chauffage_sans_sonde"
+    s = GreenhouseState()
+    set_actuator(s, "z1", "chauffage", "on", NOON - minutes(60))
+    assert rid not in watch(gh, s, NOON)
+    assert rid not in watch(gh, s, NOON + minutes(4))
+    assert rid in watch(gh, s, NOON + minutes(6))
+
+
+def test_erroneous_readings_do_not_count_as_a_temperature(gh):
+    s = GreenhouseState()
+    set_actuator(s, "z1", "chauffage", "on", NOON - minutes(20))
+    feed(s, "z1", "temperature", 12, NOON - minutes(7))
+    for i in range(7):
+        feed(s, "z1", "temperature", 85.1, NOON - minutes(6 - i), qualite="erreur")
+    assert "securite.chauffage_sans_sonde" in watch(gh, s)

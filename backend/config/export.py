@@ -28,6 +28,7 @@ from pathlib import Path
 
 import yaml
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from common.mqtt import SensorType
@@ -218,8 +219,26 @@ def content_hash(cfg: SerreCfg) -> str:
     return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 
+EXPORT_RETRIES = 3
+
+
 def export(session: Session, now: datetime | None = None) -> Export:
-    """Validate the configuration of the database and version it. The caller commits."""
+    """Validate the configuration of the database and version it. The caller commits.
+    Two simultaneous exports cannot take the same version (primary key of
+    `config_export`): the second one tries again with the next number."""
+    for attempt in range(EXPORT_RETRIES):
+        try:
+            with session.begin_nested():
+                return _export(session, now)
+        except IntegrityError:
+            if attempt == EXPORT_RETRIES - 1:
+                raise
+            log.warning("version de configuration déjà prise, nouvel essai")
+            session.expire_all()
+    raise AssertionError("unreachable")
+
+
+def _export(session: Session, now: datetime | None) -> Export:
     raw = build_config(session)
     cfg = SerreCfg.model_validate({**raw, "config_version": 0})
     gh = Greenhouse(cfg, cfg.load_recipes())  # unknown recipe / stage: ValueError, KeyError

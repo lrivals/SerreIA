@@ -1,5 +1,7 @@
 """MQTT → database ingestion (docs/09 §7): one row per message, enrichment, robustness."""
 
+import threading
+import time
 from datetime import timedelta
 
 from sqlalchemy import func, select
@@ -241,3 +243,105 @@ def test_vision_results_are_assigned_with_the_seeded_regions():
         ("cam-z1-a", 2): None,
         ("cam-z2-a", 0): "z2-A1",
     }
+
+
+# --- docs/18 D5, A3 -----------------------------------------------------------------------
+
+
+def test_redelivered_alert_is_stored_once():
+    ing, sessions = ingestor()
+    a = Alert(ts=T0, niveau="warning", message="HR", source="ctl")
+    for _ in range(2):  # QoS 1 redelivery, in two different batches
+        send(ing, alert_topic("z1"), a)
+        ing.flush()
+    send(ing, alert_topic("z1"), a.model_copy(update={"message": "T°"}))
+    send(ing, alert_topic("z2"), a)
+    ing.close()
+    assert len(rows(sessions, m.Alerte)) == 3
+
+
+def test_decision_status_never_goes_back():
+    ing, sessions = ingestor()
+    send(ing, decision_topic("z1"), decision("executee"))
+    send(ing, decision_topic("z1"), decision("validee"))  # late, same batch
+    ing.flush()
+    assert rows(sessions, m.Decision)[0].statut in ("executee", "terminee")
+    send(ing, decision_topic("z1"), decision("proposee"))  # late, next batch
+    ing.close()
+    assert rows(sessions, m.Decision)[0].statut in ("executee", "terminee")
+
+
+def unreachable(monkeypatch, ing):
+    """`ing.sessions.begin` fails until the returned function is called."""
+    from sqlalchemy.exc import OperationalError
+
+    real = ing.sessions
+
+    class Down:
+        def begin(self):
+            raise OperationalError("insert", {}, Exception("connexion refusée"))
+
+    monkeypatch.setattr(ing, "sessions", Down())
+    return lambda: monkeypatch.setattr(ing, "sessions", real)
+
+
+def test_full_buffer_drops_measurements_never_decisions_nor_alerts(monkeypatch):
+    monkeypatch.setattr("backend.ingestion.mqtt_ingest.MAX_PENDING", 20)
+    ing, sessions = ingestor()
+    back = unreachable(monkeypatch, ing)
+    send(ing, decision_topic("z1"), decision())
+    send(ing, alert_topic("z1"), Alert(ts=T0, niveau="critique", message="T°", source="ctl"))
+    for i in range(50):
+        r = SensorReading(ts=T0 + timedelta(seconds=i), noeud="esp32-01", valeur=float(i),
+                          unite="°C", qualite="ok")  # fmt: skip
+        send(ing, sensor_topic("z1", "temperature"), r)
+        ing.flush()
+    assert ing.perdus > 0 and ing.ecrits == 0
+    back()
+    ing.close()
+    kept = [r.valeur for r in rows(sessions, m.Mesure)]
+    assert len(kept) + ing.perdus == 50 and max(kept) == 49  # the oldest were dropped
+    assert len(rows(sessions, m.Decision)) == 1
+    alerts = {a.source: a.message for a in rows(sessions, m.Alerte)}
+    assert set(alerts) == {"ctl", "ingestion"} and "perdues" in alerts["ingestion"]
+
+
+def test_reception_does_not_wait_for_the_database(tmp_path):
+    """With the writer thread, the MQTT callback returns while a write is blocked."""
+    _, sessions = seeded_db(f"sqlite:///{tmp_path / 'serre.db'}")
+    ing = Ingestor(sessions, flush_s=0.01, clock=lambda: T0)
+    blocked, release, write = threading.Event(), threading.Event(), ing._write
+
+    def slow(s, batch):
+        blocked.set()
+        assert release.wait(10)
+        write(s, batch)
+
+    ing._write = slow
+    ing.start()
+    r = SensorReading(ts=T0, noeud="esp32-01", valeur=1.0, unite="°C", qualite="ok")
+    send(ing, sensor_topic("z1", "temperature"), r)
+    assert blocked.wait(10)
+    for i in range(1, 100):  # the writer is stuck: still received at once
+        send(ing, sensor_topic("z1", "temperature"),
+             r.model_copy(update={"ts": T0 + timedelta(seconds=i)}))  # fmt: skip
+    assert ing.recus == 100 and ing.ecrits == 0
+    release.set()
+    ing.close()
+    assert len(rows(sessions, m.Mesure)) == 100
+
+
+def test_configuration_is_read_again(monkeypatch):
+    """A camera region added in the UI is used without restarting the ingestion."""
+    monkeypatch.setattr("backend.ingestion.mqtt_ingest.RELOAD_S", 0.0)
+    ing, sessions = ingestor()
+    with sessions.begin() as s:
+        s.add(m.Emplacement(id="z1-A9", zone_id="z1", code="A9", mode_culture="terre"))
+    assert "z1-A9" not in ing.emplacements
+    ing.flush_s = 0.01
+    ing.start()
+    deadline = time.monotonic() + 10
+    while "z1-A9" not in ing.emplacements and time.monotonic() < deadline:
+        time.sleep(0.01)
+    ing.close()
+    assert "z1-A9" in ing.emplacements

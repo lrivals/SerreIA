@@ -7,7 +7,7 @@ import dagre from "@dagrejs/dagre";
 import { Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from "@xyflow/react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useArbre } from "@/api/hooks";
+import { useArbre, useMaintenant } from "@/api/hooks";
 import type { TreeNode } from "@/api/types";
 import { ErrorBox, Loading, PageTitle, StatutBadge } from "@/components/common";
 import { Button } from "@/components/ui/button";
@@ -138,12 +138,15 @@ export default function Arbre() {
   const [params, setParams] = useSearchParams();
   const zone = params.get("zone") ?? undefined;
   const periode = params.get("periode") ?? "24 h";
-  const fin = useMemo(() => new Date(), []);
-  const { data, isLoading, error } = useArbre({
-    zone,
-    debut: new Date(fin.getTime() - PERIODS[periode] * 3600_000).toISOString(),
-    fin: fin.toISOString(),
-  });
+  const fin = useMaintenant();
+  const { data, isPending, error } = useArbre(
+    {
+      zone,
+      debut: new Date((fin ?? 0) - PERIODS[periode] * 3600_000).toISOString(),
+      fin: new Date(fin ?? 0).toISOString(),
+    },
+    fin !== undefined,
+  );
   const [expanded, setExpanded] = useState(new Set<string>());
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const [action, setAction] = useState<{ node: TreeNode; decision?: string } | null>(null);
@@ -175,7 +178,7 @@ export default function Arbre() {
           ))}
         </div>
       </PageTitle>
-      {isLoading && <Loading />}
+      {isPending && <Loading />}
       {error && <ErrorBox error={error} />}
       {graph && (
         <div className="grid gap-4 lg:grid-cols-[1fr_300px]">

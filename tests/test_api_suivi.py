@@ -2,7 +2,7 @@
 images, consumption, alerts."""
 
 import base64
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -197,3 +197,10 @@ def test_alerts(api):
     assert len(c.get("/api/alertes", params={"actives": 1}).json()) == 1
     assert len(c.get("/api/alertes").json()) == 2
     assert c.post("/api/alertes/inconnue/acquitter").status_code == 404
+
+
+def test_clock_of_the_greenhouse(tmp_path):
+    """The UI counts its periods from here: a scenario does not run on the browser's clock."""
+    api = make_api(tmp_path)
+    got = api.client.get("/api/horloge").json()["maintenant"]
+    assert datetime.fromisoformat(got) == api.clock["t"]

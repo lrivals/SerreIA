@@ -42,7 +42,7 @@ cuves:
 actionneurs:
   # z1
   - {id: ventilo-z1, zone: z1, type: ventilo, commande: pwm, puissance_w: 40}
-  - {id: chauffage-z1, zone: z1, type: chauffage, puissance_w: 1500}
+  - {id: chauffage-z1, zone: z1, type: chauffage, duree_max_s: 7200, puissance_w: 1500}
   - {id: brumisateur-z1, zone: z1, type: brumisateur, duree_s: 60, delai_min_s: 600, puissance_w: 30}
   - {id: led-z1, zone: z1, type: led, commande: pwm, puissance_w: 240, ppfd_max: 450}
   - {id: arrosage-z1, zone: z1, type: pompe_nutri, duree_s: 45, duree_max_s: 120, delai_min_s: 3600, puissance_w: 20,
@@ -51,7 +51,7 @@ actionneurs:
   - {id: ventilo-z2, zone: z2, type: ventilo, commande: pwm, puissance_w: 40}
   - {id: led-z2, zone: z2, type: led, commande: pwm, puissance_w: 240, ppfd_max: 450}
   - {id: pompe-nft-z2, zone: z2, type: pompe_nutri, duree_s: 900, duree_max_s: 1800, delai_min_s: 1800, puissance_w: 25,
-     debit_l_h: 300}
+     debit_l_h: 300, recirculation: true}
   - {id: ph-down-z2, zone: z2, type: pompe_ph_down, impulsion_s: 2, duree_max_s: 10, melange_s: 600,
      debit_ml_min: 60}
   - {id: nutri-a-z2, zone: z2, type: pompe_nutri_a, impulsion_s: 3, duree_max_s: 15, melange_s: 900,
@@ -93,6 +93,7 @@ cameras:
 hysteresis: {temperature: 1.0, humidite: 5.0, humidite_sol: 5.0}
 securite: {t_max: 35, t_min: 5, ph_min: 4.5, ph_max: 8.0, niveau_cuve_min: 10, capteur_muet_s: 300,
            capteur_fige_s: 1800}
-risque: {hr_humectation: 90, humectation_h: 10, t_min: 10, t_max: 25, ventilation_s: 900, periode_s: 3600}
+risque: {hr_humectation: 90, humectation_h: 10, t_min: 10, t_max: 25, ventilation_s: 900, periode_s: 3600,
+         hr_critique: 95}
 lumiere: {lux_vers_ppfd: 0.0185, pwm_complement: 100, maintien_s: 1800}
 prevision: {modele: edge/models/forecast, hr_max_nuit: 85, ventilation_s: 900, ecart_sigma: 4}

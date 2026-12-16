@@ -25,6 +25,7 @@ __pycache__/
 # Edge : bundles de modèles et archive des captures
 edge/models/*
 !edge/models/.gitkeep
+edge/.deploy/
 edge/archive/
 
 # Firmware : identifiants Wi-Fi / MQTT, sorties PlatformIO

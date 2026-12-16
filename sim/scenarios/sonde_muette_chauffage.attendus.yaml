@@ -1,0 +1,15 @@
+# Attendus du scénario « sonde muette pendant le chauffage » (docs/18 C1), vérifiés par
+# sim/attendus.py. Le nœud air de z1 se tait de J1 01:00 à 03:00 (T° muette au bout de 5 min).
+attendus:
+  - {nom: la zone chauffe avant la panne, regle: climat.temperature.chauffage, zone: z1,
+     a: J1 01:00, actionneur: chauffage, action: "on"}
+  - {nom: chauffage coupé sous 6 min, regle: securite.chauffage_sans_sonde, zone: z1,
+     de: J1 01:00, a: J1 01:06, actionneur: chauffage, action: "off", alerte: chauffage coupé,
+     max: 1}
+  - {nom: retour de la sonde, zone: z1, de: J1 03:00, a: J1 03:02, alerte: T° de nouveau mesurée}
+  - {nom: reprise du chauffage, regle: climat.temperature.chauffage, zone: z1, de: J1 03:00,
+     a: J1 03:10, actionneur: chauffage, action: "on"}
+interdits:
+  # avant 01:06, la dernière T° reçue est encore valable (capteur_muet_s : 5 min)
+  - {nom: chauffage rallumé sans T°, zone: z1, actionneur: chauffage, action: "on",
+     de: J1 01:06, a: J1 03:00}

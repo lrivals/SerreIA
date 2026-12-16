@@ -152,7 +152,15 @@ def seed(session: Session, gh: Greenhouse, now: datetime | None = None) -> str:
 
 # serre.yaml fields stored as JSON (no column of their own), given back by the export.
 PARAMETRES = ("hysteresis", "securite", "risque", "lumiere", "prevision")
-ACTIONNEUR_PARAMETRES = ("duree_s", "impulsion_s", "melange_s", "delai_min_s", "marche_min_s")
+ACTIONNEUR_PARAMETRES = (
+    "duree_s",
+    "impulsion_s",
+    "melange_s",
+    "delai_min_s",
+    "marche_min_s",
+    "arret_min_s",
+    "recirculation",
+)
 
 
 def _contenant(session: Session, cfg, current: int | None) -> int | None:

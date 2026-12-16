@@ -149,3 +149,42 @@ def test_no_circulation_cycles_in_dwc(gh):
     raw["zones"][1]["emplacements"][0]["mode_culture"] = "hydro_dwc"
     dwc = Greenhouse(type(gh.cfg).model_validate(raw), gh.recipes, gh.especes)
     assert rules.circulation(ctx(dwc, GreenhouseState(), "z2", NOON)) == []  # immersed roots
+
+
+def test_humidity_ventilation_and_heating_exclude_each_other(gh):
+    """docs/16 constat 3: z1 day [21, 27], HR max 70."""
+    rid = "climat.humidite.ventilation"
+    s = GreenhouseState()
+    z = s.zone("z1")
+
+    def orders(t, hr, at):
+        feed(s, "z1", "temperature", t, at)
+        feed(s, "z1", "humidite", hr, at)
+        return [o.action for p in rules.humidity(ctx(gh, s, "z1", at)) for o in p.orders]
+
+    assert orders(22.5, 80, NOON) == []  # inside the heating band + margin: no start
+    assert orders(23.1, 80, NOON) == ["pwm"]
+    set_actuator(s, "z1", "ventilo", "pwm", NOON, 100)
+    z.owner["ventilo"], z.last_on["ventilo"] = rid, NOON
+    assert orders(22.4, 80, NOON + minutes(6)) == ["pwm"]  # keeps on down to min + h
+    assert orders(21.8, 80, NOON + minutes(7)) == ["off"]
+    assert orders(21.8, 80, NOON + minutes(2)) == []  # marche_min_s…
+    assert orders(20.9, 80, NOON + minutes(2)) == ["off"]  # …gives way when it gets cold
+    set_actuator(s, "z1", "chauffage", "on", NOON)
+    assert orders(24, 80, NOON + minutes(8)) == ["off"]
+    assert orders(21.5, 97, NOON + minutes(9)) == ["pwm"]  # near saturation: both wanted
+    assert orders(19.5, 97, NOON + minutes(10)) == ["off"]  # but never below min - h
+
+
+def test_minimal_off_time(gh):
+    """docs/16 constat 4: no new start less than `arret_min_s` after the last stop."""
+    s = GreenhouseState()
+    set_actuator(s, "z1", "ventilo", "pwm", NOON - minutes(10), 100)
+    set_actuator(s, "z1", "ventilo", "off", NOON)
+    set_actuator(s, "z1", "chauffage", "on", NOON - minutes(10))
+    set_actuator(s, "z1", "chauffage", "off", NOON)
+    for at, n in ((NOON + minutes(4), 0), (NOON + minutes(5), 1)):
+        feed(s, "z1", "temperature", 28, at)
+        assert len(rules.temperature(ctx(gh, s, "z1", at))) == n
+        feed(s, "z1", "temperature", 15, at)
+        assert len(rules.temperature(ctx(gh, s, "z1", at))) == n

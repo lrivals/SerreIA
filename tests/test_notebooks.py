@@ -5,16 +5,14 @@ import json
 
 import pytest
 
-from tools.notebooks.build import NB_DIR, NOTEBOOKS, dumps
+from tools.notebooks.build import NB_DIR, NOTEBOOKS, dumps, in_sync
 
 
 @pytest.mark.parametrize("nb", NOTEBOOKS, ids=lambda nb: nb.name)
 def test_notebook_up_to_date(nb):
     path = NB_DIR / nb.name
     assert path.exists(), f"{nb.name} absent : python -m tools.notebooks.build"
-    assert path.read_text(encoding="utf-8") == dumps(nb.build()), (
-        f"{nb.name} diffère du générateur : python -m tools.notebooks.build"
-    )
+    assert in_sync(path, dumps(nb.build())), f"{nb.name} : cellules différentes du générateur"
 
 
 @pytest.mark.parametrize("nb", NOTEBOOKS, ids=lambda nb: nb.name)
@@ -26,5 +24,4 @@ def test_notebook_cells(nb):
     names = {t.id for n in params.body if isinstance(n, ast.Assign) for t in n.targets}
     assert "DATASETS" in names  # read by the setup cell
     for c in cells:
-        assert c["outputs"] == [] and c["execution_count"] is None
         ast.parse("".join(c["source"]))

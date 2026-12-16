@@ -2,12 +2,13 @@
 
 - `check()`: every order goes through it before being published. Pumps must be bounded in
   time (`duree_s` <= `duree_max_s`, longer orders are shortened), no pump with an empty or
-  unknown tank, no misting while somebody is in the greenhouse, no heating above T max,
-  no ventilation below T min, no pH- dosing below pH min.
-- `watch()`: proposals of the safety level itself — heating off above T max, ventilation
-  off below T min, pumps off on an empty tank, misting off on presence, alerts on pH out
-  of [4.5, 8], on a muted sensor (no reading for 5 min), on a frozen one (same value for
-  30 min) and on an offline node.
+  unknown tank, no misting while somebody is in the greenhouse, no heating above T max or
+  without a fresh temperature, always bounded in time, no ventilation below T min, no pH-
+  dosing below pH min.
+- `watch()`: proposals of the safety level itself — heating off above T max or when the
+  temperature is muted (`capteur_muet_s`), ventilation off below T min, pumps off on an
+  empty tank, misting off on presence, alerts on pH out of [4.5, 8], on a muted sensor
+  (no reading for 5 min), on a frozen one (same value for 30 min) and on an offline node.
 
 The ESP32 firmware enforces its own limits (pump deadline, local empty-tank switch,
 degraded mode): this module never replaces them.
@@ -73,19 +74,24 @@ def check(ctx: Ctx, order: Order) -> Verdict:
             ph = ctx.value(SensorType.PH)
             if ph is not None and ph < lim.ph_min:
                 return Verdict(False, order, "securite.ph_bas", f"pH {fmt(ph, 2)} < {lim.ph_min}")
-        if cfg.duree_max_s is not None and order.duree_s > cfg.duree_max_s:
-            return Verdict(
-                True,
-                replace(order, duree_s=cfg.duree_max_s),
-                "securite.duree_max",
-                f"durée ramenée à {cfg.duree_max_s:g} s",
-            )
     if a == Actuator.BRUMISATEUR and (ctx.value(SensorType.PRESENCE) or 0) > 0:
         return Verdict(False, order, "securite.presence", "présence dans la serre")
-    if a == Actuator.CHAUFFAGE and t is not None and t >= lim.t_max:
+    if a == Actuator.CHAUFFAGE and t is None:
+        return Verdict(False, order, "securite.chauffage_sans_sonde", "T° de la zone inconnue")
+    if a == Actuator.CHAUFFAGE and t >= lim.t_max:
         return Verdict(False, order, "securite.t_max", f"T° {fmt(t)} °C ≥ {lim.t_max:g} °C")
     if a == Actuator.VENTILO and t is not None and t <= lim.t_min:
         return Verdict(False, order, "securite.t_min", f"T° {fmt(t)} °C ≤ {lim.t_min:g} °C")
+    max_s = cfg.marche_max_s
+    if a == Actuator.CHAUFFAGE and order.duree_s is None:  # bounded without a note: normal
+        return Verdict(True, replace(order, duree_s=max_s))
+    if (a.is_pump or a == Actuator.CHAUFFAGE) and max_s is not None and order.duree_s > max_s:
+        return Verdict(
+            True,
+            replace(order, duree_s=max_s),
+            "securite.duree_max",
+            f"durée ramenée à {max_s:g} s",
+        )
     return Verdict(True, order)
 
 
@@ -103,9 +109,40 @@ def _safety(ctx: Ctx, rule_id: str, explication: str, orders=(), alerte=None, ca
     )
 
 
+def _heating_without_probe(ctx: Ctx) -> list[Proposal]:
+    """Heating on and no usable temperature for `capteur_muet_s`: cut it (docs/18 C1). The
+    alert stays open until the temperature is back."""
+    zs, lim = ctx.zs, ctx.gh.cfg.securite
+    if zs.first_tick is None:
+        zs.first_tick = ctx.now
+    since = zs.last_usable(SensorType.TEMPERATURE) or zs.first_tick
+    age = (ctx.now - since).total_seconds()
+    if age <= lim.capteur_muet_s:
+        zs.heating_cut = False
+        return []
+    if not (zs.heating_cut or zs.actuator_on(Actuator.CHAUFFAGE)):
+        return []
+    zs.heating_cut = True
+    msg = "T° non mesurée, chauffage coupé"
+    return [
+        _safety(
+            ctx,
+            "securite.chauffage_sans_sonde",
+            f"aucune T° valide depuis {age / 60:.0f} min → chauffage coupé",
+            [Order(Actuator.CHAUFFAGE, "off", texte="T° non mesurée")],
+            AlertSpec(
+                "critique",
+                f"{ctx.zone} : {msg}",
+                f"{ctx.zone}/securite.chauffage_sans_sonde",
+                f"{ctx.zone} : T° de nouveau mesurée, chauffage permis",
+            ),
+        )
+    ]
+
+
 def watch_zone(ctx: Ctx) -> list[Proposal]:
     lim = ctx.gh.cfg.securite
-    zone, out = ctx.zone, []
+    zone, out = ctx.zone, _heating_without_probe(ctx)
     t = ctx.value(SensorType.TEMPERATURE)
     if t is not None and t > lim.t_max:
         ev = evidence(

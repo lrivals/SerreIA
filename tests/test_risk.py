@@ -86,3 +86,23 @@ def test_cameras_seeing_only_out_of_taxonomy_species_are_ignored():
     gh = greenhouse()
     gh.especes = frozenset()  # the tomato of cam-z1-a is now out of taxonomy too
     assert risk.mildew_risk(ctx(gh, s, "z1", NIGHT)).vision == []
+
+
+def test_oscillating_humidity_is_one_episode():
+    """docs/16 constat 1: HR around 85 % with a mildew seen → one warning, held an hour."""
+    gh, s = greenhouse(), GreenhouseState()
+    humid_night(s, 2, hr=88)
+    for i in range(3):
+        s.zone("z1").on_vision(vision(i))
+    assert risk.mildew(ctx(gh, s, "z1", NIGHT))[0].orders
+    s.zone("z1").rule_fired[risk.RULE_ID] = NIGHT
+    for i, hr in enumerate((84, 86, 83, 85.5, 81)):
+        t = NIGHT + minutes(i + 1)
+        feed(s, "z1", "humidite", hr, t)
+        assert risk.mildew(ctx(gh, s, "z1", t))[0].alerte is not None
+    last = NIGHT + minutes(5)
+    feed(s, "z1", "humidite", 79, last + minutes(1))
+    held = risk.mildew(ctx(gh, s, "z1", last + minutes(1)))[0]
+    assert held.alerte is not None and held.orders == []  # held, but nothing to ventilate
+    feed(s, "z1", "humidite", 79, last + minutes(62))
+    assert risk.mildew(ctx(gh, s, "z1", last + minutes(62))) == []

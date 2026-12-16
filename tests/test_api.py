@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.api.app import create_app
+from backend.db import models as m
 from backend.ingestion.mqtt_ingest import Ingestor
 from common.mqtt import Decision, Ordre, decision_topic, decode, encode
 from edge.publisher import LoopbackBus, LoopbackPublisher
@@ -116,3 +117,59 @@ def test_read_only_api():
     r = client.post("/api/actions/manuelle", json=dict(zone="z1", actionneur="led", action="off",
                                                    justification="x"))  # fmt: skip
     assert r.status_code == 503
+
+
+# --- docs/18 A3 ---------------------------------------------------------------------------
+
+
+def test_two_simultaneous_validations_publish_once(tmp_path):
+    """Two users click at the same time: one 200, one 409, a single message."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    _, sessions = seeded_db(f"sqlite:///{tmp_path / 'serre.db'}")
+    bus = LoopbackBus()
+    now = T0 + timedelta(minutes=5)
+    ing = Ingestor(sessions, clock=lambda: now)
+    ing.on_message(decision_topic("z1"), encode(proposal(1)))
+    ing.close()
+    app = create_app(sessions, LoopbackPublisher("backend-api", bus), clock=lambda: now)
+    start = threading.Barrier(2)
+
+    def click(action):
+        client = TestClient(app)
+        start.wait()
+        return client.post(f"/api/decisions/{proposal(1).id}/{action}", json={}).status_code
+
+    with ThreadPoolExecutor(2) as pool:
+        codes = sorted(pool.map(click, ("valider", "rejeter")))
+    assert codes == [200, 409] and len(published(bus)) == 1
+
+
+def test_answer_of_the_controller_during_the_validation_is_kept(tmp_path):
+    """The controller executes as soon as it is told: the status is already committed, and
+    its `executee` is not overwritten by the end of the request."""
+    _, sessions = seeded_db(f"sqlite:///{tmp_path / 'serre.db'}")
+    bus = LoopbackBus()
+    now = T0 + timedelta(minutes=5)
+    ing = Ingestor(sessions, clock=lambda: now)
+    ing.on_message(decision_topic("z1"), encode(proposal(1)))
+    ing.close()
+    seen = []
+
+    class Controller(LoopbackPublisher):
+        def publish(self, topic, message):
+            super().publish(topic, message)
+            if isinstance(message, str):  # node status
+                return
+            with sessions() as s:
+                seen.append(s.get(m.Decision, message.id).statut)
+            done = message.model_copy(update={"statut": "executee"})
+            ing.on_message(topic, encode(done))
+            ing.flush()
+
+    app = create_app(sessions, Controller("backend-api", bus), clock=lambda: now)
+    r = TestClient(app).post(f"/api/decisions/{proposal(1).id}/valider", json={})
+    assert r.status_code == 200 and seen == ["validee"]
+    with sessions() as s:
+        assert s.get(m.Decision, proposal(1).id).statut in ("executee", "terminee")

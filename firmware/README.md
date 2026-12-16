@@ -3,7 +3,7 @@
 Projets PlatformIO des nœuds capteurs et actionneurs (voir [doc 06](../docs/06-capteurs-controle.md)). Toutes les cartes sont des **Seeed XIAO ESP32-C6** : un firmware de base commun et un environnement par rôle.
 Les messages respectent le contrat MQTT de [doc 01](../docs/01-architecture.md#2-contrat-mqtt). La cohérence avec `common/mqtt/` (types de capteurs, plages physiques, actionneurs, formes des topics) est vérifiée côté Python par `tests/test_firmware_contract.py`.
 
-> Statut : code écrit, **pas encore compilé sur cible** (PlatformIO absent de la machine de développement). La logique pure (`lib/serre_logic`) est testée sur PC. Premier `pio run` à faire.
+> Statut : **les 4 nœuds compilent** (15/12/2026, PlatformIO 6.2, flash 55 à 58 %, RAM 15 %) et les 8 tests natifs passent. Rien n'est encore flashé ni essayé sur une carte.
 
 ## Organisation
 
@@ -31,11 +31,14 @@ Logique en **3,3 V** : jamais de 5 V sur une broche. Le radar est alimenté en 5
 ## Sécurités locales (indépendantes du Pi)
 
 - Commande de pompe sans `duree_s`, ou au-delà de `MAX_PUMP_S`, **refusée**. L'échéance `duree_s` est coupée par le nœud lui-même.
+- Chauffage : coupé au bout de `MAX_HEAT_S` (2 h) sans nouvel ordre `on`, même si la commande n'a pas de durée.
 - Cuve vide : pompes interdites et coupées. La détection passe par le flotteur câblé sur le nœud actionneurs, et en secours par le dernier `niveau_cuve` reçu.
 - Perte MQTT supérieure à 2 min → **mode dégradé**. Arrosage `DEGRADED_WATER_S` aux heures `DEGRADED_WATER_HOURS`, ventilation 10 min par heure entre 10 h et 18 h, tout le reste à l'arrêt. Sans heure NTP valide, tout reste à l'arrêt.
 - Démarrage : toutes les sorties à l'arrêt avant toute connexion. Les états réels sont republiés à chaque (re)connexion.
 - Watchdog matériel de 30 s sur la boucle principale, LWT `offline` publié par le broker.
 - Validation : une valeur hors plage physique est publiée avec `qualite: erreur`. Une lecture échouée n'est pas publiée : le contrôleur signale le capteur muet au bout de 5 min.
+
+Limite connue : `ACTUATOR_PINS` ne couvre que **z1**. Les actionneurs de z2 (`serre.yaml` les met aussi sur `esp32-04`) et le nœud air `esp32-05` n'ont pas encore de firmware (docs/18 O5).
 
 Limite connue : PubSubClient publie en QoS 0 (la souscription est en QoS 1). Les états `etat/` sont retenus et republiés à la reconnexion, ce qui compense une perte.
 

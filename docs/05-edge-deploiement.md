@@ -62,7 +62,8 @@ déploiement HEF ◄── export ◄── ré-entraînement (RTX) ◄── in
 - Services systemd : `mosquitto`, `camera_service`, `vision_alerts`, `controller` (la validation des mesures est faite par le firmware, [06 §3](06-capteurs-controle.md#3-firmware-esp32--firmware-platformio-arduino-ou-esp-idf)), avec redémarrage automatique.
 - Watchdog matériel du Pi activé.
 - Logs : journald + envoi des erreurs au serveur.
-- Mises à jour : `git pull` + `uv sync` + redémarrage des services ; HEF copiés dans `edge/models/` avec un lien symbolique `current`.
+- Mises à jour : `edge/deploy.sh [--tag vX] [bundle]` déploie un **tag**, redémarre les trois services, puis attend qu'ils soient actifs et que le contrôleur soit `online` sur MQTT. Sinon, il revient seul à la version précédente (code et modèle). `--rollback` fait ce retour à la main.
+- Modèle : HEF copiés dans `edge/models/<version>` avec un lien `current`. Le bundle doit porter `porte.json`, le résultat de la porte anti-régression (§5) calculé **sur le PC** contre le modèle en service, car le Pi n'a ni torch ni le jeu figé.
 
 ## 7. Implémentation et test sur PC
 

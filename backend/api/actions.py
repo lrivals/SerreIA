@@ -67,5 +67,6 @@ def manual(a: Manuelle, s: Db, now: Now, pub: Pub, u: User) -> dict:
         statut="validee",
     )
     s.merge(m.Decision(**stored_row(d)))
+    s.commit()  # before the controller can answer (docs/18 A3)
     publish_decision(pub, d)
     return d.model_dump(mode="json")

@@ -24,7 +24,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from common.mqtt import decision_topic
@@ -63,6 +63,8 @@ def parse_label(label: str) -> tuple[str, str, str]:
         return cible, text, "proposee"
     if kind == "cmd":
         return f"actionneur:{rest.split()[0]}", rest, "en_attente"
+    if kind == "maintien":  # already on for another rule: nothing to send
+        return f"actionneur:{rest.split()[0]}", rest, "confirmee"
     if kind == "bloquee":
         return f"actionneur:{rest.split()[0]}", rest, "bloquee"
     if kind == "capture":
@@ -321,6 +323,36 @@ def decision_message(d: m.Decision, **update) -> DecisionMsg:
     )
     data.update(update)
     return DecisionMsg.model_validate(data)
+
+
+# Progress of a decision: a stored status never goes back to an earlier one. The messages can
+# arrive late or twice (QoS 1), and the controller may answer before the API has committed.
+RANG_STATUT = dict(
+    creee=0,
+    proposee=0,
+    validee=1,
+    rejetee=2,
+    expiree=2,
+    executee=3,
+    bloquee_securite=3,
+    terminee=4,
+)
+
+
+def answer_decision(
+    s: Session, decision_id: str, statut: str, note: str, now: datetime
+) -> m.Decision | None:
+    """`proposee` → `statut`, atomically: of two simultaneous answers only one changes the
+    row (docs/18 A3). None: not `proposee` any more, or expired."""
+    d = m.Decision
+    done = s.execute(
+        update(d)
+        .where(d.id == decision_id, d.statut == "proposee")
+        .where(or_(d.expire.is_(None), d.expire > utc(now)))
+        .values(statut=statut, explication=d.explication + note)
+        .execution_options(synchronize_session=False)
+    )
+    return s.get(d, decision_id, populate_existing=True) if done.rowcount == 1 else None
 
 
 def publish_decision(publisher, message: DecisionMsg) -> None:

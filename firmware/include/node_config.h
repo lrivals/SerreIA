@@ -68,6 +68,7 @@ struct ActuatorPin {
 // Plus d'actionneurs (zone hydro z2 : pompe_ph_down, pompe_nutri_a/b) : un second nœud
 // actionneurs avec NODE_ZONE "z2", ou un expandeur I²C (MCP23017) sur D4/D5.
 #define MAX_PUMP_S 1800.0f           // limite firmware, >= duree_max_s de serre.yaml
+#define MAX_HEAT_S 7200.0f           // chauffage : coupé sans nouvel ordre `on` après ce délai
 #define PUMP_FLOAT_PIN D9            // flotteur de la cuve câblé en local (-1 : aucun)
 #define TANK_MIN_PCT 10.0f           // secours : niveau_cuve reçu par MQTT
 #define PWM_FREQ_HZ 25000            // ventilateurs 4 fils ; LED : fréquence du driver

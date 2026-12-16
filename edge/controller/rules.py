@@ -4,7 +4,7 @@
 |---|---|
 | `climat.temperature.ventilation` | T > max of the recipe → fan on; off below max − hysteresis |
 | `climat.temperature.chauffage` | T < min → heating on; off above min + hysteresis |
-| `climat.humidite.ventilation` | HR > max → fan on (not when T < min); off below max − hysteresis |
+| `climat.humidite.ventilation` | HR > max → fan on above the heating band; off below max − hyst. |
 | `climat.humidite.brumisation` | HR < min → misting `duree_s`, at most every `delai_min_s` |
 | `ph.dosage` | pH > max → one pH− pulse, wait `melange_s`, re-measure, never continuous |
 | `ec.nutriments` | EC < min → one pulse of A and of B, same logic; EC > max → alert |
@@ -13,9 +13,12 @@
 | `hydro.circulation` | hydro zone, except DWC: pump cycles of `duree_s` every `delai_min_s` |
 | `presence.intrusion` | presence outside the declared ranges (night) → alert; inside: logged |
 
+The humidity never ventilates with the heating on, unless HR > `hr_critique`.
+
 Rules are stateless and evaluated at every tick: they return what they want and the
 controller only publishes what differs from the real actuator state (`etat/`). An "off"
-is only proposed by the rule that switched the actuator on (`ZoneState.owner`).
+is only proposed by the rule that switched the actuator on (`ZoneState.owner`), after
+`marche_min_s`; a regulation starts again only after `arret_min_s`.
 """
 
 import logging
@@ -84,17 +87,22 @@ def _hysteresis(
     off_if_below: float | None,
     unit: str,
     label: str,
+    version: int = 1,
 ) -> list[Proposal]:
     """High (or low with the signs flipped) threshold with hysteresis."""
     if ctx.act(actuator) is None:
         return []
     ev = evidence(ctx.zone, sensor, ctx.reading(sensor))
     if on_if_above is not None and value > on_if_above:
+        if not ctx.can_start(actuator):
+            return []
         msg = f"{label} {fmt(value)} {unit} > {fmt(on_if_above)} {unit} → {actuator} on"
-        return [_proposal(ctx, rule_id, msg, [_on(ctx, actuator, msg)], [ev])]
+        return [_proposal(ctx, rule_id, msg, [_on(ctx, actuator, msg)], [ev], version=version)]
     if off_if_below is not None and value < off_if_below and _owned(ctx, actuator, rule_id):
         msg = f"{label} {fmt(value)} {unit} < {fmt(off_if_below)} {unit} → {actuator} off"
-        return [_proposal(ctx, rule_id, msg, [Order(actuator, "off", texte=msg)], [ev])]
+        return [
+            _proposal(ctx, rule_id, msg, [Order(actuator, "off", texte=msg)], [ev], version=version)
+        ]
     return []
 
 
@@ -119,9 +127,11 @@ def temperature(ctx: Ctx) -> list[Proposal]:
     if ctx.act(Actuator.CHAUFFAGE) is not None:
         ev = evidence(ctx.zone, SensorType.TEMPERATURE, ctx.reading(SensorType.TEMPERATURE))
         rid = "climat.temperature.chauffage"
-        if t < lo:
+        if t < lo and ctx.can_start(Actuator.CHAUFFAGE):
+            # Bounded (docs/18 C1): the node stops by itself if the controller does not renew.
+            bound = ctx.act(Actuator.CHAUFFAGE).marche_max_s
             msg = f"T° {fmt(t)} °C < {fmt(lo)} °C → chauffage on"
-            out.append(_proposal(ctx, rid, msg, [_on(ctx, Actuator.CHAUFFAGE, msg)], [ev]))
+            out.append(_proposal(ctx, rid, msg, [_on(ctx, Actuator.CHAUFFAGE, msg, bound)], [ev]))
         elif t > lo + h and _owned(ctx, Actuator.CHAUFFAGE, rid):
             msg = f"T° {fmt(t)} °C > {fmt(lo + h)} °C → chauffage off"
             out.append(
@@ -139,18 +149,36 @@ def humidity(ctx: Ctx) -> list[Proposal]:
     t = ctx.value(SensorType.TEMPERATURE)
     t_lo = ctx.sp.temperature(ctx.jour)[0]
     rid = "climat.humidite.ventilation"
-    # Ventilating a cold greenhouse to dry it would chill the plants: no start below the
-    # minimum temperature, stop below minimum - hysteresis.
-    cold_stop = t is not None and t < t_lo - ctx.gh.cfg.hysteresis.temperature
+    # Drying a cold greenhouse with outside air chills the plants and wastes the heating,
+    # which works below t_lo + h: start above t_lo + 2 h, stop below t_lo + h, never with
+    # the heating on. Near saturation (condensation on the leaves) the air is renewed all the
+    # same, heating included, down to t_lo - h.
+    h_t = ctx.gh.cfg.hysteresis.temperature
+    venting = ctx.zs.actuator_on(Actuator.VENTILO) and ctx.zs.owner.get(Actuator.VENTILO) == rid
+    critique = hr > ctx.gh.cfg.risque.hr_critique - (h if venting else 0)
+    start, stop = (t_lo, t_lo - h_t) if critique else (t_lo + 2 * h_t, t_lo + h_t)
+    heating = ctx.zs.actuator_on(Actuator.CHAUFFAGE) and not critique
+    cold_stop = t is not None and t < stop
+    # `marche_min_s` gives way to the heating: never both on.
+    owned = _owned(ctx, Actuator.VENTILO, rid) or (
+        venting and not critique and (heating or (t is not None and t < t_lo))
+    )
     out = []
-    if cold_stop and _owned(ctx, Actuator.VENTILO, rid):
-        stop = t_lo - ctx.gh.cfg.hysteresis.temperature
+    if heating and not cold_stop:
+        if owned:
+            msg = "chauffage en marche → ventilation d'humidité arrêtée"
+            out.append(
+                _proposal(ctx, rid, msg, [Order(Actuator.VENTILO, "off", texte=msg)], version=2)
+            )
+    elif cold_stop and owned:
         msg = f"T° {fmt(t)} °C < {fmt(stop)} °C → ventilation d'humidité arrêtée"
         ev = evidence(ctx.zone, SensorType.TEMPERATURE, ctx.reading(SensorType.TEMPERATURE))
-        out.append(_proposal(ctx, rid, msg, [Order(Actuator.VENTILO, "off", texte=msg)], [ev]))
-    elif t is None or t >= t_lo or (not cold_stop and _owned(ctx, Actuator.VENTILO, rid)):
+        out.append(
+            _proposal(ctx, rid, msg, [Order(Actuator.VENTILO, "off", texte=msg)], [ev], version=2)
+        )
+    elif t is None or t >= start or (venting and not cold_stop):
         out += _hysteresis(
-            ctx, rid, Actuator.VENTILO, SensorType.HUMIDITE, hr, hi, hi - h, "%", "HR"
+            ctx, rid, Actuator.VENTILO, SensorType.HUMIDITE, hr, hi, hi - h, "%", "HR", version=2
         )
 
     cfg = ctx.act(Actuator.BRUMISATEUR)

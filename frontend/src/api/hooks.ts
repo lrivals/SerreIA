@@ -99,8 +99,23 @@ export const useConsommation = (params: Params) =>
 export const useAlertes = (params: Params = {}) =>
   useQuery({ queryKey: ["alertes", params], queryFn: () => api<Alerte[]>("/alertes", { params }) });
 
-export const useDecisions = (params: Params) =>
-  useQuery({ queryKey: ["decisions", params], queryFn: () => api<DecisionSummary[]>("/decisions", { params }) });
+export const useDecisions = (params: Params, enabled = true) =>
+  useQuery({ queryKey: ["decisions", params], queryFn: () => api<DecisionSummary[]>("/decisions", { params }), enabled });
+
+/** Time of the greenhouse (ms), read once when the page opens or `cle` changes: a scenario or a
+ * frozen history does not run on the clock of the browser. `undefined` while loading. */
+export function useMaintenant(cle = ""): number | undefined {
+  const { data } = useQuery({
+    queryKey: ["horloge", cle],
+    queryFn: () =>
+      api<{ maintenant: string }>("/horloge")
+        .then((h) => new Date(h.maintenant).getTime())
+        .catch(() => Date.now()),
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  return data;
+}
 
 export const useDecision = (id?: string) =>
   useQuery({
