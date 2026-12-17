@@ -9,7 +9,7 @@ import pytest
 
 from common.mqtt import PHYSICAL_RANGE, Actuator, SensorType, parse_topic
 from edge.controller.config import load_greenhouse
-from sim.nodes import DOSE_MAX_S, PUMP_MAX_S
+from sim.nodes import CMD_MAX_AGE_S, DOSE_MAX_S, PUMP_MAX_S
 
 FW = Path(__file__).resolve().parents[1] / "firmware"
 
@@ -92,6 +92,14 @@ def test_actuators_match_contract():
     assert set(names) == {a.value for a in Actuator}
     dosing = text[text.index("bool isDosing(") : text.index("inline float pumpLimitS(")]
     assert set(re.findall(r'"(\w+)"', dosing)) == {a.value for a in Actuator if a.is_dosing}
+
+
+def test_stale_command_limit_matches_the_simulator():
+    """docs/18 M3: the firmware and sim/nodes.py refuse the same commands as « périmées »."""
+    text = (FW / "lib/serre_logic/src/command.h").read_text()
+    assert float(re.search(r"kMaxCommandAgeS = (\d+);", text)[1]) == CMD_MAX_AGE_S
+    main = (FW / "src/actionneurs/main.cpp").read_text()
+    assert "serre::checkFreshness(c, node.timeValid()" in main
 
 
 def test_every_node_of_serre_yaml_has_its_environment():

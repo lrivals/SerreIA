@@ -3,10 +3,14 @@
     python -m edge.controller.vision_alerts [--mqtt none]
     python -m edge.controller.vision_alerts --replay edge/archive   # PC: replays the archive
 
-- Smoothing: a camera is "abnormal" only when the capture score of the shared rule
-  (common.decision, `decision:` of edge/config.yaml, the same as the offline evaluation)
-  is >= seuil on N = 3 consecutive captures (or on average over the last N): reflections
-  and shadows of a single capture are not enough.
+- Thresholds (docs/18 C7, single sources shared with risk.py and vision_rules.py): the
+  per capture rule is the `decision:` block of edge/config.yaml (common.decision, the
+  same as the offline evaluation); N, the smoothing mode, the out-of-taxonomy threshold,
+  the escalation duration and the humid weather diseases are the `vision:` block of
+  regles.yaml; the humidity threshold is `risque.hr_vision` of serre.yaml (85 %).
+- Smoothing: a camera is "abnormal" only when the capture score of the shared rule is
+  >= seuil on N = 3 consecutive captures (or on average over the last N, `mode`):
+  reflections and shadows of a single capture are not enough.
 - Levels (contract: info | warning | critique): isolated abnormal capture -> info (log);
   persistent -> warning (dashboard); persistent + a humid-weather disease (mildiou…)
   + air humidity > 85 % for more than 6 h -> critique (notification).
@@ -14,7 +18,7 @@
   after a warning or a critique is reported as info. The humidity escalation is evaluated
   at the next capture of the camera.
 - A camera that only sees species outside the taxonomy (docs/09 §2, `serre.yaml`) is
-  smoothed on `score_anomalie` (threshold `seuil_anomalie`) instead of the classifier
+  smoothed on `score_anomalie` (`anomalie_hors_taxonomie`) instead of the classifier
   health, and its level stops at warning: a simple alert, no disease class to trust.
 - Replay: alerts counted per day and camera (docs/15 B1, target < 1 warning per week and
   camera on a healthy greenhouse).
@@ -27,12 +31,12 @@ import signal
 import threading
 from collections import Counter, deque
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
-from common.decision import DecisionRule, load_decision, p_anormal_of
+from common.decision import DecisionRule, p_anormal_of
 from common.mqtt import (
     SUBSCRIPTIONS,
     Alert,
@@ -45,6 +49,8 @@ from common.mqtt import (
     parse_topic,
 )
 
+from .config import ReglesCfg, RisqueCfg, VisionCfg, load_vision_rule
+
 log = logging.getLogger("vision_alerts")
 
 Level = Literal["info", "warning", "critique"]
@@ -53,14 +59,33 @@ SOURCE = "vision_alerts"
 
 @dataclass(frozen=True)
 class VisionAlertConfig:
+    """What the alerter reads from its three sources (see `load_config`)."""
+
     regle: DecisionRule = field(default_factory=DecisionRule)  # per capture (docs/15 B0)
-    seuil_anomalie: float = 0.6  # score_anomalie, cameras outside the taxonomy
-    n: int = 3
-    mode: Literal["consecutif", "moyenne"] = "consecutif"
-    hr_seuil: float = 85.0  # %
-    hr_duree_h: float = 6.0
-    # Diseases favoured by a wet atmosphere (last segment of the taxonomy class).
-    maladies_humides: tuple[str, ...] = ("mildiou", "cladosporiose", "septoriose")
+    vision: VisionCfg = field(default_factory=VisionCfg)  # `vision:` of regles.yaml
+    hr_seuil: float = RisqueCfg().hr_vision  # `risque.hr_vision` of serre.yaml, %
+
+
+def load_config(serre: Path | None = None, edge_config: Path | None = None) -> VisionAlertConfig:
+    """Thresholds from serre.yaml (`risque.hr_vision`), its regles.yaml (`vision:`) and the
+    `decision:` block of `edge_config` (default: `vision.decision`, edge/config.yaml).
+    Without a readable serre.yaml, the defaults of these blocks."""
+    import yaml
+
+    from .config import DEFAULT_CONFIG, SerreCfg
+
+    path = serre or DEFAULT_CONFIG
+    try:
+        cfg = SerreCfg.model_validate(yaml.safe_load(Path(path).read_text()))
+        regles, hr = cfg.load_regles(), cfg.risque.hr_vision
+    except (OSError, ValueError, KeyError, yaml.YAMLError) as e:
+        log.warning("%s illisible (%s) : seuils vision par défaut", path, e)
+        regles, hr = ReglesCfg(), RisqueCfg().hr_vision
+    if edge_config is not None:
+        regles = regles.model_copy(
+            update={"vision": regles.vision.model_copy(update={"decision": edge_config.resolve()})}
+        )
+    return VisionAlertConfig(load_vision_rule(regles), regles.vision, hr)
 
 
 def abnormal_score(result: VisionResult) -> float:
@@ -129,7 +154,8 @@ class VisionAlerter:
     vision_auto: Callable[[str], bool] = lambda camera: True
 
     def __post_init__(self):
-        self.smoother = VisionSmoother(self.cfg.n, self.cfg.regle.seuil, self.cfg.mode)
+        v = self.cfg.vision
+        self.smoother = VisionSmoother(v.confirmations, self.cfg.regle.seuil, v.mode)
         self.humidity = HumidityTracker(self.cfg.hr_seuil)
         self.level: dict[str, Level | None] = {}
 
@@ -145,16 +171,17 @@ class VisionAlerter:
             now_abn, persistent = self.smoother.update(cam, score)
         else:
             score = result.score_anomalie
-            now_abn, persistent = self.smoother.update(cam, score, self.cfg.seuil_anomalie)
+            seuil = self.cfg.vision.anomalie_hors_taxonomie
+            now_abn, persistent = self.smoother.update(cam, score, seuil)
         classe = dominant_class(result) if auto else None
         humid = self.humidity.duration(zone, result.ts)
         humid_disease = (
-            classe is not None and classe.rsplit("/", 1)[-1] in self.cfg.maladies_humides
+            classe is not None and classe.rsplit("/", 1)[-1] in self.cfg.vision.maladies_humides
         )
         level: Level | None = None
         if persistent:
             level = "warning"
-            if humid_disease and humid >= timedelta(hours=self.cfg.hr_duree_h):
+            if humid_disease and humid >= timedelta(hours=self.cfg.vision.hr_duree_h):
                 level = "critique"
         elif now_abn:
             level = "info"
@@ -173,7 +200,7 @@ class VisionAlerter:
         if level == "info":
             msg += " sur une capture isolée"
         else:
-            msg += f" sur {self.cfg.n} captures"
+            msg += f" sur {self.cfg.vision.confirmations} captures"
         if level == "critique":
             msg += (
                 f", humidité > {self.cfg.hr_seuil:g} % depuis {humid.total_seconds() / 3600:.1f} h"
@@ -244,23 +271,27 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=1883)
     parser.add_argument("--replay", type=Path, help="rejouer une archive au lieu de MQTT")
     parser.add_argument("--zone", default="z1", help="zone des résultats rejoués")
-    parser.add_argument("--edge-config", type=Path, default=None,
-                        help="règle de décision (défaut : edge/config.yaml)")  # fmt: skip
+    parser.add_argument(
+        "--edge-config", type=Path, default=None, help="règle (défaut : vision.decision)"
+    )
     parser.add_argument("--seuil", type=float, default=None, help="remplace decision.seuil")
-    parser.add_argument("--n", type=int, default=VisionAlertConfig.n)
-    parser.add_argument("--mode", choices=["consecutif", "moyenne"], default="consecutif")
-    parser.add_argument("--config", type=Path, help="serre.yaml (caméras, espèces vues)")
+    parser.add_argument("--n", type=int, default=None, help="remplace vision.confirmations")
+    parser.add_argument(
+        "--mode", choices=["consecutif", "moyenne"], default=None, help="remplace vision.mode"
+    )
+    parser.add_argument("--config", type=Path, help="serre.yaml (caméras, risque, regles.yaml)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
-    rule, _ = load_decision(args.edge_config or ROOT / "edge" / "config.yaml")
+    cfg = load_config(args.config, args.edge_config)
     if args.seuil is not None:
-        rule = rule.model_copy(update={"seuil": args.seuil})
-    log.info("règle de décision : %s", rule.model_dump())
-    alerter = VisionAlerter(
-        VisionAlertConfig(regle=rule, n=args.n, mode=args.mode),
-        vision_auto=_vision_auto(args.config),
-    )
+        cfg = replace(cfg, regle=cfg.regle.model_copy(update={"seuil": args.seuil}))
+    overrides = {"confirmations": args.n, "mode": args.mode}
+    if update := {k: v for k, v in overrides.items() if v is not None}:
+        cfg = replace(cfg, vision=VisionCfg.model_validate({**cfg.vision.model_dump(), **update}))
+    log.info("règle de décision : %s", cfg.regle.model_dump())
+    log.info("seuils vision : %s, HR %g %%", cfg.vision.model_dump(mode="json"), cfg.hr_seuil)
+    alerter = VisionAlerter(cfg, vision_auto=_vision_auto(args.config))
     if args.replay:
         path = args.replay if args.replay.is_absolute() else ROOT / args.replay
         alerts = replay(alerter, path, args.zone)

@@ -18,9 +18,12 @@ securite.t_max: {version: 1, niveau: 0, description: "chauffage refusé ou coup�
 securite.chauffage_sans_sonde: {version: 1, niveau: 0, description: "chauffage coupé ou refusé sans T° valide récente", parametres: [securite.capteur_muet_s]}
 securite.t_min: {version: 1, niveau: 0, description: "ventilation refusée ou coupée sous T min", parametres: [securite.t_min]}
 securite.presence: {version: 1, niveau: 0, description: "brumisation refusée ou coupée en présence d'une personne"}
+securite.presence_inconnue: {version: 1, niveau: 0, description: "brumisation refusée : présence inconnue (pas de mesure récente ou pas de radar)", parametres: [securite.capteur_muet_s]}
 securite.capteur_muet: {version: 1, niveau: 0, description: "alerte : capteur sans mesure", parametres: [securite.capteur_muet_s]}
+securite.capteur_absent: {version: 1, niveau: 0, description: "alerte : capteur déclaré jamais reçu depuis le démarrage", parametres: [securite.capteur_absent_s]}
 securite.capteur_fige: {version: 1, niveau: 0, description: "alerte : valeur identique trop longtemps", parametres: [securite.capteur_fige_s]}
 securite.noeud_offline: {version: 1, niveau: 0, description: "alerte : nœud ESP32 hors ligne"}
+securite.horloge_noeud: {version: 1, niveau: 0, description: "alerte : horloge d'un nœud décalée de celle du contrôleur (il refuse les commandes de plus de 60 s)", parametres: [securite.horloge_ecart_max_s]}
 
 # --- niveau 1 : régulation (rules.py) ----------------------------------------------------
 climat.temperature.ventilation:

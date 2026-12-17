@@ -73,6 +73,22 @@ def test_actuator_node_limits_doses():
     assert n.levels("z2") == {Actuator.POMPE_NUTRI: 1.0, Actuator.POMPE_PH_DOWN: 1.0}
 
 
+def test_actuator_node_refuses_stale_commands():
+    """docs/18 M3: a command older than 60 s is refused, « périmée »; "off" always runs."""
+    n = ActuatorNode("esp32-04", {"z1": [Actuator.VENTILO, Actuator.CHAUFFAGE]})
+    t = T0 + timedelta(minutes=10)
+    old = Command(ts=t - timedelta(seconds=61), action="pwm", valeur=60, source="controller")
+    n.on_command("serre/z1/cmd/ventilo", encode(old), t)
+    assert n.refused == [("serre/z1/cmd/ventilo", "périmée")]
+    assert n.level("z1", Actuator.VENTILO) == 0.0
+    fresh = Command(ts=t - timedelta(seconds=60), action="on", source="controller")
+    n.on_command("serre/z1/cmd/chauffage", encode(fresh), t)
+    assert n.level("z1", Actuator.CHAUFFAGE) == 1.0 and len(n.refused) == 1
+    stale_off = Command(ts=t - timedelta(minutes=5), action="off", source="controller")
+    n.on_command("serre/z1/cmd/chauffage", encode(stale_off), t)
+    assert n.level("z1", Actuator.CHAUFFAGE) == 0.0 and len(n.refused) == 1
+
+
 def test_default_layout_matches_serre_yaml():
     """Same nodes, zones and actuators in the simulator and in the controller's example."""
     gh, layout = load_greenhouse().cfg, default_layout()

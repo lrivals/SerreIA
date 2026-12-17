@@ -2,13 +2,17 @@
 
 - `check()`: every order goes through it before being published. Pumps must be bounded in
   time (`duree_s` <= `duree_max_s`, longer orders are shortened), no pump with an empty or
-  unknown tank, no misting while somebody is in the greenhouse, no heating above T max or
-  without a fresh temperature, always bounded in time, no ventilation below T min, no pH-
-  dosing below pH min.
+  unknown tank, no misting while somebody is in the greenhouse or while presence is unknown
+  (no fresh reading, or no radar in the zone), no heating above T max or without a fresh
+  temperature (docs/18 C6: until C1 sees one again), always bounded in time, no ventilation
+  below T min, no pH- dosing below pH min.
 - `watch()`: proposals of the safety level itself — heating off above T max or when the
   temperature is muted (`capteur_muet_s`), ventilation off below T min, pumps off on an
   empty tank, misting off on presence, alerts on pH out of [4.5, 8], on a muted sensor
-  (no reading for 5 min), on a frozen one (same value for 30 min) and on an offline node.
+  (no reading for 5 min), on a declared sensor never received `capteur_absent_s` after the
+  start (docs/18 C6), on a frozen one (same value for 30 min), on an offline node and on a
+  node clock more than `horloge_ecart_max_s` away from the controller's (docs/18 M3: the
+  nodes refuse a command older than 60 s, a node ahead would refuse them all).
 
 The ESP32 firmware enforces its own limits (pump deadline, local empty-tank switch,
 degraded mode): this module never replaces them.
@@ -74,8 +78,12 @@ def check(ctx: Ctx, order: Order) -> Verdict:
             ph = ctx.value(SensorType.PH)
             if ph is not None and ph < lim.ph_min:
                 return Verdict(False, order, "securite.ph_bas", f"pH {fmt(ph, 2)} < {lim.ph_min}")
-    if a == Actuator.BRUMISATEUR and (ctx.value(SensorType.PRESENCE) or 0) > 0:
-        return Verdict(False, order, "securite.presence", "présence dans la serre")
+    if a == Actuator.BRUMISATEUR:
+        presence = ctx.value(SensorType.PRESENCE)
+        if presence is None:  # like the tank: unknown is refused
+            return Verdict(False, order, "securite.presence_inconnue", "présence inconnue")
+        if presence > 0:
+            return Verdict(False, order, "securite.presence", "présence dans la serre")
     if a == Actuator.CHAUFFAGE and t is None:
         return Verdict(False, order, "securite.chauffage_sans_sonde", "T° de la zone inconnue")
     if a == Actuator.CHAUFFAGE and t >= lim.t_max:
@@ -297,24 +305,99 @@ def watch_zone(ctx: Ctx) -> list[Proposal]:
                     AlertSpec("warning", msg, key, f"{zone} : capteur {name} de retour"),
                 )
             )
+    return out + _never_received(ctx)
+
+
+def _never_received(ctx: Ctx) -> list[Proposal]:
+    """Declared sensors (`serre.yaml`) of the zone with no reading at all `capteur_absent_s`
+    after the start: the loop above only sees the received ones (docs/18 C6)."""
+    lim, zone, out = ctx.gh.cfg.securite, ctx.zone, []
+    up_s = (ctx.now - ctx.zs.first_tick).total_seconds()
+    if up_s <= lim.capteur_absent_s:
+        return out
+    for c in ctx.gh.cfg.capteurs:
+        if c.zone != zone:
+            continue
+        for sensor in c.mesures:
+            if (sensor, c.emplacement) in ctx.zs.readings:
+                continue
+            name = f"{sensor}" + (f" ({c.emplacement})" if c.emplacement else "")
+            key = f"{zone}/securite.capteur_absent/{sensor}/{c.emplacement or ''}"
+            msg = (
+                f"{zone} : capteur {name} de {c.noeud} ({c.id}) jamais reçu "
+                f"depuis {up_s / 60:.0f} min"
+            )
+            out.append(
+                _safety(
+                    ctx,
+                    "securite.capteur_absent",
+                    msg,
+                    (),
+                    AlertSpec("warning", msg, key, f"{zone} : capteur {name} reçu"),
+                )
+            )
+    return out
+
+
+def _served_zones(node: str, state: GreenhouseState, ctxs: dict[str, Ctx]) -> list[str]:
+    """Zones of a node, by its measures or by the configuration (an actuator node publishes
+    no measure), or else the first one."""
+    served = {
+        z for z, zs in state.zones.items() if any(r.noeud == node for r in zs.readings.values())
+    }
+    for ctx in ctxs.values():
+        cfg = ctx.gh.cfg
+        served |= {e.zone for e in [*cfg.actionneurs, *cfg.capteurs] if e.noeud == node}
+    return sorted(served & set(ctxs)) or sorted(ctxs)[:1]
+
+
+def _node_clocks(state: GreenhouseState, ctxs: dict[str, Ctx]) -> dict[str, float]:
+    """Offset (s, node - controller) of each node clock, the largest one seen for it: its
+    readings, and the `etat/` of the actuators it drives (see `GreenhouseState`)."""
+    out = dict(state.clock_offset)
+    for (zone, actuator), offset in state.state_offset.items():
+        ctx = ctxs.get(zone)
+        cfg = ctx.act(actuator) if ctx is not None else None
+        if cfg is not None and abs(offset) > abs(out.get(cfg.noeud, 0.0)):
+            out[cfg.noeud] = offset
+    return out
+
+
+def _clock_alerts(state: GreenhouseState, ctxs: dict[str, Ctx]) -> list[Proposal]:
+    if not ctxs:
+        return []
+    max_s = next(iter(ctxs.values())).gh.cfg.securite.horloge_ecart_max_s
+    out = []
+    for node, offset in sorted(_node_clocks(state, ctxs).items()):
+        if abs(offset) <= max_s:
+            continue
+        sens = "en avance" if offset > 0 else "en retard"
+        msg = f"horloge du nœud {node} {sens} de {abs(offset):.0f} s sur le contrôleur"
+        for z in _served_zones(node, state, ctxs):
+            out.append(
+                _safety(
+                    ctxs[z],
+                    "securite.horloge_noeud",
+                    msg,
+                    (),
+                    AlertSpec(
+                        "warning",
+                        f"{z} : {msg}",
+                        f"{z}/securite.horloge/{node}",
+                        f"{z} : horloge du nœud {node} de nouveau à l'heure",
+                    ),
+                )
+            )
     return out
 
 
 def watch_nodes(state: GreenhouseState, ctxs: dict[str, Ctx]) -> list[Proposal]:
-    """Offline nodes: the alert goes to the zones the node serves, by its measures or by the
-    configuration (an actuator node publishes no measure), or else to the first one."""
+    """Offline nodes and node clocks: the alert goes to the zones the node serves."""
     out = []
     for node, status in sorted(state.nodes.items()):
         if status != "offline":
             continue
-        served = {
-            z for z, zs in state.zones.items() if any(r.noeud == node for r in zs.readings.values())
-        }
-        for ctx in ctxs.values():
-            cfg = ctx.gh.cfg
-            served |= {e.zone for e in [*cfg.actionneurs, *cfg.capteurs] if e.noeud == node}
-        zones = sorted(served & set(ctxs)) or sorted(ctxs)[:1]
-        for z in zones:
+        for z in _served_zones(node, state, ctxs):
             msg = f"nœud {node} hors ligne"
             out.append(
                 _safety(
@@ -330,7 +413,7 @@ def watch_nodes(state: GreenhouseState, ctxs: dict[str, Ctx]) -> list[Proposal]:
                     ),
                 )
             )
-    return out
+    return out + _clock_alerts(state, ctxs)
 
 
 def watch(state: GreenhouseState, ctxs: dict[str, Ctx]) -> list[Proposal]:

@@ -1,9 +1,20 @@
 # Seuils des règles « classification → action » (docs/10 §5), lus par
 # edge/controller/vision_rules.py. Une classification ne déclenche d'action que si elle est
-# confirmée : même classe sur `confirmations` captures consécutives de l'emplacement, chacune
-# avec classe_conf >= classe_conf_min, et espèce prédite = espèce déclarée de la plante.
+# confirmée : même classe sur `vision.confirmations` captures consécutives de l'emplacement,
+# chacune avec classe_conf >= classe_conf_min, et espèce prédite = espèce déclarée de la plante.
 
-confirmations: 3
+# Seuils vision communs à risk.py, vision_rules.py et vision_alerts.py (docs/18 C7).
+# Pas de doublon : le seuil de p_anormal et l'agrégation des feuilles sont ceux du bloc
+# `decision:` du fichier `decision` (la règle par capture de l'évaluation hors ligne,
+# docs/15 B0) ; le seuil d'humidité est `risque.hr_vision` de serre.yaml (85 %).
+vision:
+  decision: edge/config.yaml  # son bloc decision: (agregation, seuil de p_anormal)
+  confirmations: 3            # N captures consécutives : règles vision, mildiou vu, alertes
+  mode: consecutif            # lissage des alertes : consecutif (les N) | moyenne (des N)
+  anomalie_hors_taxonomie: 0.6  # caméras hors taxonomie : seuil de score_anomalie
+  hr_duree_h: 6               # alerte critique : HR > risque.hr_vision depuis N heures…
+  maladies_humides: [mildiou, cladosporiose, septoriose]  # … pour ces maladies
+
 classe_conf_min: 0.6        # à remplacer par le seuil calibré du classifieur (docs/03)
 anomalie_seuil: 0.7         # plante classée saine mais score_anomalie au-dessus : recapture
 recapture_s: 3600           # recapture rapprochée (oïdium, nuisible, anomalie)

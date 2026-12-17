@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from common.decision import DecisionRule, load_decision
 from common.mqtt import Actuator, SensorType
 
 from .recipes import PlantStage, Recipe, Setpoints, load_recipes, zone_setpoints
@@ -200,6 +201,8 @@ class SecuriteCfg(_Cfg):
     niveau_cuve_min: float = 10.0  # %
     capteur_muet_s: float = 300.0
     capteur_fige_s: float = 1800.0
+    capteur_absent_s: float = 600.0  # declared sensor never received since the start
+    horloge_ecart_max_s: float = 30.0  # node clock vs controller clock (docs/18 M3)
 
 
 class RisqueCfg(_Cfg):
@@ -207,7 +210,9 @@ class RisqueCfg(_Cfg):
     humectation_h: float = 10.0
     t_min: float = 10.0
     t_max: float = 25.0
-    hr_vision: float = 85.0  # % above which a disease confirmed by vision is acted upon…
+    # % above which a disease confirmed by vision is acted upon (risk, vision_rules) and
+    # its alert escalated (vision_alerts): the single source of this threshold (docs/18 C7)…
+    hr_vision: float = 85.0
     hr_vision_fin: float = 80.0  # … until it falls below this one (docs/18 C5)
     ventilation_s: float = 900.0
     periode_s: float = 3600.0  # preventive ventilation at most once per period
@@ -233,10 +238,36 @@ class PrevisionCfg(_Cfg):
     ecart_sigma: float = 4.0  # anomaly when |measure - forecast| > k sigma
 
 
+class VisionCfg(_Cfg):
+    """Vision thresholds shared by `risk.py`, `vision_rules.py` and `vision_alerts.py`
+    (docs/18 C7), block `vision:` of `regles.yaml`.
+
+    Not repeated here, so that each notion has a single source:
+    - the per capture rule (aggregation of the leaves, `seuil` on p_anormal) is the
+      `decision:` block of the file `decision` (edge/config.yaml, docs/15 B0), the same
+      as the offline evaluation and the camera service;
+    - the humidity above which a disease seen by vision matters is `risque.hr_vision`
+      of serre.yaml (with its hysteresis `hr_vision_fin`).
+    """
+
+    decision: Path = Path("edge/config.yaml")  # its `decision:` block: the capture rule
+    # N consecutive captures that confirm a classification: per emplacement (vision_rules),
+    # per camera for the mildew risk (risk.py) and the alert smoothing (vision_alerts).
+    confirmations: int = Field(default=3, ge=1)
+    # Alert smoothing: every one of the N capture scores >= seuil, or their mean.
+    mode: Literal["consecutif", "moyenne"] = "consecutif"
+    # Cameras that only see species outside the taxonomy: threshold on score_anomalie.
+    anomalie_hors_taxonomie: float = Field(default=0.6, ge=0, le=1)
+    # Critical alert: persistent humid weather disease and HR > risque.hr_vision for N h.
+    hr_duree_h: float = Field(default=6.0, ge=0)
+    # Diseases favoured by a wet atmosphere (last segment of the taxonomy class).
+    maladies_humides: tuple[str, ...] = ("mildiou", "cladosporiose", "septoriose")
+
+
 class ReglesCfg(_Cfg):
     """Thresholds of the "classification → action" rules (docs/10 §5), `regles.yaml`."""
 
-    confirmations: int = Field(default=3, ge=1)
+    vision: VisionCfg = Field(default_factory=VisionCfg)
     classe_conf_min: float = Field(default=0.6, ge=0, le=1)
     anomalie_seuil: float = Field(default=0.7, ge=0, le=1)
     recapture_s: float = 3600.0
@@ -251,8 +282,36 @@ class ReglesCfg(_Cfg):
     fin_sans_cause_s: float = 3600.0
     validation: dict[str, bool] = Field(default_factory=dict)  # rule id -> born `proposee`
 
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy_confirmations(cls, data):
+        """A top-level `confirmations` (regles.yaml before docs/18 C7) goes to `vision:`,
+        unless the block sets it."""
+        if isinstance(data, dict) and "confirmations" in data:
+            data = dict(data)
+            n = data.pop("confirmations")
+            vision = data.get("vision") or {}
+            if isinstance(vision, VisionCfg):
+                vision = vision.model_dump()
+            data["vision"] = {"confirmations": n, **vision}
+        return data
+
+    @property
+    def confirmations(self) -> int:
+        return self.vision.confirmations
+
     def needs_validation(self, rule_id: str, default: bool) -> bool:
         return self.validation.get(rule_id, default)
+
+
+def load_vision_rule(regles: ReglesCfg) -> DecisionRule:
+    """Per capture rule of the file named by `vision.decision`; defaults if it is absent."""
+    path = regles.vision.decision
+    path = path if path.is_absolute() else ROOT / path
+    if not path.exists():
+        log.warning("%s absent : règle de décision vision par défaut", path)
+        return DecisionRule()
+    return load_decision(path)[0]
 
 
 class SerreCfg(_Cfg):
@@ -384,6 +443,7 @@ class Greenhouse:
 
         self.cfg, self.recipes = cfg, recipes
         self.regles = cfg.load_regles()
+        self.decision = load_vision_rule(self.regles)  # per capture rule (docs/15 B0)
         self.especes = known_species() if especes is None else especes
         self.today = today or datetime.now(ZoneInfo(cfg.fuseau)).date()
         self.stades: dict[str, str] = {}  # plant id -> current stage (resolved "auto")

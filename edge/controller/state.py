@@ -3,9 +3,16 @@
 Latest readings (per emplacement for soil probes), real actuator states (`etat/`,
 retained), node status, recent vision results and the rolling aggregates the rules use:
 time above a humidity threshold, 12 h mean temperature, natural DLI of the day…
+
+Node clocks (docs/18 M3): with a `clock`, the `ts` of every message of a node is compared to
+the time the controller receives it. The node status (`online` / `offline`, the LWT) carries
+no time, so the readings give the clock of the sensor nodes, and the `etat/` of the actuator
+nodes give theirs; an `etat/` is retained, so an old one only tells that the node is not
+ahead, and only an advance is kept from it.
 """
 
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Literal
@@ -231,6 +238,11 @@ class GreenhouseState:
     node_seen: dict[str, datetime] = field(default_factory=dict)
     lux_to_ppfd: float = 0.0185
     tz: object = None
+    # Receive time of the messages, for the node clocks; None: clocks not compared.
+    clock: Callable[[], datetime] | None = None
+    clock_offset: dict[str, float] = field(default_factory=dict)  # node -> s, its ts - clock
+    # (zone, actuator) -> advance (s, >= 0) of the clock of the node behind its `etat/`
+    state_offset: dict[tuple[str, str], float] = field(default_factory=dict)
 
     def zone(self, zone: str) -> ZoneState:
         return self.zones.setdefault(zone, ZoneState(zone))
@@ -245,10 +257,18 @@ class GreenhouseState:
                     parsed.subject, message, self.lux_to_ppfd, self.tz
                 )
                 self.node_seen[message.noeud] = message.ts
+                if self.clock is not None:
+                    self.clock_offset[message.noeud] = self._offset(message.ts)
             case TopicKind.ETAT:
                 self.zone(parsed.scope).on_state(parsed.subject, message)
+                if self.clock is not None:
+                    key = (parsed.scope, parsed.subject)
+                    self.state_offset[key] = max(0.0, self._offset(message.ts))
             case TopicKind.VISION:
                 self.zone(parsed.scope).on_vision(message)
             case TopicKind.STATUS:
                 self.nodes[parsed.scope] = message
         return parsed, message
+
+    def _offset(self, ts: datetime) -> float:
+        return (ts - self.clock()).total_seconds()

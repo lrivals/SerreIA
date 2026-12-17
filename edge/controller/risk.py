@@ -9,22 +9,27 @@ by vision (N consecutive captures) in a humid atmosphere → preventive ventilat
 15 min, at most once per `periode_s`, and a warning. The conditions have a hysteresis and
 the warning ends `fin_sans_cause_s` after them (docs/18 C5): HR or the mean temperature
 oscillating around a threshold is one episode, not one alert per minute.
+
+Mildew seen by vision (docs/18 C7): `vision.confirmations` of regles.yaml captures of one
+camera, each abnormal for the shared per capture rule (`Greenhouse.decision`, the
+`decision:` block of edge/config.yaml: score >= seuil, as vision_alerts and the offline
+evaluation) with mildew as its dominant class.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 
+from common.decision import DecisionRule
 from common.mqtt import Actuator, Preuves, PreuveVision, SensorType, VisionResult
 
+from .config import VisionCfg
 from .context import Ctx
 from .decisions import AlertSpec, Order, Proposal, evidence, fmt, rule
 from .state import ZoneState
-from .vision_alerts import abnormal_score, dominant_class
+from .vision_alerts import capture_score, dominant_class
 
 RULE_ID = "maladie.mildiou.ventilation"
-VISION_SEUIL = 0.6
-CONFIRMATIONS = 3
 
 
 @dataclass
@@ -40,12 +45,15 @@ class RiskIndex:
 def confirmed(
     zs: ZoneState,
     maladie: str,
-    n: int = CONFIRMATIONS,
-    seuil: float = VISION_SEUIL,
+    n: int | None = None,
+    regle: DecisionRule | None = None,
     allowed: Callable[[str], bool] = lambda camera: True,
 ) -> list[VisionResult]:
-    """Last n captures of one camera all abnormal with the same disease class. Cameras
-    not `allowed` (they only see species outside the taxonomy, docs/09 §2) are ignored."""
+    """Last n captures of one camera all abnormal for `regle` with the same disease class
+    (defaults: `VisionCfg.confirmations`, `DecisionRule()`). Cameras not `allowed` (they
+    only see species outside the taxonomy, docs/09 §2) are ignored."""
+    n = VisionCfg().confirmations if n is None else n
+    regle = DecisionRule() if regle is None else regle
     by_cam: dict[str, list[VisionResult]] = {}
     for r in zs.vision:
         if not allowed(r.camera):
@@ -54,7 +62,8 @@ def confirmed(
     for results in by_cam.values():
         last = sorted(results, key=lambda r: r.ts)[-n:]
         if len(last) == n and all(
-            abnormal_score(r) > seuil and (dominant_class(r) or "").endswith(f"/{maladie}")
+            capture_score(r, regle) >= regle.seuil
+            and (dominant_class(r) or "").endswith(f"/{maladie}")
             for r in last
         ):
             return last[::-1]
@@ -77,7 +86,13 @@ def mildew_risk(ctx: Ctx) -> RiskIndex:
     cfg = ctx.gh.cfg.risque
     wet = ctx.zs.spell(cfg.hr_humectation).hours(ctx.now)
     t12 = ctx.zs.mean(SensorType.TEMPERATURE, ctx.now, timedelta(hours=12))
-    vision = confirmed(ctx.zs, "mildiou", allowed=ctx.gh.vision_auto)
+    vision = confirmed(
+        ctx.zs,
+        "mildiou",
+        ctx.gh.regles.vision.confirmations,
+        ctx.gh.decision,
+        allowed=ctx.gh.vision_auto,
+    )
     humid, t_ok = mildew_climate(ctx, RULE_ID, t12)
     conditions = t_ok and (wet >= cfg.humectation_h or (bool(vision) and humid))
     phase = ctx.zs.follow(RULE_ID, ctx.now, conditions, ctx.gh.regles.fin_sans_cause_s)
@@ -87,7 +102,7 @@ def mildew_risk(ctx: Ctx) -> RiskIndex:
     return RiskIndex(round(score, 3), wet, t12, vision, conditions, phase in ("cause", "maintien"))
 
 
-def _vision_evidence(r: VisionResult) -> PreuveVision:
+def _vision_evidence(r: VisionResult, confirmations: int) -> PreuveVision:
     d = max((d for d in r.detections if d.sante == "anormal"), key=lambda d: d.sante_conf)
     return PreuveVision(
         camera=r.camera,
@@ -101,7 +116,7 @@ def _vision_evidence(r: VisionResult) -> PreuveVision:
         espece_conf=d.espece_conf,
         bbox=d.bbox,
         score_anomalie=r.score_anomalie,
-        confirmations=CONFIRMATIONS,
+        confirmations=confirmations,
     )
 
 
@@ -130,7 +145,7 @@ def mildew(ctx: Ctx) -> list[Proposal]:
         f"à {fmt(risk.t_moyenne)} °C"
     )
     if risk.vision:
-        why += f", mildiou vu sur {risk.vision[0].camera} ({CONFIRMATIONS} captures)"
+        why += f", mildiou vu sur {risk.vision[0].camera} ({len(risk.vision)} captures)"
     orders, fired = [], ctx.zs.rule_fired.get(RULE_ID)
     if (
         risk.conditions
@@ -161,7 +176,7 @@ def mildew(ctx: Ctx) -> list[Proposal]:
             ),
             preuves=Preuves(
                 capteurs=capteurs,
-                vision=[_vision_evidence(r) for r in risk.vision],
+                vision=[_vision_evidence(r, len(risk.vision)) for r in risk.vision],
                 consignes=ctx.sp.as_evidence() if ctx.sp else {},
             ),
         )
