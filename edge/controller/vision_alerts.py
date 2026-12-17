@@ -3,9 +3,10 @@
     python -m edge.controller.vision_alerts [--mqtt none]
     python -m edge.controller.vision_alerts --replay edge/archive   # PC: replays the archive
 
-- Smoothing: a camera is "abnormal" only when an `anormal` detection has
-  `sante_conf > seuil` on N = 3 consecutive captures (or on average over the last N):
-  reflections and shadows of a single capture are not enough.
+- Smoothing: a camera is "abnormal" only when the capture score of the shared rule
+  (common.decision, `decision:` of edge/config.yaml, the same as the offline evaluation)
+  is >= seuil on N = 3 consecutive captures (or on average over the last N): reflections
+  and shadows of a single capture are not enough.
 - Levels (contract: info | warning | critique): isolated abnormal capture -> info (log);
   persistent -> warning (dashboard); persistent + a humid-weather disease (mildiou…)
   + air humidity > 85 % for more than 6 h -> critique (notification).
@@ -13,8 +14,10 @@
   after a warning or a critique is reported as info. The humidity escalation is evaluated
   at the next capture of the camera.
 - A camera that only sees species outside the taxonomy (docs/09 §2, `serre.yaml`) is
-  smoothed on `score_anomalie` instead of the classifier health, and its level stops at
-  warning: a simple alert, no disease class to trust.
+  smoothed on `score_anomalie` (threshold `seuil_anomalie`) instead of the classifier
+  health, and its level stops at warning: a simple alert, no disease class to trust.
+- Replay: alerts counted per day and camera (docs/15 B1, target < 1 warning per week and
+  camera on a healthy greenhouse).
 """
 
 import argparse
@@ -22,13 +25,14 @@ import json
 import logging
 import signal
 import threading
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
+from common.decision import DecisionRule, load_decision, p_anormal_of
 from common.mqtt import (
     SUBSCRIPTIONS,
     Alert,
@@ -49,7 +53,8 @@ SOURCE = "vision_alerts"
 
 @dataclass(frozen=True)
 class VisionAlertConfig:
-    seuil: float = 0.6  # sante_conf of an `anormal` detection
+    regle: DecisionRule = field(default_factory=DecisionRule)  # per capture (docs/15 B0)
+    seuil_anomalie: float = 0.6  # score_anomalie, cameras outside the taxonomy
     n: int = 3
     mode: Literal["consecutif", "moyenne"] = "consecutif"
     hr_seuil: float = 85.0  # %
@@ -63,28 +68,37 @@ def abnormal_score(result: VisionResult) -> float:
     return max((d.sante_conf for d in result.detections if d.sante == "anormal"), default=0.0)
 
 
+def capture_score(result: VisionResult, rule: DecisionRule) -> float:
+    """Score of the shared rule over every detection (p_anormal, bbox area)."""
+    dets = result.detections
+    p = [p_anormal_of(d.sante, d.sante_conf) for d in dets]
+    aire = [d.bbox[2] * d.bbox[3] if d.bbox is not None else 1.0 for d in dets]
+    return rule.score(p, aire)
+
+
 def dominant_class(result: VisionResult) -> str | None:
     abn = [d for d in result.detections if d.sante == "anormal"]
     return max(abn, key=lambda d: d.sante_conf).classe if abn else None
 
 
 class VisionSmoother:
-    """Per camera history of the last N abnormal scores."""
+    """Per camera history of the last N capture scores (abnormal: score >= seuil)."""
 
     def __init__(self, n: int = 3, seuil: float = 0.6, mode: str = "consecutif"):
         self.n, self.seuil, self.mode = n, seuil, mode
         self.hist: dict[str, deque[float]] = {}
 
-    def update(self, camera: str, score: float) -> tuple[bool, bool]:
+    def update(self, camera: str, score: float, seuil: float | None = None) -> tuple[bool, bool]:
         """(abnormal now, persistent)."""
+        seuil = self.seuil if seuil is None else seuil
         h = self.hist.setdefault(camera, deque(maxlen=self.n))
         h.append(score)
         full = len(h) == self.n
         if self.mode == "moyenne":
-            persistent = full and sum(h) / self.n > self.seuil
+            persistent = full and sum(h) / self.n >= seuil
         else:
-            persistent = full and all(s > self.seuil for s in h)
-        return score > self.seuil, persistent
+            persistent = full and all(s >= seuil for s in h)
+        return score >= seuil, persistent
 
 
 class HumidityTracker:
@@ -115,7 +129,7 @@ class VisionAlerter:
     vision_auto: Callable[[str], bool] = lambda camera: True
 
     def __post_init__(self):
-        self.smoother = VisionSmoother(self.cfg.n, self.cfg.seuil, self.cfg.mode)
+        self.smoother = VisionSmoother(self.cfg.n, self.cfg.regle.seuil, self.cfg.mode)
         self.humidity = HumidityTracker(self.cfg.hr_seuil)
         self.level: dict[str, Level | None] = {}
 
@@ -126,8 +140,12 @@ class VisionAlerter:
     def on_vision(self, zone: str, result: VisionResult) -> Alert | None:
         cam = result.camera
         auto = self.vision_auto(cam)
-        score = abnormal_score(result) if auto else result.score_anomalie
-        now_abn, persistent = self.smoother.update(cam, score)
+        if auto:
+            score = capture_score(result, self.cfg.regle)
+            now_abn, persistent = self.smoother.update(cam, score)
+        else:
+            score = result.score_anomalie
+            now_abn, persistent = self.smoother.update(cam, score, self.cfg.seuil_anomalie)
         classe = dominant_class(result) if auto else None
         humid = self.humidity.duration(zone, result.ts)
         humid_disease = (
@@ -191,6 +209,15 @@ def replay(alerter: VisionAlerter, archive: Path, zone: str) -> list[Alert]:
     return alerts
 
 
+def summarize(alerts: list[Alert]) -> dict[tuple[str, str], Counter]:
+    """Alert levels per (day, camera), returns to normal included in info."""
+    out: dict[tuple[str, str], Counter] = {}
+    for a in alerts:
+        cam = a.source.split("/", 1)[-1]
+        out.setdefault((f"{a.ts:%Y-%m-%d}", cam), Counter())[a.niveau] += 1
+    return out
+
+
 def _vision_auto(path: Path | None) -> Callable[[str], bool]:
     """`Greenhouse.vision_auto` of the (hot reloaded) serre.yaml; without a readable
     configuration, every camera keeps the default behaviour."""
@@ -217,20 +244,30 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=1883)
     parser.add_argument("--replay", type=Path, help="rejouer une archive au lieu de MQTT")
     parser.add_argument("--zone", default="z1", help="zone des résultats rejoués")
-    parser.add_argument("--seuil", type=float, default=VisionAlertConfig.seuil)
+    parser.add_argument("--edge-config", type=Path, default=None,
+                        help="règle de décision (défaut : edge/config.yaml)")  # fmt: skip
+    parser.add_argument("--seuil", type=float, default=None, help="remplace decision.seuil")
     parser.add_argument("--n", type=int, default=VisionAlertConfig.n)
     parser.add_argument("--mode", choices=["consecutif", "moyenne"], default="consecutif")
     parser.add_argument("--config", type=Path, help="serre.yaml (caméras, espèces vues)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
+    rule, _ = load_decision(args.edge_config or ROOT / "edge" / "config.yaml")
+    if args.seuil is not None:
+        rule = rule.model_copy(update={"seuil": args.seuil})
+    log.info("règle de décision : %s", rule.model_dump())
     alerter = VisionAlerter(
-        VisionAlertConfig(seuil=args.seuil, n=args.n, mode=args.mode),
+        VisionAlertConfig(regle=rule, n=args.n, mode=args.mode),
         vision_auto=_vision_auto(args.config),
     )
     if args.replay:
         path = args.replay if args.replay.is_absolute() else ROOT / args.replay
-        print(f"{len(replay(alerter, path, args.zone))} alerte(s)")
+        alerts = replay(alerter, path, args.zone)
+        for (day, cam), n in sorted(summarize(alerts).items()):
+            levels = " ".join(f"{k}={n[k]}" for k in ("info", "warning", "critique"))
+            print(f"{day} {cam:16s} {levels}")
+        print(f"{len(alerts)} alerte(s)")
         return
 
     pub = make_publisher(args.mqtt, SOURCE.replace("_", "-"), args.host, args.port)

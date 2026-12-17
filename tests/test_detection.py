@@ -2,6 +2,7 @@
 
 import json
 import os
+import zlib
 from pathlib import Path
 
 import cv2
@@ -14,7 +15,11 @@ from PIL import Image
 pytest.importorskip("torch")
 pytest.importorskip("albumentations")
 
+from common.decision import CropFilter, DecisionRule  # noqa: E402
 from vision.datasets.prepare import voc_boxes  # noqa: E402
+from vision.eval import decision_search as ds  # noqa: E402
+from vision.eval import two_stage as ts  # noqa: E402
+from vision.eval.temperature import fit_temperature, read_temperature  # noqa: E402
 from vision.eval.two_stage import Scene, TwoStagePipeline, crop, evaluate, match  # noqa: E402
 from vision.labeling import build_yolo_dataset as byd  # noqa: E402
 from vision.labeling.label_studio import (  # noqa: E402
@@ -24,7 +29,14 @@ from vision.labeling.label_studio import (  # noqa: E402
     task_boxes,
     to_tasks,
 )
-from vision.labeling.pseudo_labels import Filters, cam_peaks, ls_url, refine  # noqa: E402
+from vision.labeling.pseudo_labels import (  # noqa: E402
+    Filters,
+    busiest,
+    cam_peaks,
+    ls_url,
+    only_new,
+    refine,
+)
 from vision.labeling.yolo_format import (  # noqa: E402
     CLASSES,
     box_iou,
@@ -162,7 +174,7 @@ def data_dir(tmp_path):
         (d / "plantdoc" / split).mkdir(parents=True)
         for i in range(n):
             stem = f"{split}{i}"
-            _jpeg(d / "plantdoc" / split / f"{stem}.jpg", 64, 48, hash(stem) % 1000,
+            _jpeg(d / "plantdoc" / split / f"{stem}.jpg", 64, 48, zlib.crc32(stem.encode()) % 1000,
                   exif_rotation=(stem == "train0"))  # fmt: skip
             _voc(d / "plantdoc" / split / f"{stem}.xml", (64, 48),
                  [("Tomato leaf", (4, 4, 30, 30)), ("Tomato leaf", (1, 1, 3, 3))])  # fmt: skip
@@ -211,6 +223,43 @@ def test_build_yolo_dataset(data_dir):
     # Rebuild from scratch: idempotent.
     again = byd.build(data_dir, out, pv_per_class=5, workers=1)
     assert len(again) == len(manifest)
+
+
+def test_plantdoc_lists_and_val_scenes(data_dir):
+    out = data_dir / "yolo"
+    manifest = byd.build(data_dir, out, pv_per_class=5, workers=1)
+    cfg = yaml.safe_load((out / byd.PLANTDOC_YAML).read_text())
+    assert cfg["train"] == "images/train" and cfg["names"][0] == "feuille"
+    for split in ("val", "test"):
+        lines = (out / cfg[split]).read_text().splitlines()
+        assert lines and all(x.startswith("./images/") for x in lines)
+        assert all((out / x).exists() and "plantdoc_" in x for x in lines)
+        expected = (manifest["source"] == "plantdoc") & (manifest["split"] == split)
+        assert len(lines) == expected.sum()
+    # Tuning scenes: PlantDoc TRAIN images put in val, original VOC boxes.
+    val = ts.plantdoc_val_scenes(data_dir)
+    val_paths = set(manifest.loc[(manifest["source"] == "plantdoc")
+                                 & (manifest["split"] == "val"), "path"])  # fmt: skip
+    assert {str(s.path.relative_to(data_dir)) for s in val} == val_paths
+    assert [s.path for s in ts.plantdoc_scenes(data_dir, "val")] == [s.path for s in val]
+
+
+def test_extra_labels_merged(data_dir, tmp_path):
+    # Validated export: one new leaf on train1, one duplicate of the existing box.
+    w, h = 64, 48
+    new = {"x": 50 * 100 / w, "y": 10 * 100 / h, "width": 10 * 100 / w, "height": 20 * 100 / h,
+           "rectanglelabels": ["feuille"]}  # fmt: skip
+    dup = {"x": 4 * 100 / w, "y": 4 * 100 / h, "width": 26 * 100 / w, "height": 26 * 100 / h,
+           "rectanglelabels": ["feuille"]}  # fmt: skip
+    task = {
+        "data": {"image": "/data/local-files/?d=plantdoc/train/train1.jpg"},
+        "annotations": [{"result": [{"type": "rectanglelabels", "value": v} for v in (new, dup)]}],
+    }
+    export = tmp_path / "export.json"
+    export.write_text(json.dumps([task]))
+    manifest = byd.build(data_dir, data_dir / "yolo", 0, 1, extra_labels=export)
+    n = manifest.set_index("path")["n_boxes"]
+    assert n["plantdoc/train/train1.jpg"] == 2 and n["plantdoc/train/train2.jpg"] == 1
 
 
 # ------------------------------------------------------------------------- Label Studio
@@ -362,6 +411,158 @@ def test_two_stage_pipeline_and_evaluation(tmp_path):
     assert evaluate(_fake_pipeline([]), scenes)[0]["detection/recall_feuille"] == 0.0
 
 
+def _scene_files(tmp_path):
+    img = np.zeros((100, 100, 3), np.uint8)
+    img[60:90, 60:90] = 200  # bright leaf -> anormal
+    path = tmp_path / "scene.png"
+    cv2.imwrite(str(path), img)
+    scenes = [
+        Scene(path, np.array([[10, 10, 40, 40], [60, 60, 90, 90]], float), ["sain", "anormal"]),
+        Scene(path, np.array([[10, 10, 40, 40]], float), ["sain"]),
+    ]
+    return img, scenes
+
+
+def test_oracle_boxes_and_leaf_specificity(tmp_path):
+    _, scenes = _scene_files(tmp_path)
+    pipe = _fake_pipeline([[10, 10, 40, 40], [60, 60, 90, 90], [0, 0, 5, 5]])
+    m, _ = evaluate(pipe, scenes)
+    assert m["detection/precision_feuille"] == pytest.approx(3 / 6)
+    assert m["feuilles/specificite"] == 1.0 and m["n_appariees"] == 3
+    # Ground truth boxes: the healthy scene has no bright leaf, no false alarm.
+    m, res = evaluate(pipe, scenes, oracle=True)
+    assert m["detection/recall_feuille"] == 1.0 and m["detection/precision_feuille"] == 1.0
+    assert m["image/faux_positifs_sain"] == 0.0 and len(res[1].leaves) == 1
+
+
+def test_crop_filter_sets_leaves_aside(tmp_path):
+    img, scenes = _scene_files(tmp_path)
+    seen = []
+
+    def classifier(crops):
+        seen.append(len(crops))
+        return _fake_pipeline([]).classifier(crops)
+
+    det = lambda im: (np.array([[10, 10, 40, 40], [60, 60, 90, 90]], float), np.ones(2))  # noqa: E731
+    small = CropFilter(actif=True, cote_min_px=31)  # both boxes are 30 px
+    pipe = TwoStagePipeline(det, classifier, 0.0, crop_filter=small)
+    res = pipe(img)
+    assert seen == [0] and not res.plante_anormale and res.score == 0.0
+    assert all(not lf.exploitable and lf.sante == ts.NON_CLASSE for lf in res.leaves)
+    m, _ = evaluate(pipe, scenes)
+    assert m["crops/part_ecartes"] == 1.0 and np.isnan(m["feuilles/sante_accuracy"])
+    # Post-hoc filter on stored results gives the same decision.
+    _, stored = evaluate(TwoStagePipeline(det, classifier, 0.0), scenes)
+    after = ts.apply_crop_filter(scenes, stored, small, DecisionRule())
+    assert [r.plante_anormale for r in after] == [False, False]
+    assert ts.apply_crop_filter(scenes, stored, CropFilter(), DecisionRule())[0].plante_anormale
+
+
+def _leaf(p, box=(0, 0, 10, 10)):
+    return ts.Leaf(box, 0.9, "tomate", "anormal" if p >= 0.5 else "sain", p, "c", 1.0)
+
+
+def _stored(ps_per_scene, sante_per_scene):
+    scenes = [Scene(Path(f"s{i}.png"), np.zeros((0, 4)), s)
+              for i, s in enumerate(sante_per_scene)]  # fmt: skip
+    results = [ts.scene_result([_leaf(p) for p in ps], DecisionRule()) for ps in ps_per_scene]
+    return scenes, results
+
+
+def test_sweep_bootstrap_and_rule_choice():
+    # 4 abnormal scenes, 4 healthy ones; healthy scenes have one isolated suspicious leaf.
+    ps = [[0.9, 0.8], [0.7, 0.75], [0.95, 0.2], [0.65, 0.6],
+          [0.7, 0.1], [0.55, 0.2], [0.2, 0.1], [0.62, 0.3]]  # fmt: skip
+    sante = [["anormal"]] * 4 + [["sain"]] * 4
+    scenes, results = _stored(ps, sante)
+    rows = ts.sweep(scenes, results, DecisionRule())
+    fp = [r["faux_positifs"] for r in rows]
+    rec = [r["recall"] for r in rows]
+    assert fp == sorted(fp, reverse=True) and rec == sorted(rec, reverse=True)
+    assert rows[0]["recall"] == 1.0
+    ci = ts.bootstrap_ci(scenes, results, n=200)
+    for lo, hi in ci.values():
+        assert 0 <= lo <= hi <= 1
+    point = ts.scene_metrics(scenes, results)
+    assert ci["image/faux_positifs_sain"][0] <= point["image/faux_positifs_sain"]
+    # max: seuil 0.71, recall 0.75; k_feuilles k=2 (2 leaves or one >= 0.9): recall 1, fp 0.
+    table, rule = ds.choose_rule(scenes, results, fp_max=0.0, recall_min=0.9)
+    assert rule.agregation == "k_feuilles" and rule.k == 2
+    assert table["retenue"].sum() == 1
+    res = ts.rescore(results, rule)
+    m = ts.scene_metrics(scenes, res)
+    assert m["image/recall_plante_anormale"] == 1.0 and m["image/faux_positifs_sain"] == 0.0
+    best = ds.best_threshold(scenes, results, DecisionRule(), fp_max=0.0)
+    assert best["seuil"] == pytest.approx(0.71) and best["recall"] == 0.75
+
+
+def test_suggest_crop_filter(tmp_path):
+    _, scenes = _scene_files(tmp_path)
+    _, results = evaluate(_fake_pipeline([[10, 10, 40, 40], [55, 55, 95, 95]]), scenes)
+    f = ds.suggest_crop_filter(scenes, results, percentile=50, cote_min_px=0)
+    assert f.actif and f.flou_min is not None and f.flou_min >= 0
+
+
+def test_audit_and_corrected_precision(tmp_path):
+    _, scenes = _scene_files(tmp_path)
+    m, results = evaluate(_fake_pipeline([[10, 10, 40, 40], [0, 50, 20, 70]]), scenes)
+    assert ts.unmatched_detections(scenes, results) == [(0, 1), (1, 1)]
+    png, csv_path = ts.audit_false_positives(scenes, results, tmp_path / "audit", n=50)
+    assert png.exists()
+    audit = pd.read_csv(csv_path)
+    assert len(audit) == 2
+    with pytest.raises(ValueError):
+        ts.corrected_precision(csv_path, m)
+    audit["vraie_feuille"] = [1, 0]
+    audit.to_csv(csv_path, index=False)
+    out = ts.corrected_precision(csv_path, m)
+    assert out["audit/part_vraies_feuilles"] == 0.5
+    # 2 matched of 4 detections, half of the 2 others are real leaves -> 3 / 4.
+    assert out["detection/precision_feuille_corrigee"] == pytest.approx(0.75)
+
+
+def test_save_report(tmp_path):
+    _, scenes = _scene_files(tmp_path)
+    m, results = evaluate(_fake_pipeline([[60, 60, 90, 90]]), scenes)
+    out = ts.save_report(tmp_path, "test", scenes, results, m, DecisionRule(), n_boot=20)
+    payload = json.loads(out.read_text())
+    assert payload["regle"]["agregation"] == "max" and len(payload["balayage"]) == len(ts.SEUILS)
+    assert set(payload["ic95"]) == {"image/recall_plante_anormale", "image/faux_positifs_sain"}
+    rows = ts.sweep(scenes, results, DecisionRule())
+    ts.plot_sweep(rows, tmp_path / "b.png")
+    assert (tmp_path / "b.png").exists()
+
+
+# ------------------------------------------------------------------------- calibration
+
+
+def test_fit_temperature_recovers_scale(tmp_path):
+    rng = np.random.default_rng(0)
+    true = rng.normal(0, 2, (4000, 2))
+    p = np.exp(true) / np.exp(true).sum(1, keepdims=True)
+    y = (rng.random(4000) < p[:, 1]).astype(int)
+    t = fit_temperature(true * 3.0, y)  # overconfident by 3
+    assert t == pytest.approx(3.0, rel=0.15)
+    assert read_temperature(tmp_path / "best.pt") == 1.0
+    (tmp_path / "temperature.json").write_text(json.dumps({"sante": 2.5}))
+    assert read_temperature(tmp_path / "best.pt") == 2.5
+
+
+# ------------------------------------------------------------------------- C1
+
+
+def test_only_new_boxes_and_busiest():
+    boxes = np.array([[0, 0, 10, 10], [50, 50, 60, 60]], float)
+    scores = np.array([0.9, 0.8])
+    known = np.array([[1, 1, 10, 10]], float)
+    b, s = only_new(boxes, scores, known)
+    assert b.tolist() == [[50, 50, 60, 60]] and s.tolist() == [0.8]
+    assert len(only_new(boxes, scores, np.zeros((0, 4)))[0]) == 2
+    preds = [Prediction(f"i{i}", 10, 10, boxes=[(0, 0, 1, 1)] * i) for i in range(4)]
+    assert [len(p.boxes) for p in busiest(preds, 2)] == [3, 2]
+    assert len(busiest(preds, 0)) == 3  # empty images dropped
+
+
 # ------------------------------------------------------------------------- YOLO training
 
 
@@ -372,6 +573,22 @@ def test_yolo_config_keys_known_by_ultralytics():
     cfg = load_config(ROOT / "configs" / "yolo_v8n.yaml")
     assert set(cfg["yolo"]) <= set(DEFAULT_CFG_DICT)
     assert {"model", "data", "led_tint", "mlflow", "seed"} <= set(cfg)
+
+
+def test_final_metrics_prefix_and_eval_sets(tmp_path):
+    pytest.importorskip("ultralytics")
+    from types import SimpleNamespace
+
+    from vision.train.train_yolo import eval_sets, final_metrics
+
+    box = SimpleNamespace(map50=0.8, map=0.5, mp=0.7, mr=0.6, r=[0.6], ap50=[0.8])
+    det = SimpleNamespace(box=box, ap_class_index=[0], names={0: "feuille"})
+    m = final_metrics(det, "test_plantdoc")
+    assert m["test_plantdoc/mAP50"] == 0.8 and m["test_plantdoc/recall/feuille"] == 0.6
+    data = tmp_path / "data.yaml"
+    assert [p for p, _, _ in eval_sets(data)] == ["val", "test"]
+    (tmp_path / byd.PLANTDOC_YAML).write_text("train: images/train\n")
+    assert [p for p, _, _ in eval_sets(data)][2:] == ["val_plantdoc", "test_plantdoc"]
 
 
 def test_tint_batch():

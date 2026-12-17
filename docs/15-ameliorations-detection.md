@@ -110,7 +110,9 @@ Retenir la règle la plus simple qui atteint la cible du §2.
 ### B3. Écarter les crops inexploitables
 - **Action** : avant classification, marquer « non classé » les crops trop petits (côté < 64 px
   à l'échelle source), flous (variance du laplacien sous un seuil réglé sur val) ou coupés par
-  le bord de l'image sur plus de 30 % de la boîte.
+  le bord de l'image sur plus de 30 % de la boîte. Une boîte du détecteur est déjà rognée à
+  l'image : la part coupée n'est pas mesurable, le filtre écarte (option) toute boîte qui
+  touche le bord.
 - **Succès** : faux positifs image en baisse sans perte de rappel ; part de crops écartés
   rapportée (au-delà de ~20 %, le filtre est trop strict).
 
@@ -186,3 +188,24 @@ Les étapes 1 à 3 tiennent dans le notebook 05 et `two_stage.py`, sans GPU long
   plus proches de la serre (C) : le détecteur n'est pas le maillon faible.
 - **Optimiser encore sur PlantDoc TEST** : 90 images saines seulement ; au-delà des étapes 1–3,
   les gains ne seront pas mesurables. La suite se mesure sur les images de la serre (C2).
+
+## 9. État de l'implémentation
+
+Code et notebook prêts ; **aucun chiffre n'est encore produit** : relancer le notebook 05
+(`YOLO_RUN` et `CLF_RUN` renseignés, pas d'entraînement), puis reporter la règle retenue
+dans `edge/config.yaml` et les résultats dans [14](14-resultats-phase1.md) §8.
+
+| point | état | où |
+|---|---|---|
+| A1 | fait | notebook 05 : `CLF_RUN = "1e8dfc9c…"`, repli « le plus récent » avec avertissement |
+| A2 | fait | `build_yolo_dataset.write_plantdoc_lists` (`data_plantdoc.yaml`), `train_yolo.evaluate_detector`, `--eval-only <run>` (journalise dans le run existant) |
+| A3 | fait | `two_stage --oracle-boxes --margin`, `two_stage.compare_sources` |
+| A4 | fait | `feuilles/specificite`, `two_stage.sweep`, `bootstrap_ci`, `audit_false_positives` + `corrected_precision` (audit à remplir à la main) |
+| B0 | fait | `common/decision.py` ; blocs `decision:` / `filtre_crops:` de `edge/config.yaml`, lus par `two_stage` et `edge.controller.vision_alerts` |
+| B1 | outil | `vision_alerts --replay` compte les alertes par jour et caméra ; attend une archive de serre saine |
+| B2 | fait | `vision/eval/decision_search.py` (`choose_rule`) ; `pondere` pondère par la surface seule (pas de confiance de détection dans le contrat MQTT) |
+| B3 | fait | `CropFilter` (inactif par défaut), `decision_search.suggest_crop_filter`, `two_stage.apply_crop_filter` |
+| B4 | fait | `vision/eval/temperature.py` (tête `sante`, crops de vérité de PlantDoc val), `runs/<clf>/temperature.json` repris par `vision.export.package` et `EdgeClassifier` |
+| C1 | outil | `pseudo_labels detector --voc --top 500` ; `build_yolo_dataset --extra-labels <export>` |
+| C2, C4 | à faire | caméras en place |
+| C3, D | à faire | réentraînements (`PV_PER_CLASS`, surcharges `SET` du notebook 05) |

@@ -12,6 +12,7 @@ pytest.importorskip("onnxruntime")
 
 from onnx import TensorProto, helper  # noqa: E402
 
+from common.decision import CropFilter  # noqa: E402
 from common.mqtt import VisionResult, decode, encode, vision_topic  # noqa: E402
 from edge.vision.backends import MEAN, STD, OnnxBackend, normalize, order_outputs  # noqa: E402
 from edge.vision.classifier import EdgeClassifier, entropy, softmax  # noqa: E402
@@ -130,6 +131,16 @@ def test_edge_classifier(tmp_path):
         assert r["p_anormal"] == pytest.approx(p_anormal, abs=1e-6)
 
 
+def test_edge_classifier_temperature(tmp_path):
+    path = tiny_classifier(tmp_path / "clf.onnx")
+    crops = [np.random.default_rng(i).integers(0, 255, (30, 20, 3), np.uint8) for i in range(3)]
+    base = EdgeClassifier(OnnxBackend(path), LABELS)(crops)
+    hot = EdgeClassifier(OnnxBackend(path), LABELS, temperature=1e6)(crops)
+    for b, h in zip(base, hot, strict=True):
+        assert h["p_anormal"] == pytest.approx(0.5, abs=1e-3)  # infinite T: uniform sante
+        assert h["espece_conf"] == pytest.approx(b["espece_conf"])  # other heads untouched
+
+
 # --- YOLO ------------------------------------------------------------------------
 
 
@@ -245,6 +256,17 @@ def test_pipeline_fallbacks_without_leaf():
     assert extras["croissance"]["t2"]["surface_px"] == 0
     assert extras["croissance"]["t2"]["teinte_moy"] is None  # NaN cleaned for strict JSON
     assert isinstance(result, VisionResult)
+
+
+def test_pipeline_crop_filter_drops_boxes():
+    det = lambda img: (np.array([[10, 20, 110, 120], [0, 0, 20, 20]], float), np.ones(2))  # noqa: E731
+    pipe = EdgePipeline(fake_classifier, "m", det, crop_filter=CropFilter(actif=True))
+    result, _ = pipe(scene(), "cam-z1-a", TS)
+    assert len(result.detections) == 1  # the 20 px box is set aside
+    tiny = lambda img: (np.array([[0, 0, 20, 20]], float), np.ones(1))  # noqa: E731
+    pipe = EdgePipeline(fake_classifier, "m", tiny, crop_filter=CropFilter(actif=True))
+    result, _ = pipe(scene(), "cam-z1-a", TS)
+    assert result.detections[0].bbox is None  # nothing left: whole image, as without leaf
 
 
 def test_norm_bbox_clips():

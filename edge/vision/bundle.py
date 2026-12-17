@@ -6,6 +6,7 @@ manifest.json (written by vision.export.package):
      "detecteur": {"onnx": "yolo.onnx", "hef": "yolo.hef", "imgsz": 640,
                    "classes": ["feuille", "plante", "fruit"]},      # optional
      "patchcore": {"tomate": "patchcore_tomate.pt"}}                 # optional
+`classifieur.temperature` (optional, docs/15 B4): temperature of the sante head.
 `hef` entries are added once compiled (vision/export/hailo/); the version is the `modele`
 field of the MQTT messages.
 """
@@ -13,6 +14,8 @@ field of the MQTT messages.
 import json
 from pathlib import Path
 from typing import Literal
+
+from common.decision import CropFilter
 
 from .backends import HailoBackend, OnnxBackend, shared_vdevice
 from .classifier import EdgeClassifier
@@ -46,6 +49,7 @@ def build_pipeline(
     margin: float = 0.1,
     patchcore: bool = True,
     device: str = "cpu",
+    crop_filter: CropFilter | None = None,
 ) -> EdgePipeline:
     man = load_manifest(bundle)
     device_hailo = shared_vdevice() if backend == "hailo" else None
@@ -56,7 +60,8 @@ def build_pipeline(
             return HailoBackend(path, device_hailo)
         return OnnxBackend(path, norm)
 
-    clf = EdgeClassifier(make(man["classifieur"], "imagenet"), man["classifieur"]["labels"])
+    c = man["classifieur"]
+    clf = EdgeClassifier(make(c, "imagenet"), c["labels"], temperature=c.get("temperature", 1.0))
     detector = None
     if det := man.get("detecteur"):
         detector = EdgeYolo(
@@ -66,4 +71,6 @@ def build_pipeline(
     scorer = None
     if patchcore and man.get("patchcore"):
         scorer = PatchCoreScorer({e: bundle / p for e, p in man["patchcore"].items()}, device)
-    return EdgePipeline(clf, man["version"], detector, scorer, margin=margin)
+    return EdgePipeline(
+        clf, man["version"], detector, scorer, margin=margin, crop_filter=crop_filter
+    )

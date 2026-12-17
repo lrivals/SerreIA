@@ -28,10 +28,11 @@ class EdgeClassifier:
     normalized entropy of sante (uncertainty used by active learning, docs/05 §5).
 
     labels: LabelSpace.to_dict() of the checkpoint (stored in the bundle manifest).
+    temperature: divides the sante logits (post-hoc calibration, vision.eval.temperature).
     """
 
-    def __init__(self, backend: Backend, labels: dict, batch: int = 16):
-        self.backend, self.batch = backend, batch
+    def __init__(self, backend: Backend, labels: dict, batch: int = 16, temperature: float = 1.0):
+        self.backend, self.batch, self.temperature = backend, batch, float(temperature)
         self.vocab = {
             "espece": labels["especes"],
             "sante": labels["sante"],
@@ -51,7 +52,8 @@ class EdgeClassifier:
             raw = self.backend(x)
             logits = order_outputs(self.backend.output_names, raw, self.sizes)
             probs = {
-                h: softmax(np.asarray(z, np.float32)) for h, z in zip(HEADS, logits, strict=True)
+                h: softmax(np.asarray(z, np.float32) / (self.temperature if h == "sante" else 1.0))
+                for h, z in zip(HEADS, logits, strict=True)
             }
             h_sante = entropy(probs["sante"])
             for j in range(len(x)):

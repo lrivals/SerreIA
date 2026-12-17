@@ -6,9 +6,14 @@
     # Greenhouse images: boxes of a first detector, refined by SAM 2
     python -m vision.labeling.pseudo_labels detector --detector runs/<id>/best.pt \
         --images data/serre/a_annoter --out labeling/serre_tasks.json
+    # PlantDoc (docs/15 C1): only the leaves PlantDoc left unannotated, busiest 500 images
+    python -m vision.labeling.pseudo_labels detector --detector runs/<id>/best.pt \
+        --images data/plantdoc/train --voc --top 500 --out labeling/plantdoc_train_tasks.json
 
 Steps: prompts -> SAM 2 mask -> box -> filters (area, score) -> NMS -> Label Studio tasks
 (label_studio.to_tasks), to be corrected by hand then exported to YOLO.
+With `--voc`, boxes overlapping a box of the image's VOC file (IoU >= 0.5) are dropped: only
+the added boxes are reviewed, then merged by `build_yolo_dataset --extra-labels`.
 """
 
 import argparse
@@ -23,7 +28,7 @@ import numpy as np
 from vision.datasets.build_index import DATA_DIR, IMAGE_EXTS
 from vision.datasets.dataset import read_rgb
 from vision.labeling.label_studio import Prediction, write_tasks
-from vision.labeling.yolo_format import CLASSES, mask_to_box, nms
+from vision.labeling.yolo_format import CLASSES, box_iou, mask_to_box, nms
 
 log = logging.getLogger(__name__)
 
@@ -155,11 +160,44 @@ def from_cams(
     return preds
 
 
+def only_new(
+    boxes: np.ndarray, scores: np.ndarray, known: np.ndarray, iou: float = 0.5
+) -> tuple[np.ndarray, np.ndarray]:
+    """Boxes matching no known box (IoU < iou)."""
+    known = np.asarray(known, float).reshape(-1, 4)
+    if len(boxes) == 0 or len(known) == 0:
+        return boxes, scores
+    keep = box_iou(boxes, known).max(1) < iou
+    return boxes[keep], scores[keep]
+
+
+def voc_known_boxes(images: list[Path]) -> dict[Path, np.ndarray]:
+    """Pixel boxes of the VOC file of each image (PlantDoc: <dir>/*.xml)."""
+    import xml.etree.ElementTree as ET
+
+    from vision.datasets.prepare import voc_boxes
+
+    wanted = {p.resolve() for p in images}
+    out: dict[Path, np.ndarray] = {}
+    for folder in {p.parent for p in images}:
+        for xml_path in folder.glob("*.xml"):
+            try:
+                found = voc_boxes(xml_path)
+            except (ET.ParseError, OSError, TypeError, ValueError):
+                continue
+            if found is not None and found[0].resolve() in wanted:
+                out[found[0].resolve()] = np.array([b for _, b in found[2]], float).reshape(-1, 4)
+    return out
+
+
 def from_detector(
     detector: Path, images: list[Path], seg: Segmenter, ls_root: Path, conf: float,
-    filters: Filters,
+    filters: Filters, known: dict[Path, np.ndarray] | None = None,
 ) -> list[Prediction]:  # fmt: skip
-    """Pseudo-labels from a first YOLO detector, each box refined by SAM 2."""
+    """Pseudo-labels from a first YOLO detector, each box refined by SAM 2.
+
+    known: boxes already annotated per image (resolved path); only the others are kept.
+    """
     from ultralytics import YOLO
 
     model = YOLO(str(detector))
@@ -171,8 +209,16 @@ def from_detector(
         boxes, scores = refine(
             seg, img, boxes=det.xyxy.cpu().numpy(), prior=det.conf.cpu().numpy(), filters=filters
         )
+        if known is not None:
+            boxes, scores = only_new(boxes, scores, known.get(path.resolve(), np.zeros((0, 4))))
         preds.append(_prediction(path, ls_root, w, h, boxes, scores))
     return preds
+
+
+def busiest(preds: list[Prediction], top: int) -> list[Prediction]:
+    """The top images with the most boxes (added boxes with --voc), empty ones dropped."""
+    ranked = sorted((p for p in preds if p.boxes), key=lambda p: -len(p.boxes))
+    return ranked[:top] if top else ranked
 
 
 def _prediction(path, ls_root, w, h, boxes, scores) -> Prediction:
@@ -197,6 +243,14 @@ def main() -> None:
     p_det.add_argument("--detector", type=Path, required=True)
     p_det.add_argument("--images", type=Path, required=True, help="dossier d'images")
     p_det.add_argument("--conf", type=float, default=0.25)
+    p_det.add_argument(
+        "--voc",
+        action="store_true",
+        help="garde seulement les boîtes absentes des .xml VOC (docs/15 C1)",
+    )
+    p_det.add_argument(
+        "--top", type=int, default=0, help="images au plus grand nombre de boîtes (0 : toutes)"
+    )
     for p in (p_cams, p_det):
         p.add_argument("--out", type=Path, required=True, help="tâches Label Studio (.json)")
         p.add_argument("--data-dir", type=Path, default=DATA_DIR)
@@ -218,7 +272,10 @@ def main() -> None:
             preds += from_cams(npz, seg, args.data_dir, ls_root, args.k, args.thresh, filters)
     else:
         images = sorted(p for p in args.images.rglob("*") if p.suffix.lower() in IMAGE_EXTS)
-        preds = from_detector(args.detector, images, seg, ls_root, args.conf, filters)
+        known = voc_known_boxes(images) if args.voc else None
+        preds = from_detector(args.detector, images, seg, ls_root, args.conf, filters, known)
+        if args.voc or args.top:
+            preds = busiest(preds, args.top)
     write_tasks(preds, args.out, model_version=f"{args.mode}+sam2")
     n_boxes = sum(len(p.boxes) for p in preds)
     log.info("%d images, %d boîtes -> %s", len(preds), n_boxes, args.out)
