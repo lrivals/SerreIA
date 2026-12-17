@@ -413,6 +413,15 @@ Le Pi installe la release plutôt que de faire `git pull` et `uv sync` sur place
 - Mot de passe OTA obligatoire, sans valeur par défaut (la compilation échoue sinon).
 - **Vérification** : compilation dans la CI (O1) et `test_firmware_contract.py` étendu :
   chaque nœud de `serre.yaml` a son environnement. **Effort** : M.
+- **État (17/12/2026)** : ✅ écrit et compilé, pas encore flashé.
+  - `env:air_z2` (`esp32-05`) et nœud **dédié** `env:actionneurs_z2` (`esp32-06`) : les deux zones
+    demandent 13 broches, un XIAO en a 11. `serre.yaml` et le simulateur suivent.
+  - `NODE_MAX_SUBS` (8), dépassement détecté à la compilation ; mot de passe OTA d'au moins
+    12 caractères, sinon la compilation échoue (vérifié aussi dans la CI).
+  - Ajouté pour les pompes de z2 : maximum de 30 s pour les pompes doseuses, échéances coupées
+    par une minuterie indépendante de la boucle, circulation NFT en mode dégradé.
+  - Le contrôleur attribue l'alerte « nœud hors ligne » d'un nœud actionneurs à sa zone
+    (`safety.watch_nodes` la mettait toujours sur z1).
 
 ### O6 — Makefile autonome (P2)
 `PY ?= uv run python` par défaut, pour ne plus avoir besoin d'activer le venv. Cible `make ci`
@@ -451,7 +460,7 @@ Ces points restent hors de ce plan :
 - compilation HEF, HailoRT et latence sur le Pi 5 ;
 - validation de la porte anti-régression sur le Hailo ;
 - `picamera2`, éclairage et carte grise réels ;
-- flashage et validation des 4 nœuds (et de `esp32-05`), QoS et Wi-Fi réels, mode dégradé
+- flashage et validation des 6 nœuds, QoS et Wi-Fi réels, mode dégradé
   physique ;
 - images de serre et leur annotation (C2 de la doc 15) ;
 - dashboard Grafana et publication `--rsync` vers le Pi ;

@@ -63,6 +63,7 @@ CLAMPED = {
 }
 FLOAT_SWITCH_MIN = 5.0  # % : the float switch of the actuator node opens below
 PUMP_MAX_S = 1800.0  # firmware limit (MAX_PUMP_S in firmware/include/node_config.h)
+DOSE_MAX_S = 30.0  # same for the dosing pumps (MAX_DOSE_S)
 HEAT_MAX_S = 7200.0  # longest heating without a new order (MAX_HEAT_S, idem)
 DIGITS = {SensorType.PH: 2, SensorType.EC: 2, SensorType.PRESENCE: 0}
 
@@ -125,7 +126,7 @@ class _Running:
 
 
 class ActuatorNode:
-    """Actuators of several zones on one node (esp32-04)."""
+    """Actuators of one or several zones on one node (esp32-04 for z1, esp32-06 for z2)."""
 
     def __init__(self, id: str, zones: dict[str, list[Actuator]], pump_max_s: float = PUMP_MAX_S):
         self.id, self.zones, self.pump_max_s = id, zones, pump_max_s
@@ -175,8 +176,9 @@ class ActuatorNode:
             self._set(zone, a, ActuatorState(ts=t, action="off"), None)
             return
         if a.is_pump:
-            if cmd.duree_s > self.pump_max_s:
-                self.refused.append((topic, f"duree_s > {self.pump_max_s:g}"))
+            max_s = min(self.pump_max_s, DOSE_MAX_S) if a.is_dosing else self.pump_max_s
+            if cmd.duree_s > max_s:
+                self.refused.append((topic, f"duree_s > {max_s:g}"))
                 return
             if self.tank.get(zone, 100.0) < FLOAT_SWITCH_MIN:
                 self.refused.append((topic, "cuve vide"))

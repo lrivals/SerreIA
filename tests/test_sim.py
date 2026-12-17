@@ -5,11 +5,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from common.mqtt import Actuator, Command, encode
+from edge.controller.config import load_greenhouse
 from edge.publisher import LoopbackBus, LoopbackPublisher
 from sim.faults import Faults, parse_fault
 from sim.model import ZoneModel, ZoneParams
 from sim.nodes import ActuatorNode
-from sim.simulation import Simulation
+from sim.simulation import Simulation, default_layout
 from sim.weather import Weather
 
 T0 = datetime(2026, 7, 15, 0, 0, tzinfo=UTC)
@@ -61,6 +62,25 @@ def test_actuator_node_firmware_logic():
     assert n.level("z2", Actuator.VENTILO) == 0.4
     states = [t for t, _ in n.drain()]
     assert states.count("serre/z2/etat/pompe_nutri") == 2 and "serre/z2/etat/ventilo" in states
+
+
+def test_actuator_node_limits_doses():
+    n = ActuatorNode("esp32-06", {"z2": [Actuator.POMPE_NUTRI, Actuator.POMPE_PH_DOWN]})
+    n.on_command("serre/z2/cmd/pompe_ph_down", cmd(action="on", duree_s=900), T0)
+    assert n.refused and n.level("z2", Actuator.POMPE_PH_DOWN) == 0
+    n.on_command("serre/z2/cmd/pompe_ph_down", cmd(action="on", duree_s=2), T0)
+    n.on_command("serre/z2/cmd/pompe_nutri", cmd(action="on", duree_s=900), T0)
+    assert n.levels("z2") == {Actuator.POMPE_NUTRI: 1.0, Actuator.POMPE_PH_DOWN: 1.0}
+
+
+def test_default_layout_matches_serre_yaml():
+    """Same nodes, zones and actuators in the simulator and in the controller's example."""
+    gh, layout = load_greenhouse().cfg, default_layout()
+    wired = {(a.noeud, a.zone, a.type) for a in gh.actionneurs}
+    assert wired == {
+        (layout.actuator_nodes[z], z, a) for z, acts in layout.actuators.items() for a in acts
+    }
+    assert {(c.noeud, c.zone) for c in gh.capteurs} == {(n.id, n.zone) for n in layout.sensor_nodes}
 
 
 def test_fault_parsing_and_effects():

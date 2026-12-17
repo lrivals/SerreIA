@@ -119,8 +119,11 @@ jobs:
           key: platformio-${{ hashFiles('firmware/platformio.ini') }}
       - run: uv venv ~/pio && uv pip install --python ~/pio/bin/python platformio pip
       - run: ~/pio/bin/pio test -e native
-      # Compilation seulement : identifiants d'exemple, rien n'est flashé.
-      - run: cp include/secrets.example.h include/secrets.h && ~/pio/bin/pio run
+      # Compilation seulement : identifiants d'exemple, rien n'est flashé. Le mot de passe OTA
+      # n'a pas de valeur par défaut (docs/18 O5) : sans lui, la compilation doit échouer.
+      - run: cp include/secrets.example.h include/secrets.h
+      - run: ~/pio/bin/pio run -e air 2>&1 | grep "OTA_PASSWORD manquant"
+      - run: echo '#define OTA_PASSWORD "compilation-ci-seule"' >> include/secrets.h && ~/pio/bin/pio run
 
   notebooks:
     runs-on: ubuntu-latest

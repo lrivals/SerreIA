@@ -1,24 +1,33 @@
-// Nœud actionneurs (esp32-04, docs/06 §2–3) : relais, MOSFET et PWM.
+// Nœuds actionneurs (esp32-04 pour z1, esp32-06 pour z2, docs/06 §2–3) : relais, MOSFET et
+// PWM. Les sorties et le mode dégradé de chaque zone sont dans node_config.h.
 //
 // - abonnement à serre/<zone>/cmd/# -> exécution -> serre/<zone>/etat/<actionneur> (retain) ;
 // - sécurités locales indépendantes du Pi : pompe sans `duree_s` ou au-delà de MAX_PUMP_S
-//   refusée, échéance `duree_s` coupée par le nœud, pompes interdites cuve vide (flotteur
-//   câblé sur PUMP_FLOAT_PIN, et en secours le topic niveau_cuve de la zone) ; chauffage
-//   coupé au bout de MAX_HEAT_S sans nouvel ordre ;
+//   (MAX_DOSE_S pour les pompes doseuses) refusée ; échéance `duree_s` coupée par une
+//   minuterie, même si loop() est bloquée par une reconnexion ; pompes interdites cuve vide
+//   (flotteur câblé sur PUMP_FLOAT_PIN, et en secours le topic niveau_cuve de la zone) ;
+//   chauffage coupé au bout de MAX_HEAT_S sans nouvel ordre ;
 // - perte MQTT supérieure à 2 min -> mode dégradé : programme horaire minimal d'arrosage et
-//   de ventilation (heure locale, seulement si l'heure a été synchronisée), tout le reste
-//   à l'arrêt ; retour au pilotage normal (tout à l'arrêt, puis commandes) à la reconnexion.
+//   de ventilation (heure locale, seulement si l'heure a été synchronisée), cycles de
+//   circulation en NFT (sans besoin de l'heure), tout le reste à l'arrêt ; retour au
+//   pilotage normal (tout à l'arrêt, puis commandes) à la reconnexion.
 //
 // Au démarrage, tout est à l'arrêt et l'état `off` est publié.
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include <driver/gpio.h>
+#include <esp_timer.h>
 #include <time.h>
 
 #include "command.h"
 #include "degraded.h"
 #include "node_config.h"
 #include "serre_node.h"
+
+#ifndef ACTUATOR_PINS
+#error "Zone sans sorties : definir ACTUATORS_Z1 ou ACTUATORS_Z2 (platformio.ini)"
+#endif
 
 namespace {
 
@@ -28,31 +37,70 @@ struct Output {
   ActuatorPin cfg;
   serre::Command cmd;      // état courant
   uint32_t untilMs = 0;    // échéance (0 : aucune)
-  bool degraded = false;   // piloté par le mode dégradé
+  float tankPct = NAN;     // dernier niveau_cuve de sa zone (secours du flotteur)
 };
 
-const ActuatorPin kPins[] = ACTUATOR_PINS;
+constexpr ActuatorPin kPins[] = ACTUATOR_PINS;
 constexpr int kN = sizeof(kPins) / sizeof(kPins[0]);
+
+constexpr bool sameText(const char* a, const char* b) {
+  while (*a && *a == *b) ++a, ++b;
+  return *a == *b;
+}
+// Première sortie de sa zone : c'est elle qui porte les abonnements de la zone.
+constexpr bool firstOfZone(int i) {
+  for (int j = 0; j < i; ++j) {
+    if (sameText(kPins[j].zone, kPins[i].zone)) return false;
+  }
+  return true;
+}
+constexpr int zoneCount() {
+  int n = 0;
+  for (int i = 0; i < kN; ++i) n += firstOfZone(i);
+  return n;
+}
+static_assert(2 * zoneCount() <= serre::Node::kMaxSubs, "NODE_MAX_SUBS trop petit");
+
 Output outputs[kN];
-float mqttTankPct = NAN;  // dernier niveau_cuve reçu (secours du flotteur)
 bool inDegraded = false;
+uint32_t degradedSinceMs = 0;
 const int kWaterHours[] = DEGRADED_WATER_HOURS;
 const serre::DegradedPlan kPlan = {kWaterHours, sizeof(kWaterHours) / sizeof(kWaterHours[0]),
                                    DEGRADED_WATER_S, DEGRADED_VENT_FROM_H, DEGRADED_VENT_TO_H,
-                                   DEGRADED_VENT_MIN};
+                                   DEGRADED_VENT_MIN, DEGRADED_CYCLE_S, DEGRADED_CYCLE_ON_S};
 
-bool tankEmpty() {
+bool tankEmpty(const Output& o) {
   if (PUMP_FLOAT_PIN >= 0 && digitalRead(PUMP_FLOAT_PIN) != LOW) return true;  // flotteur ouvert
-  return !isnan(mqttTankPct) && mqttTankPct < TANK_MIN_PCT;
+  return !isnan(o.tankPct) && o.tankPct < TANK_MIN_PCT;
 }
 
-void apply(Output& o) {
+portMUX_TYPE outputsMux = portMUX_INITIALIZER_UNLOCKED;  // échéance et sortie changent ensemble
+
+void apply(Output& o, uint32_t untilMs) {
   const float lvl = serre::level(o.cmd);
   if (o.cfg.pwm) {
+    o.untilMs = untilMs;
     ledcWrite(o.cfg.pin, static_cast<uint32_t>(lvl * ((1 << PWM_BITS) - 1)));
-  } else {
-    digitalWrite(o.cfg.pin, lvl > 0 ? HIGH : LOW);
+    return;
   }
+  portENTER_CRITICAL(&outputsMux);
+  o.untilMs = untilMs;
+  gpio_set_level(static_cast<gpio_num_t>(o.cfg.pin), lvl > 0 ? 1 : 0);
+  portEXIT_CRITICAL(&outputsMux);
+}
+
+// Minuterie (tâche esp_timer, prioritaire sur loop()) : coupe les sorties tout ou rien à
+// l'échéance. Une reconnexion MQTT peut bloquer loop() plusieurs secondes, alors qu'une dose
+// de pH- en dure 2. L'état est mis à jour et publié ensuite par enforce().
+void cutExpired(void*) {
+  portENTER_CRITICAL(&outputsMux);
+  const uint32_t now = millis();
+  for (const auto& o : outputs) {
+    if (!o.cfg.pwm && serre::expired(now, o.untilMs)) {
+      gpio_set_level(static_cast<gpio_num_t>(o.cfg.pin), 0);
+    }
+  }
+  portEXIT_CRITICAL(&outputsMux);
 }
 
 void publishState(const Output& o) {
@@ -75,8 +123,7 @@ void set(Output& o, const serre::Command& c, uint32_t untilMs) {
   const bool changed = o.cmd.action != c.action ||
                        (c.action == serre::Action::Pwm && o.cmd.valeur != c.valeur);
   o.cmd = c;
-  o.untilMs = untilMs;
-  apply(o);
+  apply(o, untilMs);
   if (changed) publishState(o);
 }
 
@@ -90,7 +137,10 @@ void onCommand(const char* topic, const uint8_t* payload, size_t len) {
     if (strcmp(o.cfg.zone, zone) != 0 || strcmp(o.cfg.type, type) != 0) continue;
     serre::Command c;
     serre::Verdict v = serre::parseCommand(reinterpret_cast<const char*>(payload), len, c);
-    if (v == serre::Verdict::Ok) v = serre::checkCommand(type, c, MAX_PUMP_S, tankEmpty());
+    if (v == serre::Verdict::Ok) {
+      const float maxS = serre::pumpLimitS(type, MAX_PUMP_S, MAX_DOSE_S);
+      v = serre::checkCommand(type, c, maxS, tankEmpty(o));
+    }
     if (v != serre::Verdict::Ok) {
       Serial.printf("commande refusée %s : %s\n", topic, serre::verdictText(v));
       return;
@@ -102,17 +152,22 @@ void onCommand(const char* topic, const uint8_t* payload, size_t len) {
 }
 
 void onTankLevel(const char* topic, const uint8_t* payload, size_t len) {
+  char zone[8];
+  if (sscanf(topic, "serre/%7[^/]/", zone) != 1) return;
   JsonDocument doc;
   if (deserializeJson(doc, payload, len)) return;
   if (strcmp(doc["qualite"] | "erreur", "erreur") == 0) return;
-  mqttTankPct = doc["valeur"] | NAN;
+  const float pct = doc["valeur"] | NAN;
+  for (auto& o : outputs) {
+    if (strcmp(o.cfg.zone, zone) == 0) o.tankPct = pct;
+  }
 }
 
 void enforce() {
-  const bool empty = tankEmpty();
   for (auto& o : outputs) {
     if (o.cmd.action == serre::Action::Off) continue;
-    if (serre::expired(millis(), o.untilMs) || (empty && serre::isPump(o.cfg.type))) off(o);
+    const bool dry = serre::isPump(o.cfg.type) && tankEmpty(o);
+    if (serre::expired(millis(), o.untilMs) || dry) off(o);
   }
 }
 
@@ -120,6 +175,7 @@ void degradedMode() {
   const bool lost = node.msSinceMqtt() > MQTT_LOST_DEGRADED_MS;
   if (lost && !inDegraded) {
     inDegraded = true;
+    degradedSinceMs = millis();
     Serial.println("perte MQTT > 2 min : mode dégradé");
     for (auto& o : outputs) off(o);
   } else if (!lost && inDegraded) {
@@ -127,15 +183,19 @@ void degradedMode() {
     Serial.println("MQTT revenu : fin du mode dégradé");
     for (auto& o : outputs) off(o);
   }
-  if (!inDegraded || !node.timeValid()) return;
-  time_t now = time(nullptr);
-  struct tm local;
-  localtime_r(&now, &local);
-  const bool water = serre::degradedWater(kPlan, local.tm_hour, local.tm_min, local.tm_sec);
-  const bool vent = serre::degradedVent(kPlan, local.tm_hour, local.tm_min);
+  if (!inDegraded) return;
+  bool water = serre::degradedCycle(kPlan, (millis() - degradedSinceMs) / 1000);
+  bool vent = false;
+  if (node.timeValid()) {  // programme horaire
+    time_t now = time(nullptr);
+    struct tm local;
+    localtime_r(&now, &local);
+    water = water || serre::degradedWater(kPlan, local.tm_hour, local.tm_min, local.tm_sec);
+    vent = serre::degradedVent(kPlan, local.tm_hour, local.tm_min);
+  }
   for (auto& o : outputs) {
     bool want = false;
-    if (strcmp(o.cfg.type, "pompe_nutri") == 0) want = water && !tankEmpty();
+    if (strcmp(o.cfg.type, "pompe_nutri") == 0) want = water && !tankEmpty(o);
     if (strcmp(o.cfg.type, "ventilo") == 0) want = vent;
     const bool isOn = o.cmd.action != serre::Action::Off;
     if (want && !isOn) {
@@ -164,12 +224,16 @@ void setup() {
     }
   }
   if (PUMP_FLOAT_PIN >= 0) pinMode(PUMP_FLOAT_PIN, INPUT_PULLUP);
+  esp_timer_create_args_t args = {};
+  args.callback = cutExpired;
+  args.name = "echeances";
+  esp_timer_handle_t timer = nullptr;
+  ESP_ERROR_CHECK(esp_timer_create(&args, &timer));
+  ESP_ERROR_CHECK(esp_timer_start_periodic(timer, CUT_PERIOD_MS * 1000ULL));
   node.begin();
   char pattern[48];
-  for (int i = 0; i < kN; ++i) {  // une souscription par zone
-    bool seen = false;
-    for (int j = 0; j < i; ++j) seen = seen || strcmp(kPins[j].zone, kPins[i].zone) == 0;
-    if (seen) continue;
+  for (int i = 0; i < kN; ++i) {  // deux abonnements par zone
+    if (!firstOfZone(i)) continue;
     snprintf(pattern, sizeof pattern, "serre/%s/cmd/#", kPins[i].zone);
     node.subscribe(pattern, onCommand);
     snprintf(pattern, sizeof pattern, "serre/%s/capteur/niveau_cuve", kPins[i].zone);

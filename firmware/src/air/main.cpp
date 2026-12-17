@@ -1,6 +1,6 @@
-// Nœud air (esp32-01, docs/06 §1.3) : SHT41 (T, HR), BMP280 (pression), GY-302 / BH1750
-// (lux), SCD41 (CO₂, option HAS_SCD41) sur le même bus I²C (D4/D5, adresses toutes
-// différentes), radar HLK-LD2450 sur l'UART (D6/D7).
+// Nœuds air (esp32-01 pour z1, esp32-05 pour z2, docs/06 §1.3) : SHT41 (T, HR), BMP280
+// (pression), GY-302 / BH1750 (lux), SCD41 (CO₂, option HAS_SCD41) sur le même bus I²C (D4/D5, adresses toutes
+// différentes), radar HLK-LD2450 (option HAS_LD2450) sur l'UART (D6/D7).
 //
 // - mesures toutes les 30 s -> serre/<zone>/capteur/<type> ;
 // - radar : lecture continue des trames, `presence` (nombre de cibles) à chaque changement
@@ -14,9 +14,12 @@
 #include <BH1750.h>
 #include <Wire.h>
 
-#include "ld2450.h"
 #include "node_config.h"
 #include "serre_node.h"
+
+#if HAS_LD2450
+#include "ld2450.h"
+#endif
 
 #if HAS_SCD41
 #include <SensirionI2cScd4x.h>
@@ -31,11 +34,14 @@ BH1750 light(BH1750_ADDR);
 #if HAS_SCD41
 SensirionI2cScd4x scd4x;
 #endif
+#if HAS_LD2450
 serre::Ld2450Parser radar;
+uint32_t lastPresence = 0;
+int presence = -1;
+#endif
 
 bool hasSht = false, hasBmp = false, hasLux = false, hasScd = false;
-uint32_t lastRead = 0, lastPresence = 0;
-int presence = -1;
+uint32_t lastRead = 0;
 
 void beginSensors() {
   Wire.begin();  // SDA = D4, SCL = D5
@@ -59,7 +65,9 @@ void beginSensors() {
   hasScd = scd4x.startPeriodicMeasurement() == 0;
 #endif
   Serial.printf("SHT41 %d, BMP280 %d, BH1750 %d, SCD41 %d\n", hasSht, hasBmp, hasLux, hasScd);
+#if HAS_LD2450
   Serial1.begin(LD2450_BAUD, SERIAL_8N1, D7, D6);  // RX = D7, TX = D6
+#endif
 }
 
 void readSensors() {
@@ -87,6 +95,7 @@ void readSensors() {
 #endif
 }
 
+#if HAS_LD2450
 void readRadar() {
   while (Serial1.available()) {
     if (!radar.feed(static_cast<uint8_t>(Serial1.read()))) continue;
@@ -103,6 +112,7 @@ void readRadar() {
     lastPresence = millis();
   }
 }
+#endif
 
 }  // namespace
 
@@ -113,7 +123,9 @@ void setup() {
 
 void loop() {
   node.loop();
+#if HAS_LD2450
   readRadar();
+#endif
   if (millis() - lastRead >= READ_PERIOD_MS || lastRead == 0) {
     lastRead = millis();
     readSensors();

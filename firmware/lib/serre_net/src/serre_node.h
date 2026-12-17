@@ -9,12 +9,16 @@
 
 #include <functional>
 
+#include "node_config.h"
+
 namespace serre {
 
 using MessageHandler = std::function<void(const char* topic, const uint8_t* payload, size_t len)>;
 
 class Node {
  public:
+  static constexpr int kMaxSubs = NODE_MAX_SUBS;
+
   Node(const char* nodeId, const char* zone) : id_(nodeId), zone_(zone), mqtt_(wifi_) {}
 
   void begin();
@@ -37,7 +41,8 @@ class Node {
   bool publishReading(const char* type, float value, const char* emplacement = nullptr,
                       int decimals = 1);
   bool publish(const char* topic, const char* payload, bool retain);
-  void subscribe(const char* pattern, MessageHandler handler);
+  // false (et message série) si les kMaxSubs abonnements sont pris.
+  bool subscribe(const char* pattern, MessageHandler handler);
 
  private:
   void connectWifi();
@@ -48,7 +53,6 @@ class Node {
   const char* zone_;
   WiFiClient wifi_;
   PubSubClient mqtt_;
-  static constexpr int kMaxSubs = 4;
   String patterns_[kMaxSubs];
   MessageHandler handlers_[kMaxSubs];
   int nSubs_ = 0;

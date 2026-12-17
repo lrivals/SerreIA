@@ -35,7 +35,8 @@ test-pg:
 	SERREIA_TEST_PG=postgresql+psycopg://serreia:serreia@localhost:55439/serreia_test \
 		$(PY) -m pytest -q tests/test_ingestion_sim.py; r=$$?; docker stop $(PG_TEST); exit $$r
 
-# Firmware (firmware/README.md): native tests, then the four nodes compiled, nothing flashed.
+# Firmware (firmware/README.md): native tests, then every node compiled, nothing flashed.
+# Needs firmware/include/secrets.h with an OTA password.
 PIO ?= pio
 firmware:
 	cd firmware && $(PIO) test -e native && $(PIO) run
