@@ -301,21 +301,19 @@ def watch_zone(ctx: Ctx) -> list[Proposal]:
 
 
 def watch_nodes(state: GreenhouseState, ctxs: dict[str, Ctx]) -> list[Proposal]:
-    """Offline nodes: the alert goes to the zones the node publishes for (or the first)."""
+    """Offline nodes: the alert goes to the zones the node serves, by its measures or by the
+    configuration (an actuator node publishes no measure), or else to the first one."""
     out = []
     for node, status in sorted(state.nodes.items()):
         if status != "offline":
             continue
-        zones = (
-            sorted(
-                {
-                    z
-                    for z, zs in state.zones.items()
-                    if z in ctxs and any(r.noeud == node for r in zs.readings.values())
-                }
-            )
-            or sorted(ctxs)[:1]
-        )
+        served = {
+            z for z, zs in state.zones.items() if any(r.noeud == node for r in zs.readings.values())
+        }
+        for ctx in ctxs.values():
+            cfg = ctx.gh.cfg
+            served |= {e.zone for e in [*cfg.actionneurs, *cfg.capteurs] if e.noeud == node}
+        zones = sorted(served & set(ctxs)) or sorted(ctxs)[:1]
         for z in zones:
             msg = f"nœud {node} hors ligne"
             out.append(

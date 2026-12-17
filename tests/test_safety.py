@@ -93,6 +93,14 @@ def test_watch_ph_tank_presence_muted_offline(gh):
     assert w["securite.noeud_offline"].zone == "z1"  # the zone the node publishes for
 
 
+def test_offline_actuator_node_alerts_its_own_zone(gh):
+    """An actuator node publishes no measure: its zone comes from serre.yaml (docs/18 O5)."""
+    for node, zone in (("esp32-04", "z1"), ("esp32-06", "z2"), ("esp32-05", "z2")):
+        s = GreenhouseState()
+        s.on_message(f"serre/{node}/status", b"offline")
+        assert watch(gh, s)["securite.noeud_offline"].zone == zone, node
+
+
 def test_watch_frozen_sensor(gh):
     s = GreenhouseState()
     for i in range(40):

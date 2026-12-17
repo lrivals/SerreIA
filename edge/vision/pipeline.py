@@ -3,6 +3,8 @@ growth indicators, as a contract VisionResult plus the extras kept in the archiv
 
 Without a detector, or when it finds no leaf, every plant ROI (or the whole image) is
 classified as one detection, as in phase 1: `bbox` is the ROI, or null for the whole image.
+Leaves the crop filter sets aside (common.decision.CropFilter, docs/15 B3) are dropped as if
+the detector had not found them.
 """
 
 import math
@@ -14,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
+from common.decision import CropFilter
 from common.mqtt import Detection, VisionResult
 from vision.growth.canopy import CanopySegmenter, ExgOtsu, measure
 from vision.labeling.yolo_format import crop
@@ -82,17 +85,24 @@ class EdgePipeline:
         anomaly: AnomalyScorer | None = None,
         segmenter: CanopySegmenter | None = None,
         margin: float = 0.1,
+        crop_filter: CropFilter | None = None,
     ):
         self.classifier, self.modele, self.detector = classifier, modele, detector
         self.anomaly, self.margin = anomaly, margin
+        self.crop_filter = crop_filter or CropFilter()
         self.segmenter = segmenter or ExgOtsu()
 
     def regions(self, img: np.ndarray, plants: Sequence[Plant]) -> list[tuple]:
         """(crop, normalized bbox or None) to classify."""
         if self.detector is not None:
             boxes, _ = self.detector(img)
-            if len(boxes):
-                return [(crop(img, b, self.margin), norm_bbox(b, img.shape)) for b in boxes]
+            kept = [
+                (crop(img, b, self.margin), norm_bbox(b, img.shape))
+                for b in boxes
+                if self.crop_filter.exploitable(img, b)
+            ]
+            if kept:
+                return kept
         rois = [p.roi for p in plants if p.roi is not None]
         if rois:
             return [(crop(img, r, 0.0), norm_bbox(r, img.shape)) for r in rois]

@@ -6,6 +6,8 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from common.decision import CropFilter, DecisionRule
+
 ROOT = Path(__file__).resolve().parents[1]
 
 Roi = tuple[int, int, int, int]  # x0, y0, x1, y1 in pixels of the capture
@@ -79,6 +81,8 @@ class ServiceCfg(_Cfg):
     upload: UploadCfg = Field(default_factory=UploadCfg)
     modeles: ModelsCfg = Field(default_factory=ModelsCfg)
     seuils: SeuilsCfg = Field(default_factory=SeuilsCfg)
+    decision: DecisionRule = Field(default_factory=DecisionRule)  # docs/15 B0
+    filtre_crops: CropFilter = Field(default_factory=CropFilter)  # docs/15 B3
     cameras: list[CameraCfg] = Field(min_length=1)
 
     def resolve(self, path: Path) -> Path:

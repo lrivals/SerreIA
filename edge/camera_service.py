@@ -215,7 +215,7 @@ def main() -> None:
     m = cfg.modeles
     pipeline = build_pipeline(
         cfg.resolve(m.dir), args.backend or m.backend, cfg.seuils.conf_detection,
-        cfg.seuils.marge_crop, m.patchcore, m.device,
+        cfg.seuils.marge_crop, m.patchcore, m.device, cfg.filtre_crops,
     )  # fmt: skip
     log.info("modèle %s (%s)", pipeline.modele, args.backend or m.backend)
     cameras = {c.id: open_camera(c.source, c.resolution) for c in cfg.cameras}

@@ -32,6 +32,22 @@ seuils:
   conf_detection: 0.25
   marge_crop: 0.1
 
+# Décision « plante anormale » par capture (docs/15 §4), la même hors ligne
+# (vision.eval.two_stage) et sur le Pi (vision_alerts) ; à recaler avec le notebook 05.
+decision:
+  agregation: max             # max | k_feuilles | topk_moyenne | pondere
+  seuil: 0.6                  # capture anormale si score >= seuil
+  k: 2                        # k_feuilles : k feuilles >= seuil…
+  seuil_fort: 0.9             # … ou une seule >= seuil_fort
+  topk: 3                     # topk_moyenne
+
+# Crops écartés avant classification (docs/15 B3) ; inactif tant que non réglé sur val.
+filtre_crops:
+  actif: false
+  cote_min_px: 64             # plus petit côté de la boîte, pixels source
+  flou_min: null              # variance du laplacien minimale
+  ecarter_bord: false         # boîtes qui touchent le bord de l'image
+
 cameras:
   - id: cam-z1-a
     zone: z1

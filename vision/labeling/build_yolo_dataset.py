@@ -1,6 +1,8 @@
 """YOLO detection dataset `data/yolo/` from PlantDoc and PlantVillage (docs/04 §2, §3).
 
 python -m vision.labeling.build_yolo_dataset [--pv-per-class 40] [--preview]
+    [--extra-labels labeling/plantdoc_valides.json]
+python -m vision.labeling.build_yolo_dataset --plantdoc-lists   # existing data/yolo/ only
 
 - PlantDoc: VOC boxes, every label -> `feuille`. PlantDoc TEST -> `test`; TRAIN -> train / val
   grouped by pHash + dHash (same thresholds as the index); a TRAIN image near-duplicate of a
@@ -12,6 +14,11 @@ Images are relative symlinks to data/ (`get_datasets.sh pack` follows them). Ima
 EXIF rotation are re-encoded without it, so every reader sees the pixels the boxes refer to;
 truncated JPEGs too (Ultralytics would otherwise rewrite them in place of the link).
 The output is rebuilt from scratch (images/ and labels/ only).
+
+docs/15: `data_plantdoc.yaml` evaluates on the PlantDoc images of val / test only
+(`val_plantdoc.txt`, `test_plantdoc.txt`), the comparison metric between YOLO runs (A2).
+`--extra-labels`: Label Studio export of the leaves PlantDoc left unannotated, validated by
+hand (pseudo_labels detector --voc); boxes added to the PlantDoc images of every split (C1).
 """
 
 import argparse
@@ -40,9 +47,11 @@ from vision.datasets.build_index import (
 from vision.datasets.dataset import read_rgb
 from vision.datasets.near_duplicates import group_near_duplicates
 from vision.datasets.prepare import _safe_name, voc_boxes
+from vision.labeling.label_studio import TO_NAME, local_path, task_boxes
 from vision.labeling.yolo_format import (
     CLASSES,
     SPLITS,
+    box_iou,
     from_yolo,
     label_path,
     mask_to_box,
@@ -56,6 +65,7 @@ log = logging.getLogger(__name__)
 
 OUT_NAME = "yolo"
 MANIFEST = "manifest.parquet"
+PLANTDOC_YAML = "data_plantdoc.yaml"
 FEUILLE = CLASSES.index("feuille")
 MIN_BOX = 4  # px, smaller boxes are annotation noise
 VAL_FRAC = 0.1
@@ -165,6 +175,65 @@ def link_image(src: Path, dst: Path) -> Path:
     return dst
 
 
+def merge_extra_labels(
+    df: pd.DataFrame, export_json: Path, data_dir: Path, iou: float = 0.5
+) -> pd.DataFrame:
+    """Validated boxes of a Label Studio export appended to the matching rows (path relative
+    to data_dir); a box overlapping an existing one (IoU >= iou) is not duplicated."""
+    import json
+
+    extra: dict[str, list] = {}
+    for task in json.loads(Path(export_json).read_text(encoding="utf-8")):
+        if not any(not a.get("was_cancelled") for a in task.get("annotations", [])):
+            continue
+        src = local_path(task["data"][TO_NAME], data_dir).resolve()
+        try:
+            rel = str(src.relative_to(data_dir.resolve()))
+        except ValueError:
+            continue
+        extra.setdefault(rel, []).extend(task_boxes(task))
+    df = df.copy()
+    added = 0
+    for i, r in df.iterrows():
+        new = extra.get(r["path"])
+        if not new:
+            continue
+        w, h = r["width"], r["height"]
+        boxes = list(r["boxes"])
+        for b in new:
+            px = np.array([from_yolo(b, w, h)[1]])
+            old = np.array([from_yolo(o, w, h)[1] for o in boxes]).reshape(-1, 4)
+            if not len(old) or box_iou(px, old).max() < iou:
+                boxes.append((FEUILLE, *b[1:]))
+                added += 1
+        df.at[i, "boxes"] = boxes
+    log.info("annotations ajoutées : %d boîtes sur %d images", added, len(extra))
+    return df
+
+
+def write_plantdoc_lists(out: Path, manifest: pd.DataFrame | None = None) -> Path:
+    """data_plantdoc.yaml + val / test image lists restricted to PlantDoc (docs/15 A2).
+
+    Lines start with `./`: Ultralytics resolves them from the folder of the list.
+    """
+    import yaml
+
+    if manifest is None:
+        manifest = pd.read_parquet(out / MANIFEST)
+    cfg: dict = {"train": "images/train"}
+    for split in ("val", "test"):
+        imgs = manifest.loc[
+            (manifest["source"] == "plantdoc") & (manifest["split"] == split), "image"
+        ]
+        name = f"{split}_plantdoc.txt"
+        (out / name).write_text("".join(f"./{p}\n" for p in sorted(imgs)))
+        cfg[split] = name
+    cfg["names"] = dict(enumerate(CLASSES))
+    path = out / PLANTDOC_YAML
+    path.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    return path
+
+
 def write_dataset(data_dir: Path, out: Path, df: pd.DataFrame) -> pd.DataFrame:
     """Writes images/ labels/ data.yaml manifest; df: source, path, split, boxes."""
     for sub in ("images", "labels"):
@@ -182,11 +251,16 @@ def write_dataset(data_dir: Path, out: Path, df: pd.DataFrame) -> pd.DataFrame:
     write_data_yaml(out)
     manifest = df.assign(image=images, n_boxes=df["boxes"].map(len)).drop(columns="boxes")
     manifest.to_parquet(out / MANIFEST, index=False)
+    write_plantdoc_lists(out, manifest)
     return manifest
 
 
-def build(data_dir: Path, out: Path, pv_per_class: int, workers: int) -> pd.DataFrame:
+def build(
+    data_dir: Path, out: Path, pv_per_class: int, workers: int, extra_labels: Path | None = None
+) -> pd.DataFrame:
     pd_rows = plantdoc_rows(data_dir)
+    if extra_labels is not None:
+        pd_rows = merge_extra_labels(pd_rows, extra_labels, data_dir)
     hashes = hash_images(data_dir, pd_rows["path"].tolist(), workers)
     pd_rows = plantdoc_splits(pd_rows, hashes).assign(source="plantdoc")
     pv_rows = plantvillage_rows(data_dir, pv_per_class).assign(source="plantvillage", orig="")
@@ -245,10 +319,24 @@ def main() -> None:
     parser.add_argument("--pv-per-class", type=int, default=40, help="0 : PlantDoc seul")
     parser.add_argument("--workers", type=int, default=os.cpu_count())
     parser.add_argument("--preview", action="store_true", help="planche <out>/preview_<split>.png")
+    parser.add_argument(
+        "--extra-labels",
+        type=Path,
+        default=None,
+        help="export Label Studio des boîtes PlantDoc ajoutées (docs/15 C1)",
+    )
+    parser.add_argument(
+        "--plantdoc-lists",
+        action="store_true",
+        help="écrit seulement data_plantdoc.yaml d'un jeu existant",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     out = args.out or args.data_dir / OUT_NAME
-    manifest = build(args.data_dir, out, args.pv_per_class, args.workers)
+    if args.plantdoc_lists:
+        print(f"{write_plantdoc_lists(out)} écrit")
+        return
+    manifest = build(args.data_dir, out, args.pv_per_class, args.workers, args.extra_labels)
     report(manifest)
     if args.preview:
         for split in SPLITS:

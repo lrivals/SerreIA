@@ -108,6 +108,20 @@ void test_pump_safety() {
   TEST_ASSERT_EQUAL(Verdict::Ok, checkCommand("pompe_nutri", c, 300, true));  // off toujours
 }
 
+void test_dosing_limit() {
+  TEST_ASSERT_EQUAL_FLOAT(30.0f, pumpLimitS("pompe_ph_down", 1800, 30));
+  TEST_ASSERT_EQUAL_FLOAT(30.0f, pumpLimitS("pompe_nutri_a", 1800, 30));
+  TEST_ASSERT_EQUAL_FLOAT(30.0f, pumpLimitS("pompe_nutri_b", 1800, 30));
+  TEST_ASSERT_EQUAL_FLOAT(1800.0f, pumpLimitS("pompe_nutri", 1800, 30));
+  for (const char* a : kActuators) TEST_ASSERT_TRUE(!isDosing(a) || isPump(a));
+  Command c;
+  parse(R"({"action":"on","duree_s":900})", c);  // cycle NFT : permis ; dose d'acide : non
+  TEST_ASSERT_EQUAL(Verdict::Ok,
+                    checkCommand("pompe_nutri", c, pumpLimitS("pompe_nutri", 1800, 30), false));
+  TEST_ASSERT_EQUAL(Verdict::PumpTooLong,
+                    checkCommand("pompe_ph_down", c, pumpLimitS("pompe_ph_down", 1800, 30), false));
+}
+
 void test_heating_deadline() {
   Command c;
   parse(R"({"action":"on"})", c);  // sans durée : bornée quand même
@@ -144,6 +158,19 @@ void test_degraded_plan() {
   TEST_ASSERT_FALSE(degradedVent(p, 22, 0));
 }
 
+void test_degraded_cycle() {
+  const int hours[] = {7};
+  const DegradedPlan nft = {hours, 1, 0, 10, 18, 10, 1800, 900};
+  TEST_ASSERT_TRUE(degradedCycle(nft, 0));  // dès la perte : les racines n'attendent pas
+  TEST_ASSERT_TRUE(degradedCycle(nft, 899));
+  TEST_ASSERT_FALSE(degradedCycle(nft, 900));
+  TEST_ASSERT_FALSE(degradedCycle(nft, 1799));
+  TEST_ASSERT_TRUE(degradedCycle(nft, 1800));
+  TEST_ASSERT_FALSE(degradedWater(nft, 7, 0, 0));  // 0 s : pas d'arrosage horaire
+  const DegradedPlan soil = {hours, 1, 30, 10, 18, 10};
+  TEST_ASSERT_FALSE(degradedCycle(soil, 0));  // pas de cycle en terre
+}
+
 void test_soil_percent() {
   TEST_ASSERT_EQUAL_FLOAT(0.0f, soilPercent(2600, 2600, 1100));
   TEST_ASSERT_EQUAL_FLOAT(100.0f, soilPercent(1100, 2600, 1100));
@@ -160,8 +187,10 @@ int main() {
   RUN_TEST(test_ld2450_resyncs_on_garbage_and_rejects_bad_footer);
   RUN_TEST(test_parse_command);
   RUN_TEST(test_pump_safety);
+  RUN_TEST(test_dosing_limit);
   RUN_TEST(test_heating_deadline);
   RUN_TEST(test_degraded_plan);
+  RUN_TEST(test_degraded_cycle);
   RUN_TEST(test_soil_percent);
   return UNITY_END();
 }

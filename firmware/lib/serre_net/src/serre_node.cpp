@@ -9,6 +9,14 @@
 #include "ranges.h"
 #include "secrets.h"
 
+// Sans mot de passe, n'importe qui sur le Wi-Fi reflashe un nœud qui pilote des pompes et du
+// chauffage (docs/18 O5).
+#ifndef OTA_PASSWORD
+#error "OTA_PASSWORD manquant : le definir dans include/secrets.h (12 caracteres au moins)"
+#define OTA_PASSWORD "absent-absent"
+#endif
+static_assert(sizeof(OTA_PASSWORD) - 1 >= 12, "OTA_PASSWORD : 12 caracteres au moins (secrets.h)");
+
 namespace serre {
 
 namespace {
@@ -151,12 +159,16 @@ bool Node::publish(const char* topic, const char* payload, bool retain) {
   return mqtt_.connected() && mqtt_.publish(topic, payload, retain);
 }
 
-void Node::subscribe(const char* pattern, MessageHandler handler) {
-  if (nSubs_ >= kMaxSubs) return;
+bool Node::subscribe(const char* pattern, MessageHandler handler) {
+  if (nSubs_ >= kMaxSubs) {
+    Serial.printf("[%s] abonnement refusé, NODE_MAX_SUBS atteint : %s\n", id_, pattern);
+    return false;
+  }
   patterns_[nSubs_] = pattern;
   handlers_[nSubs_] = handler;
   ++nSubs_;
   if (mqtt_.connected()) mqtt_.subscribe(pattern, 1);
+  return true;
 }
 
 void Node::onMessage(char* topic, uint8_t* payload, unsigned int len) {

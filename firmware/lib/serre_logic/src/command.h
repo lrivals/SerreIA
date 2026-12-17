@@ -1,6 +1,8 @@
 // Commande d'actionneur (contrat MQTT, docs/01 §2) et règles de sécurité locales du
 // firmware, indépendantes du Pi (docs/06 §3) :
 //   - toute commande de pompe sans `duree_s`, ou au-delà de la durée max, est refusée ;
+//   - les pompes doseuses (pH-, nutriments) ont leur propre maximum, bien plus court : une
+//     dose trop longue d'acide ou d'engrais ne se rattrape pas ;
 //   - pompes interdites quand la cuve est vide ;
 //   - le chauffage a toujours une échéance, même demandé sans `duree_s` : il s'arrête seul si
 //     le contrôleur ne renouvelle pas l'ordre (docs/18 C1) ;
@@ -37,6 +39,17 @@ inline const char* verdictText(Verdict v) {
 }
 
 inline bool isPump(const char* type) { return std::strncmp(type, "pompe_", 6) == 0; }
+
+// Pompes doseuses de la solution nutritive (Actuator.is_dosing de common/mqtt/topics.py).
+inline bool isDosing(const char* type) {
+  return std::strcmp(type, "pompe_ph_down") == 0 || std::strcmp(type, "pompe_nutri_a") == 0 ||
+         std::strcmp(type, "pompe_nutri_b") == 0;
+}
+
+// Durée max d'une commande de pompe selon son type.
+inline float pumpLimitS(const char* type, float maxPumpS, float maxDoseS) {
+  return isDosing(type) ? maxDoseS : maxPumpS;
+}
 
 // Les actionneurs du contrat (Actuator de common/mqtt/topics.py).
 constexpr const char* kActuators[] = {

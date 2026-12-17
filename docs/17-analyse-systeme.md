@@ -139,6 +139,7 @@ configuration est rechargée à chaud, et un fichier cassé laisse la version pr
 - **Firmware incomplet pour z2** : le nœud actionneurs ne gère que z1 (`node_config.h`), alors
   que `serre.yaml` déclare des pompes pour z2 (NFT, pH-, nutri A/B) et un nœud `esp32-05`
   absent de `platformio.ini`. Un nœud est limité à 4 abonnements (`serre_node.h:51`).
+  *Corrigé le 17/12/2026* : [18 O5](18-ameliorations-logicielles.md#o5--firmware-complet-pour-z2-p1).
 - **Constats de la doc 16 encore ouverts** ([16 §6](16-test-systeme-simule.md#6-journal-de-test)) :
   1. décisions mildiou republiées en boucle, faute d'hystérésis sur les règles vision (80 fois) ;
   2. la ventilation d'humidité masque la cause mildiou (propriétaire de l'actionneur) ;

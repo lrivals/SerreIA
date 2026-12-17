@@ -99,7 +99,7 @@ def test_simulation_with_controller_regulates():
     assert all(parse_raison(c.raison)[0] in by_id for _, c in cmds)  # every command is traced
     assert messages(bus, "etat")  # the emulated actuator node confirmed the commands
     assert any(d.regle.id == "securite.cuve_vide" for d in decisions)
-    assert sim.act_node.level("z2", "pompe_nutri") == 0.0  # pumps stopped on the empty tank
+    assert sim.act_nodes["z2"].level("z2", "pompe_nutri") == 0.0  # pumps stopped on the empty tank
     t = sim.models["z1"].t
     assert 10 < t < 35
 

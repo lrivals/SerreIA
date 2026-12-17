@@ -42,7 +42,8 @@ Boucle (service systemd) :
 Configuration `edge/config.yaml` : caméras (id, zone, résolution, ROI par plante), période, seuils, chemins des HEF.
 
 ## 4. De la prédiction à l'alerte (dans `controller`)
-- **Lissage temporel** : une plante n'est déclarée « anormale » que si `sante_conf > seuil` sur **N = 3 captures consécutives** (ou moyenne glissante). Cela supprime les faux positifs dus aux reflets ou aux ombres.
+- **Règle par capture** : bloc `decision:` de `edge/config.yaml` (`common/decision.py`), la même que l'évaluation hors ligne (`vision.eval.two_stage`) : agrégation des `p_anormal` des feuilles (`max`, `k_feuilles`, `topk_moyenne`, `pondere`), capture anormale si score ≥ `seuil`. Réglée sur PlantDoc val par le notebook 05 ([15](15-ameliorations-detection.md) §4). Bloc `filtre_crops:` : crops trop petits, flous ou au bord écartés avant classification (inactif par défaut).
+- **Lissage temporel** : une plante n'est déclarée « anormale » que si le score de la règle est ≥ `seuil` sur **N = 3 captures consécutives** (ou moyenne glissante). Cela supprime les faux positifs dus aux reflets ou aux ombres. `--replay` compte les alertes par jour et par caméra.
 - **Fusion avec les capteurs** : par exemple, une détection de mildiou combinée à une humidité supérieure à 85 % pendant plus de 6 h élève le niveau d'alerte.
 - Niveaux : `info` (journal), `attention` (dashboard), `critique` (notification).
 

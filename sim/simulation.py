@@ -4,7 +4,7 @@ Default layout, the one of `edge/controller/serre.yaml`:
 - z1, soil: air node esp32-01 (SHT41, BMP280, GY-302, SCD41, HLK-LD2450), soil node
   esp32-02 (probes z1-A1, z1-A2);
 - z2, hydro NFT: solution node esp32-03 (pH, EC, DS18B20, tank level), air node esp32-05;
-- actuator node esp32-04 for both zones;
+- actuator nodes esp32-04 (z1) and esp32-06 (z2);
 - cameras cam-z1-a (z1-A1 tomato, z1-A2 basil, one region each) and cam-z2-a (z2-A1).
 """
 
@@ -64,6 +64,7 @@ class Layout:
     zones: dict[str, ZoneParams]
     sensor_nodes: list[SensorNode]
     actuators: dict[str, list[Actuator]]
+    actuator_nodes: dict[str, str]  # zone -> node that drives its actuators
     cameras: list[SimCamera] = field(default_factory=list)
 
 
@@ -79,6 +80,7 @@ def default_layout(seed: int = 0) -> Layout:
             SensorNode("esp32-05", "z2", [(s, None) for s in AIR[:4]], rng=rng),
         ],
         actuators={"z1": CLIMATE, "z2": HYDRO},
+        actuator_nodes={"z1": "esp32-04", "z2": "esp32-06"},
         cameras=[
             SimCamera(
                 "cam-z1-a",
@@ -117,21 +119,30 @@ class Simulation:
         self.models = {
             z: ZoneModel(z, p, seed + i) for i, (z, p) in enumerate(self.layout.zones.items())
         }
-        self.act_node = ActuatorNode("esp32-04", self.layout.actuators)
+        # zone -> its actuator node (one node may drive several zones)
+        self.act_nodes: dict[str, ActuatorNode] = {}
+        for node_id in dict.fromkeys(self.layout.actuator_nodes.values()):
+            zones = [z for z, n in self.layout.actuator_nodes.items() if n == node_id]
+            node = ActuatorNode(node_id, {z: self.layout.actuators[z] for z in zones})
+            self.act_nodes |= dict.fromkeys(zones, node)
         self.controller, self.tick_s, self._next_tick = controller, tick_s, self.t
         self.lock = threading.Lock()
         self.offline: set[str] = set()
         for n in self._nodes():
             publisher.publish(status_topic(n), "online")
-        for pattern in self.act_node.topics():
-            publisher.subscribe(pattern, self._on_command)
-        self.act_node.start(self.t)
+        for node in self._actuator_nodes():
+            for pattern in node.topics():
+                publisher.subscribe(pattern, self._on_command)
+            node.start(self.t)
         self._flush_states()
         if controller is not None:
             controller.subscribe()
 
+    def _actuator_nodes(self) -> list[ActuatorNode]:
+        return list({n.id: n for n in self.act_nodes.values()}.values())
+
     def _nodes(self) -> list[str]:
-        return [n.id for n in self.layout.sensor_nodes] + [self.act_node.id]
+        return [n.id for n in [*self.layout.sensor_nodes, *self._actuator_nodes()]]
 
     def _on_command(self, topic: str, payload: bytes) -> None:
         with self.lock:
@@ -141,13 +152,14 @@ class Simulation:
                 for cam in self.layout.cameras:
                     if cam.zone == parsed.scope and req.camera in (None, cam.id):
                         cam.requested = True  # captured at the next step
-            else:
-                self.act_node.on_command(topic, payload, self.t)
+            elif parsed.scope in self.act_nodes:
+                self.act_nodes[parsed.scope].on_command(topic, payload, self.t)
         self._flush_states()
 
     def _flush_states(self) -> None:
-        for topic, state in self.act_node.drain():
-            self.pub.publish(topic, state)
+        for node in self._actuator_nodes():
+            for topic, state in node.drain():
+                self.pub.publish(topic, state)
 
     def step(self) -> None:
         with self.lock:
@@ -157,13 +169,15 @@ class Simulation:
             if self.scenario is not None:
                 w = self.scenario.weather(t, w)
             for zone, model in self.models.items():
+                act_node = self.act_nodes[zone]
                 if self.faults.tank_empty(zone, t):
                     model.niveau = 0.0
-                model.step(t, self.dt, w, self.act_node.levels(zone))
+                model.step(t, self.dt, w, act_node.levels(zone))
                 if self.scenario is not None:
                     self.scenario.force(zone, model, t, self.dt)
-                self.act_node.tank[zone] = model.niveau if model.p.hydro else 100.0
-            self.act_node.step(t)
+                act_node.tank[zone] = model.niveau if model.p.hydro else 100.0
+            for act_node in self._actuator_nodes():
+                act_node.step(t)
             out = []
             for node in self.layout.sensor_nodes:
                 truth = self.models[node.zone].readings()

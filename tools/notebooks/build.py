@@ -492,16 +492,22 @@ NB_DETECTION = Notebook(
     classe `feuille`), entraînement du détecteur suivi dans MLflow, puis pipeline deux étages
     (YOLO → crops → classifieur de la phase 1) évalué de bout en bout sur PlantDoc TEST.
     `YOLO_RUN` renseigné : pas d'entraînement, le run existant est évalué.
+    Puis docs/15 étapes 1 à 3, sans entraînement : mAP PlantDoc seule, part du détecteur et
+    du classifieur, balayage du seuil, calibration et choix de la règle de décision sur
+    PlantDoc val (la même règle que sur le Pi, `edge/config.yaml`).
     """,
     params="""
     CONFIG = "configs/yolo_v8n.yaml"
     SET = []  # surcharges, ex. ["yolo.epochs=50", "model=yolov8s.pt"]
     DEVICE = None  # None : Ultralytics choisit (GPU 0 s'il y en a un)
-    YOLO_RUN = None  # run existant (runs/<id>/best.pt) : saute l'entraînement
+    YOLO_RUN = "a604f0445e484b6fa8e44aa45943317e"  # run existant : pas d'entraînement ; None : entraîne
     PV_PER_CLASS = 40  # feuilles PlantVillage par classe dans le jeu YOLO
     REBUILD = False  # reconstruit data/yolo/ même s'il existe
-    CLF_RUN = None  # classifieur de la phase 1 pour les deux étages ; None : le plus récent
-    LIMIT = 0  # images PlantDoc TEST évaluées (0 : toutes)
+    EXTRA_LABELS = None  # export Label Studio des feuilles PlantDoc ajoutées (docs/15 C1)
+    CLF_RUN = "1e8dfc9cdd014b6bbc246333319dba67"  # classifieur retenu (docs/14) ; None : le plus récent
+    EVAL_YOLO = True  # mAP val / test, toutes sources et PlantDoc seul (docs/15 A2)
+    LIMIT = 0  # images PlantDoc évaluées par jeu (0 : toutes)
+    N_BOOT = 1000  # tirages bootstrap des IC 95 %
     DATASETS = ["index", "plantvillage", "plantdoc"]
     """,
     gpu=True,
@@ -516,7 +522,9 @@ NB_DETECTION = Notebook(
 
         YOLO_DIR = DATA_DIR / byd.OUT_NAME
         if REBUILD or not (YOLO_DIR / byd.MANIFEST).exists():
-            byd.build(DATA_DIR, YOLO_DIR, PV_PER_CLASS, os.cpu_count())
+            byd.build(DATA_DIR, YOLO_DIR, PV_PER_CLASS, os.cpu_count(), EXTRA_LABELS)
+        elif not (YOLO_DIR / byd.PLANTDOC_YAML).exists():  # jeu antérieur à docs/15
+            byd.write_plantdoc_lists(YOLO_DIR)
         """),
         code("""
         import pandas as pd
@@ -559,51 +567,179 @@ NB_DETECTION = Notebook(
                     print(d.name, png)
                     display(Image(filename=d / png))
         """),
-        md("## Deux étages sur PlantDoc TEST"),
+        md("""
+        ## mAP par source (docs/15 A2)
+
+        PlantVillage (une feuille sur fond gris) flatte la mAP test : `test_plantdoc/mAP50`
+        est la métrique de comparaison entre runs YOLO. Réévaluation du run, sans entraînement,
+        journalisée dans son run MLflow.
+        """),
+        code("""
+        from vision.train.train_yolo import eval_only
+
+        if EVAL_YOLO:
+            det_metrics = eval_only(cfg, YOLO_RUN, DEVICE)
+            prefixes = ["val", "test", "val_plantdoc", "test_plantdoc"]
+            display(pd.DataFrame(
+                {p: {m: det_metrics.get(f"{p}/{m}") for m in ["mAP50", "mAP50-95", "precision", "recall"]}
+                 for p in prefixes}
+            ).T)
+        """),
+        md("""
+        ## Deux étages sur PlantDoc TEST
+
+        Classifieur retenu (`CLF_RUN`, docs/15 A1), règle de décision de `edge/config.yaml`,
+        sans calibration. IC 95 % bootstrap sur les images (90 images saines : ±0,10 environ).
+        """),
         code("""
         import json
+        import warnings
 
-        from vision.eval.two_stage import (
-            CropClassifier,
-            TwoStagePipeline,
-            YoloDetector,
-            evaluate,
-            plantdoc_scenes,
-            plot_examples,
-        )
+        from common.decision import CropFilter, load_decision, rule_yaml
+        from vision.eval import two_stage as ts
         from vision.eval.cross_domain_eval import REPORTS_DIR
         from vision.train.train_classifier import pick_device
 
-        if CLF_RUN is None:  # the YOLO runs have a runs/ultralytics/<id>/ folder
+        if CLF_RUN is None or not (ROOT / "runs" / CLF_RUN / "best.pt").exists():
+            # the YOLO runs have a runs/ultralytics/<id>/ folder
             ckpts = [p for p in (ROOT / "runs").glob("*/best.pt") if not (UL / p.parent.name).exists()]
             if not ckpts:
                 raise FileNotFoundError("aucun classifieur runs/*/best.pt : notebook 02")
-            CLF_RUN = max(ckpts, key=lambda p: p.stat().st_mtime).parent.name
+            fallback = max(ckpts, key=lambda p: p.stat().st_mtime).parent.name
+            warnings.warn(f"classifieur {CLF_RUN} absent : repli sur le plus récent, {fallback}")
+            CLF_RUN = fallback
         print("CLF_RUN =", CLF_RUN)
 
+        RULE, CROP_FILTER = load_decision(ts.EDGE_CONFIG)
+        print("règle (edge/config.yaml) :", RULE.model_dump())
         device = pick_device(DEVICE)
-        pipeline = TwoStagePipeline(
-            YoloDetector(ROOT / "runs" / YOLO_RUN / "best.pt", device=str(device)),
-            CropClassifier(ROOT / "runs" / CLF_RUN / "best.pt", device),
-        )
-        scenes = plantdoc_scenes(DATA_DIR, "test")
+        detector = ts.YoloDetector(ROOT / "runs" / YOLO_RUN / "best.pt", device=str(device))
+        classifier = ts.CropClassifier(ROOT / "runs" / CLF_RUN / "best.pt", device, temperature=1.0)
+        pipeline = ts.TwoStagePipeline(detector, classifier, 0.1, RULE, CROP_FILTER)
+        scenes = ts.plantdoc_scenes(DATA_DIR, "test")
         scenes = scenes[:LIMIT] if LIMIT else scenes
-        metrics, results = evaluate(pipeline, scenes)
+        metrics, results = ts.evaluate(pipeline, scenes)
         OUT = REPORTS_DIR / CLF_RUN
-        OUT.mkdir(parents=True, exist_ok=True)
-        (OUT / "two_stage_test.json").write_text(json.dumps(metrics, indent=1))
-        plot_examples(scenes, results, OUT / "two_stage_test.png")
+        report = ts.save_report(OUT, "test", scenes, results, metrics, RULE, YOLO_RUN, CLF_RUN, N_BOOT)
+        ts.plot_examples(scenes, results, OUT / "two_stage_test.png")
         drive_data.sync_all(DRIVE_DIR)
         display(pd.Series(metrics).to_frame("valeur"))
+        print("IC 95 % :", json.loads(report.read_text())["ic95"])
         display(Image(filename=OUT / "two_stage_test.png"))
+        """),
+        md("""
+        ## Détecteur ou classifieur ? (docs/15 A3)
+
+        Les mêmes feuilles classées sur les boîtes de vérité (marge 0 et 0,1) puis sur les
+        détections. Vérité/0 → vérité/0,1 : effet de la marge ; vérité/0,1 → détecteur :
+        effet de la sélection des feuilles par le détecteur.
+        """),
+        code("""
+        sources = ts.compare_sources(detector, classifier, scenes, RULE, CROP_FILTER)
+        sources.to_csv(OUT / "two_stage_sources.csv")
+        display(sources)
+        """),
+        md("## Balayage du seuil de décision (docs/15 A4)"),
+        code("""
+        balayage = ts.sweep(scenes, results, RULE)
+        ts.plot_sweep(balayage, OUT / "two_stage_balayage.png")
+        display(pd.DataFrame(balayage).set_index("seuil"))
+        display(Image(filename=OUT / "two_stage_balayage.png"))
+        """),
+        md("""
+        ## Audit des faux positifs détection (docs/15 A4)
+
+        50 détections sans boîte de vérité, tirées au hasard. Remplir la colonne
+        `vraie_feuille` du CSV (1 : vraie feuille non annotée, 0 : non), puis lancer la
+        cellule suivante : précision corrigée.
+        """),
+        code("""
+        audit_png, audit_csv = ts.audit_false_positives(scenes, results, OUT)
+        print("à remplir :", audit_csv)
+        display(Image(filename=audit_png))
+        """),
+        code("""
+        try:
+            display(pd.Series(ts.corrected_precision(audit_csv, metrics)).to_frame("valeur"))
+        except ValueError as e:
+            print(e)
+        """),
+        md("""
+        ## Calibration et règle de décision sur PlantDoc val (docs/15 B2, B3, B4)
+
+        Tout est réglé sur PlantDoc val (scènes de `data/yolo/val`, labels VOC d'origine), puis
+        mesuré une seule fois sur TEST. Ordre : température de la tête `sante` (B4), filtre des
+        crops (B3), puis règle d'agrégation (B2) : le plus petit seuil sous 0,15 de faux
+        positifs, la règle la plus simple qui garde un rappel ≥ 0,90.
+        """),
+        code("""
+        from vision.eval import decision_search as ds
+        from vision.eval.temperature import calibrate_sante, write_temperature
+
+        scenes_val = ts.plantdoc_val_scenes(DATA_DIR, YOLO_DIR)
+        scenes_val = scenes_val[:LIMIT] if LIMIT else scenes_val
+        print(len(scenes_val), "scènes de réglage")
+        calib = calibrate_sante(classifier, scenes_val)
+        write_temperature(ROOT / "runs" / CLF_RUN / "best.pt", calib)
+        classifier.temperature = calib["sante"]
+        display(pd.Series(calib).to_frame("calibration"))
+        """),
+        code("""
+        # Detection and calibrated classification once per set; rules and filter applied after.
+        calibrated = ts.TwoStagePipeline(detector, classifier, 0.1, RULE)
+        _, results_val = ts.evaluate(calibrated, scenes_val)
+        _, results_test_cal = ts.evaluate(calibrated, scenes)
+
+        FILTRE = ds.suggest_crop_filter(scenes_val, results_val)
+        results_val_f = ts.apply_crop_filter(scenes_val, results_val, FILTRE, RULE)
+        print("filtre :", FILTRE.model_dump())
+        print("part de crops écartés (val) :",
+              round(ts.scene_metrics(scenes_val, results_val_f)["crops/part_ecartes"], 3))
+        """),
+        code("""
+        keys = ["image/recall_plante_anormale", "image/faux_positifs_sain", "crops/part_ecartes",
+                "feuilles/specificite"]
+        rows = {"actuelle, non calibrée": {k: metrics[k] for k in keys}}
+        choix = {}
+        for nom, res_val, filtre in [
+            ("sans filtre", results_val, CropFilter()),
+            ("avec filtre", results_val_f, FILTRE),
+        ]:
+            table, regle = ds.choose_rule(scenes_val, res_val)
+            print(nom)
+            display(table)
+            if regle is None:
+                continue
+            res_t = ts.apply_crop_filter(scenes, results_test_cal, filtre, regle)
+            m = ts.scene_metrics(scenes, res_t)
+            ic = ts.bootstrap_ci(scenes, res_t, N_BOOT)
+            rows[f"{nom} : {regle.agregation} ≥ {regle.seuil:g}"] = {k: m[k] for k in keys} | {
+                f"IC95 {k}": [round(v, 3) for v in ic[k]] for k in ic
+            }
+            choix[nom] = {"regle": regle.model_dump(), "filtre": filtre.model_dump(), "test": m, "ic95": ic}
+        (OUT / "choix_regle.json").write_text(json.dumps(choix, indent=1, ensure_ascii=False))
+        drive_data.sync_all(DRIVE_DIR)
+        display(pd.DataFrame(rows).T)
+        """),
+        code("""
+        # Block to paste into edge/config.yaml (same rule offline and on the Pi). The filter is
+        # worth keeping only if it lowers the false alarms without losing recall and sets aside
+        # less than ~20 % of the crops.
+        for nom, c in choix.items():
+            print(f"# {nom}")
+            print(rule_yaml(ts.DecisionRule(**c["regle"]), CropFilter(**c["filtre"])))
         """),
         md("""
         ## Résumé
 
-        Détecteur : `runs/<YOLO_RUN>/best.pt` (courbes dans `runs/ultralytics/<YOLO_RUN>/`) ;
-        deux étages : `reports/<CLF_RUN>/two_stage_test.{json,png}`. Critère de la feuille de
-        route (docs/07) : mAP@0.5 « feuille » ≥ 0,6. Suite : pseudo-labels SAM 2 et Label
-        Studio (`python -m vision.labeling.pseudo_labels`, docs/04 §2).
+        Détecteur : `runs/<YOLO_RUN>/best.pt` (courbes dans `runs/ultralytics/<YOLO_RUN>/`,
+        mAP PlantDoc seule dans `runs/ultralytics/<YOLO_RUN>_test_plantdoc/`) ; deux étages :
+        `reports/<CLF_RUN>/two_stage_test.{json,png}` (balayage, IC 95 %),
+        `two_stage_sources.csv`, `audit_fp.{png,csv}`, `choix_regle.json` ; température
+        `runs/<CLF_RUN>/temperature.json` (reprise par `vision.export.package`). Cibles
+        (docs/15 §2) : faux positifs image ≤ 0,15, rappel ≥ 0,90. Suite : copier la règle
+        retenue dans `edge/config.yaml`, puis compléter les annotations PlantDoc (docs/15 C1,
+        `pseudo_labels detector --voc`).
         """),
     ],
 )

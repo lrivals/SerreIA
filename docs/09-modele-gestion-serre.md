@@ -53,6 +53,8 @@ Implémentation : `Greenhouse.vision_auto(camera)` (`edge/controller/config.py`)
 
 ## 3. Contenant et mode de culture
 
+Contenants et supports imprimables (tours, embouts NFT, couvercles DWC et de cuve) : [20 §4.A](20-impression-3d-structures.md#a-hydroponie).
+
 ### Pot / contenant
 | Champ | Exemple |
 |---|---|

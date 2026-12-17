@@ -28,7 +28,7 @@ chiffre l'intérêt de panneaux solaires ([§9](#9-énergie-et-panneaux-solaires
 | Bloc | Déjà là | À acheter (phase A = première serre réelle) | Plus tard |
 |---|---|---|---|
 | Calcul et vision | — | Raspberry Pi 5 8 Go, alimentation, refroidisseur, SSD USB, 1 caméra | AI HAT+ (Hailo-8), 2ᵉ caméra |
-| Nœuds | XIAO ESP32-C6 (à vérifier : 5 nécessaires) | cartes de raccordement, borniers, boîtiers | — |
+| Nœuds | XIAO ESP32-C6 (à vérifier : 6 nécessaires) | cartes de raccordement, borniers, boîtiers | — |
 | Capteurs air | SHT41, BMP280, GY-302, HLK-LD2450 | **SCD41** (CO₂) | capteur PAR, humectation foliaire |
 | Capteurs sol | sondes capacitives | — | — |
 | Capteurs hydro | — | — | EZO-pH, EZO-EC + isolateurs, DS18B20, JSN-SR04T, flotteur |
@@ -78,14 +78,15 @@ Points d'attention :
 ## 3. Nœuds ESP32 et électronique de puissance
 
 Répartition de [06 §1.3](06-capteurs-controle.md#13-répartition-des-nœuds) et de `serre.yaml` :
-esp32-01 (air z1), 02 (sol z1), 03 (solution z2), 04 (actionneurs), 05 (air z2).
+esp32-01 (air z1), 02 (sol z1), 03 (solution z2), 04 (actionneurs z1), 05 (air z2), 06 (actionneurs z2).
+En phase A (z1 seule), trois nœuds suffisent : 01, 02 et 04.
 
 | Article | Qté | Prix ≈ | Remarques |
 |---|---|---|---|
-| Seeed XIAO ESP32-C6 | 5 + 1 de rechange | 5–7 € pièce | vérifier le stock ; antenne externe U.FL (2–3 €) si la serre est loin du point d'accès |
+| Seeed XIAO ESP32-C6 | 6 + 1 de rechange | 5–7 € pièce | vérifier le stock ; antenne externe U.FL (2–3 €) si la serre est loin du point d'accès |
 | Alimentations 5 V USB-C (chargeurs de qualité) | 4–5 | 8 € pièce | ou une seule alim 12 V et des convertisseurs 12 → 5 V (buck, type MP1584 / LM2596, 2 € pièce) |
 | Alimentation 12 V DIN ou boîtier, **Mean Well** (LRS-100-12 ou HDR-100-12) | 1 | 20–35 € | puissance : pompes, ventilateurs, pompes doseuses, électrovannes |
-| Modules MOSFET logique 3,3 V (type D4184 / AOD4184, ou IRLZ44N) | 6–8 | 1–2 € pièce | pour toutes les charges **12 V CC** ; diode de roue libre sur moteurs et électrovannes ([06 §2](06-capteurs-controle.md#2-actionneurs)) |
+| Modules MOSFET logique 3,3 V (type D4184 / AOD4184, ou IRLZ44N), rappel 10 kΩ sur la grille | 6–8 | 1–2 € pièce | pour toutes les charges **12 V CC** ; diode de roue libre sur moteurs et électrovannes ([06 §2](06-capteurs-controle.md#2-actionneurs)) |
 | Prises ou modules pilotés **Shelly** (Plus Plug S, Plus 1PM, Pro 2PM DIN) | 2–4 | 20–35 € pièce | pour les charges **230 V** (LED, chauffage, brumisateur secteur) : certifiés, mesure de puissance, **MQTT natif** et temporisation d'extinction automatique. Plus sûr qu'un SSR bricolé |
 | Convertisseur PWM → 0-10 V | 2 | 5–10 € pièce | gradation des drivers LED depuis l'ESP32 si les lampes n'ont pas d'entrée PWM |
 | Plaques à pastilles / cartes porteuses, borniers à vis 5 mm, connecteurs JST ou GX12 | lot | 20–30 € | capteurs démontables sans soudure en serre |
@@ -201,7 +202,7 @@ aussi la vision : capture sous lumière maîtrisée ([05 §3](05-edge-deploiemen
 | Poste | Puissance | Usage typique | kWh/jour | Saison |
 |---|---|---|---|---|
 | Pi 5 + AI HAT + SSD + caméras | ≈ 8–12 W | 24 h | 0,25 | toute l'année |
-| 5 nœuds ESP32 (Wi-Fi) | ≈ 0,5 W chacun | 24 h | 0,06 | toute l'année |
+| 6 nœuds ESP32 (Wi-Fi) | ≈ 0,5 W chacun | 24 h | 0,07 | toute l'année |
 | Pompe NFT (cycles 15 min / 30 min) | 25 W | ≈ 12 h | 0,30 | saison de culture hydro |
 | Arrosage, pompes doseuses | 20 W | quelques minutes | < 0,02 | |
 | Ventilateurs (2 × 40 W) | 80 W | 2–6 h | 0,15–0,50 | surtout l'été |

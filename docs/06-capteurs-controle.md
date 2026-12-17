@@ -1,6 +1,6 @@
 # 06 — Capteurs, électronique et contrôle
 
-> Statut : **implémenté et testé sur PC** (contrôleur, simulateur, contrat MQTT). Firmware **compilé** pour les 4 nœuds (15/12/2026), pas encore flashé. Voir [§6](#6-implémentation-et-test-sur-pc).
+> Statut : **implémenté et testé sur PC** (contrôleur, simulateur, contrat MQTT). Firmware **compilé** pour les 6 nœuds (17/12/2026), pas encore flashé. Voir [§6](#6-implémentation-et-test-sur-pc).
 
 ## 1. Matériel des nœuds
 
@@ -39,6 +39,8 @@ Logiciel : core Arduino `esp32` **≥ 3.0.0** (carte `XIAO_ESP32C6`). Sous Platf
 | T° eau | **DS18B20** étanche | 1-Wire | prévu (zone hydro) | compensation de température pour le pH et l'EC |
 | Niveau cuve | flotteur ou ultrason **JSN-SR04T** | GPIO | prévu (zone hydro) | sécurité « cuve vide » pour les pompes |
 
+Abri ventilé, boîtiers étanches et supports de sondes à imprimer : [20 §4.D](20-impression-3d-structures.md#d-électronique-et-capteurs).
+
 Les adresses I²C de SHT41, BMP280, SCD41 et BH1750 sont toutes différentes : les quatre capteurs se partagent le bus du nœud air sans multiplexeur.
 
 ⚠️ **Isolation galvanique obligatoire** entre les sondes pH et EC plongées dans la même cuve (cartes d'isolation Atlas, ou alimentations isolées). Sans elle, les mesures se perturbent mutuellement.
@@ -50,7 +52,11 @@ Les adresses I²C de SHT41, BMP280, SCD41 et BH1750 sont toutes différentes : l
 | `esp32-01` | air de la zone | SHT41, BMP280, GY-302, SCD41 (prévu) + HLK-LD2450 | I²C D4/D5, UART D6/D7 |
 | `esp32-02` | sol | sondes capacitives (jusqu'à 6 à 7 par nœud, limite des ADC) | ADC + 1 GPIO d'alimentation des sondes |
 | `esp32-03` | solution nutritive (prévu) | EZO-pH, EZO-EC, DS18B20, niveau cuve | I²C, 1-Wire, GPIO |
-| `esp32-04` | actionneurs | relais / MOSFET | GPIO / PWM |
+| `esp32-04` | actionneurs de z1 | relais / MOSFET | 5 sorties (GPIO / PWM) + flotteur D9 |
+| `esp32-05` | air de z2 | SHT41, BMP280, GY-302 | I²C D4/D5 |
+| `esp32-06` | actionneurs de z2 (hydro) | MOSFET : ventilo, LED, pompe NFT, 3 pompes doseuses | 6 sorties (GPIO / PWM) + flotteur D9 |
+
+Un nœud actionneurs par zone : les deux zones demandent 13 broches et le XIAO en a 11. Détail des broches : [firmware/README](../firmware/README.md#nœuds).
 
 ## 2. Actionneurs
 
@@ -73,9 +79,9 @@ Un nœud = un rôle (répartition en [§1.3](#13-répartition-des-nœuds)). Tout
 - validation locale (plage physique → `qualite: erreur`) ;
 - abonnement à `serre/<zone>/cmd/#` → exécution → publication de l'état (retain) ;
 - **sécurités locales indépendantes du Pi** :
-  - toute commande de pompe sans `duree_s`, ou au-delà d'une durée max, est refusée ou coupée ;
+  - toute commande de pompe sans `duree_s`, ou au-delà d'une durée max, est refusée ou coupée (30 min, et 30 s pour les pompes doseuses) ;
   - cuve vide → pompes interdites ;
-  - perte MQTT supérieure à 2 min → **mode dégradé** (programme horaire minimal pour l'arrosage et la ventilation) ;
+  - perte MQTT supérieure à 2 min → **mode dégradé** (programme horaire minimal pour l'arrosage et la ventilation ; en NFT, cycles de circulation 15 min / 30 min) ;
 - LWT `serre/<noeud>/status = offline` ; watchdog ; mises à jour OTA.
 
 ## 4. Stratégie de contrôle — `edge/controller/`
@@ -167,7 +173,7 @@ Choix d'implémentation :
 | `model.py` | `ZoneModel` du 1er ordre : T°, HR, CO₂, lux, sol par emplacement, pH, EC, T° eau, niveau de cuve, présence. `step()` sert d'API pour le niveau 3 |
 | `nodes.py` | nœuds émulés : bruit, `qualite`, présence au changement, nœud actionneurs (refus sans `duree_s`, échéance, flotteur local), caméras (`VisionResult` sans image toutes les 10 min et sur `cmd/capture`) |
 | `faults.py` | `fige:z1/temperature@30-90`, `aberrant:z1/humidite@60`, `deconnexion:esp32-02@10-40`, `cuve_vide:z2@120`, `valeur:z1/humidite=92@0-240` (valeur forcée), `maladie:z1-A1/tomate/maladie/mildiou@30-180` (classe vue par la caméra) |
-| `simulation.py` | disposition de `serre.yaml` (z1 terre : esp32-01, 02 ; z2 hydro : esp32-03, 05 ; esp32-04 actionneurs) |
+| `simulation.py` | disposition de `serre.yaml` (z1 terre : esp32-01, 02 ; z2 hydro : esp32-03, 05 ; actionneurs : esp32-04 pour z1, esp32-06 pour z2) |
 | `dataset.py` | historique simulé (pas de 60 s, sans MQTT) pour entraîner le GRU |
 | `scenario.py`, `scenarios/` | scénarios scriptés ([16](16-test-systeme-simule.md)) : météo, forçages de l'état d'une zone, pannes, `VisionResult` factices ; `run_fast` les rejoue au plus vite avec le contrôleur |
 | `attendus.py`, `figer.py` | vérification d'un scénario contre `<nom>.attendus.yaml` et les invariants de traçabilité ; historique figé (SQLite, JSON de la vue jeu) |
