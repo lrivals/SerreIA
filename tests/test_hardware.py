@@ -105,7 +105,12 @@ def test_freecad_build():
     shutil.rmtree(out, ignore_errors=True)
     env = {**os.environ, "SERREIA_HW_OUT": str(out)}
     r = subprocess.run(
-        [FREECAD, str(HARDWARE / "build.py")],
+        # FreeCAD 1.1 no longer runs a script given as an argument
+        [
+            FREECAD,
+            "-c",
+            f"import runpy; runpy.run_path({str(HARDWARE / 'build.py')!r}, run_name='__main__')",
+        ],
         env=env,
         capture_output=True,
         text=True,

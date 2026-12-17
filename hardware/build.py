@@ -4,7 +4,8 @@
     SERREIA_PIECES=clip_bache,couvercle_cuve freecadcmd hardware/build.py
     SERREIA_HW_OUT=/tmp/hw freecadcmd hardware/build.py
 
-freecadcmd takes no script arguments, hence the environment variables. Also runs with a
+freecadcmd takes no script arguments, hence the environment variables. FreeCAD 1.1 no longer
+runs a script given as an argument: `make hardware` and the test run it with `-c` and `runpy`. Also runs with a
 Python that can import FreeCAD (`python3 hardware/build.py`, FreeCAD's lib directory is
 searched in the usual places). Not meant to be imported.
 
