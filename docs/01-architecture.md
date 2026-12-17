@@ -164,3 +164,4 @@ La description de la serre physique, la traçabilité des décisions, l'agent co
 - [10 — Décisions et arbre des actions](10-decisions-tracabilite.md) : preuves vision + capteurs de chaque décision, routines vs actions exceptionnelles ;
 - [11 — Agent de décision](11-agent-decision.md) : LLM qui explique et propose, le contrôleur reste seul décideur automatique ;
 - [12 — Interface utilisateur et API](12-interface-utilisateur.md) : écrans, API REST/WebSocket, organisation `backend/` et `frontend/`.
+- [20 — Structures imprimées en 3D](20-impression-3d-structures.md) : tour hydroponique, raccords et clips de bâche, supports de lampes réglables, boîtiers et supports de capteurs.
