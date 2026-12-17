@@ -454,6 +454,14 @@ Q1 précède toute installation en serre réelle. Q2 précède l'essai de 7 jour
 | O2 | 🔄 `edge/deploy.sh` (tag, santé, retour arrière, porte), testé sur un dépôt jetable avec un faux `systemctl` ; à essayer sur le Pi |
 | V7 | 🔄 `--check` compare le code des cellules et laisse de côté sorties et paramètres : les notebooks exécutés gardent leurs sorties. `CLF_RUN` fixé dans le notebook 05 : avec le lot détection ([15](15-ameliorations-detection.md)) |
 
+### État du lot Q2 (18/12/2026)
+
+| Item | État |
+|---|---|
+| C6 | ✅ présence inconnue (pas de mesure récente, pas de radar) : brumisation refusée (`securite.presence_inconnue`) ; capteur déclaré jamais reçu `capteur_absent_s` (10 min) après le démarrage : alerte `securite.capteur_absent` |
+| C7 | ✅ bloc `vision:` de `regles.yaml` (confirmations, lissage, hors taxonomie, durée d'humidité, maladies humides), lu par `risk.py`, `vision_rules.py` et `vision_alerts.py`. Le seuil par capture vient du bloc `decision:` de `edge/config.yaml` (V5) et le seuil d'HR de `risque.hr_vision` : pas de doublon. Un `confirmations` à la racine (ancien format) reste lu |
+| M3 | ✅ commande dont le `ts` a plus de 60 s refusée, « périmée », par le firmware (`checkFreshness`, test Unity) et `sim/nodes.py` ; un `off` est toujours appliqué. Le contrôleur alerte (`securite.horloge_noeud`) sur un nœud dont l'horloge s'écarte de plus de 30 s |
+
 ## 12. Ce qui demande le matériel
 
 Ces points restent hors de ce plan :
