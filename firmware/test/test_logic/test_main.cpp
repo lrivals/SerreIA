@@ -1,8 +1,11 @@
 // Logique pure des nœuds, sur le PC : pio test -e native
 
+#include <ArduinoJson.h>
 #include <unity.h>
 
+#include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include "command.h"
@@ -218,6 +221,112 @@ void test_degraded_cycle() {
   TEST_ASSERT_FALSE(degradedCycle(soil, 0));  // pas de cycle en terre
 }
 
+// --- vecteurs partagés avec le simulateur (docs/18 S2) ----------------------------------
+// degraded_vectors.json, à côté de ce fichier, est aussi lu par tests/test_sim_degraded.py :
+// sim/degraded.py doit donner les mêmes réponses que degraded.h.
+
+JsonDocument vectors;
+
+bool loadVectors() {
+  std::string dir = __FILE__;
+  dir = dir.substr(0, dir.find_last_of("/\\") + 1);
+  for (const std::string path : {dir + "degraded_vectors.json",
+                                 std::string("test/test_logic/degraded_vectors.json")}) {
+    FILE* f = fopen(path.c_str(), "rb");
+    if (f == nullptr) continue;
+    std::string text;
+    char buf[4096];
+    for (size_t n; (n = fread(buf, 1, sizeof buf, f)) > 0;) text.append(buf, n);
+    fclose(f);
+    return !deserializeJson(vectors, text);
+  }
+  return false;
+}
+
+struct Plan {
+  std::vector<int> hours;
+  DegradedPlan p;
+};
+
+Plan plan(const char* name) {
+  JsonObject j = vectors["plans"][name];
+  Plan out;
+  for (int h : j["water_hours"].as<JsonArray>()) out.hours.push_back(h);
+  out.p = {nullptr, 0, j["water_s"], j["vent_from_h"], j["vent_to_h"], j["vent_min"],
+           j["cycle_s"], j["cycle_on_s"]};
+  out.p.waterHours = out.hours.data();
+  out.p.nWaterHours = out.hours.size();
+  return out;
+}
+
+float temperature(JsonVariant v) { return v.isNull() ? NAN : v.as<float>(); }
+
+void test_vectors_loaded() {
+  TEST_ASSERT_TRUE_MESSAGE(loadVectors(), "degraded_vectors.json introuvable ou illisible");
+}
+
+void test_vectors_schedule() {
+  for (JsonArray c : vectors["water"].as<JsonArray>()) {
+    const Plan p = plan(c[0]);
+    TEST_ASSERT_EQUAL(c[4].as<bool>(), degradedWater(p.p, c[1], c[2], c[3]));
+  }
+  for (JsonArray c : vectors["vent"].as<JsonArray>()) {
+    const Plan p = plan(c[0]);
+    TEST_ASSERT_EQUAL(c[3].as<bool>(), degradedVent(p.p, c[1], c[2]));
+  }
+  for (JsonArray c : vectors["cycle"].as<JsonArray>()) {
+    const Plan p = plan(c[0]);
+    TEST_ASSERT_EQUAL(c[2].as<bool>(), degradedCycle(p.p, c[1].as<uint32_t>()));
+  }
+}
+
+void test_vectors_frost() {
+  JsonObject j = vectors["frost"]["plan"];
+  const FrostPlan p = {j["below_c"], j["hysteresis_c"], j["max_on_s"], j["rest_s"]};
+  int n = 0;
+  for (JsonObject seq : vectors["frost"]["sequences"].as<JsonArray>()) {
+    FrostState s;
+    for (JsonArray step : seq["steps"].as<JsonArray>()) {
+      const bool got = frostStep(p, s, temperature(step[1]), step[0].as<uint32_t>());
+      TEST_ASSERT_EQUAL_MESSAGE(step[2].as<bool>(), got, seq["nom"].as<const char*>());
+      ++n;
+    }
+  }
+  TEST_ASSERT_GREATER_THAN(10, n);
+}
+
+void test_vectors_controller() {
+  const uint32_t limit = vectors["controller"]["limit_ms"];
+  int n = 0;
+  for (JsonObject seq : vectors["controller"]["sequences"].as<JsonArray>()) {
+    ControllerWatch w;
+    w.begin(seq["begin_ms"].as<uint32_t>());
+    for (JsonArray e : seq["events"].as<JsonArray>()) {
+      const std::string kind = e[0].as<const char*>();
+      const uint32_t t = e[1].as<uint32_t>();
+      if (kind == "status") w.onStatus(e[2].as<bool>(), t);
+      if (kind == "broker_lost") w.onBrokerLost(e[2].as<uint32_t>());
+      if (kind == "check") {
+        TEST_ASSERT_EQUAL_MESSAGE(e[2].as<bool>(), w.lost(t, limit), seq["nom"].as<const char*>());
+        ++n;
+      }
+    }
+  }
+  TEST_ASSERT_GREATER_THAN(10, n);
+}
+
+void test_vectors_fresh() {
+  const uint32_t maxAge = vectors["fresh"]["max_age_ms"];
+  for (JsonArray c : vectors["fresh"]["cases"].as<JsonArray>()) {
+    const float got = freshValue(c[0], c[1].as<uint32_t>(), c[2].as<uint32_t>(), maxAge);
+    if (c[3].isNull()) {
+      TEST_ASSERT_TRUE(std::isnan(got));
+    } else {
+      TEST_ASSERT_EQUAL_FLOAT(c[3].as<float>(), got);
+    }
+  }
+}
+
 void test_soil_percent() {
   TEST_ASSERT_EQUAL_FLOAT(0.0f, soilPercent(2600, 2600, 1100));
   TEST_ASSERT_EQUAL_FLOAT(100.0f, soilPercent(1100, 2600, 1100));
@@ -240,6 +349,11 @@ int main() {
   RUN_TEST(test_heating_deadline);
   RUN_TEST(test_degraded_plan);
   RUN_TEST(test_degraded_cycle);
+  RUN_TEST(test_vectors_loaded);
+  RUN_TEST(test_vectors_schedule);
+  RUN_TEST(test_vectors_frost);
+  RUN_TEST(test_vectors_controller);
+  RUN_TEST(test_vectors_fresh);
   RUN_TEST(test_soil_percent);
   return UNITY_END();
 }

@@ -75,5 +75,13 @@ export async function api<T = unknown>(
   return body as T;
 }
 
-export const imageUrl = (imageId: string, gradcam = false) =>
-  `/api/images/${encodeURIComponent(imageId)}${gradcam ? "?gradcam=1" : ""}`;
+/** URL of a capture for an `<img>`: it sends no header, so the session token goes in
+ * `?jeton=` (docs/18 A2). */
+export function imageUrl(imageId: string, gradcam = false): string {
+  const params = new URLSearchParams();
+  if (gradcam) params.set("gradcam", "1");
+  const token = getToken();
+  if (token) params.set("jeton", token);
+  const query = params.toString();
+  return `/api/images/${encodeURIComponent(imageId)}${query ? `?${query}` : ""}`;
+}

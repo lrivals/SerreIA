@@ -696,8 +696,9 @@ export interface paths {
         };
         /**
          * Image
-         * @description The JPEG of a capture; `gradcam=1`: its Grad-CAM map (`<id>.gradcam.jpg`) when the
-         *     camera_service or an offline replay produced one.
+         * @description The JPEG (or PNG) of a capture; `gradcam=1`: its Grad-CAM map (`<id>.gradcam.jpg`)
+         *     when the camera_service or an offline replay produced one. With a password, the session
+         *     token may come in `?jeton=` (an `<img>` sends no header).
          */
         get: operations["image_api_images__image_id__get"];
         put?: never;
@@ -1367,7 +1368,7 @@ export interface components {
          * SensorType
          * @enum {string}
          */
-        SensorType: "temperature" | "humidite" | "co2" | "lux" | "ph" | "ec" | "temp_eau" | "niveau_cuve" | "pression" | "presence" | "humidite_sol";
+        SensorType: "temperature" | "humidite" | "co2" | "lux" | "ph" | "ec" | "ec_drainage" | "temp_eau" | "niveau_cuve" | "pression" | "presence" | "humidite_sol";
         /** SerreIn */
         SerreIn: {
             /** Nom */

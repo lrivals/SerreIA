@@ -1,0 +1,94 @@
+{
+  "_doc": "Vecteurs du mode dégradé (docs/18 C4, S2), lus par les tests Unity (test_main.cpp) et par tests/test_sim_degraded.py : serre_logic/src/degraded.h et sim/degraded.py doivent donner les mêmes réponses. Températures null : inconnues (NaN).",
+  "plans": {
+    "terre": {"water_hours": [7, 13, 19], "water_s": 30, "vent_from_h": 10, "vent_to_h": 18,
+              "vent_min": 10, "cycle_s": 0, "cycle_on_s": 0},
+    "nft": {"water_hours": [7], "water_s": 0, "vent_from_h": 10, "vent_to_h": 18,
+            "vent_min": 10, "cycle_s": 1800, "cycle_on_s": 900}
+  },
+  "water": [
+    ["terre", 13, 0, 10, true],
+    ["terre", 13, 0, 29, true],
+    ["terre", 13, 0, 30, false],
+    ["terre", 13, 0, 40, false],
+    ["terre", 14, 0, 0, false],
+    ["terre", 7, 0, 0, true],
+    ["terre", 19, 1, 0, false],
+    ["nft", 7, 0, 0, false]
+  ],
+  "vent": [
+    ["terre", 11, 5, true],
+    ["terre", 11, 15, false],
+    ["terre", 10, 0, true],
+    ["terre", 9, 59, false],
+    ["terre", 17, 9, true],
+    ["terre", 18, 0, false],
+    ["terre", 22, 0, false]
+  ],
+  "cycle": [
+    ["nft", 0, true],
+    ["nft", 899, true],
+    ["nft", 900, false],
+    ["nft", 1799, false],
+    ["nft", 1800, true],
+    ["nft", 7199, false],
+    ["terre", 0, false]
+  ],
+  "frost": {
+    "plan": {"below_c": 5.0, "hysteresis_c": 1.0, "max_on_s": 1800, "rest_s": 600},
+    "sequences": [
+      {"nom": "hystérésis",
+       "steps": [[0, 8.0, false], [10, 5.0, false], [20, 4.9, true], [30, 5.5, true],
+                 [40, 5.99, true], [50, 6.0, false], [60, 5.5, false], [70, 4.0, true]]},
+      {"nom": "marche bornée puis arrêt forcé",
+       "steps": [[0, 2.0, true], [1799, 2.0, true], [1800, 2.0, false], [2399, 2.0, false],
+                 [2400, 2.0, true], [4199, 2.0, true], [4200, 2.0, false]]},
+      {"nom": "repos même si la T° remonte puis redescend",
+       "steps": [[0, 2.0, true], [1800, 2.0, false], [2000, 7.0, false], [2399, 3.0, false],
+                 [2400, 3.0, true]]},
+      {"nom": "T° inconnue : arrêt, et pas de démarrage",
+       "steps": [[0, null, false], [10, 3.0, true], [20, null, false], [30, null, false],
+                 [40, 3.0, true]]}
+    ]
+  },
+  "controller": {
+    "limit_ms": 120000,
+    "sequences": [
+      {"nom": "jamais entendu depuis le démarrage",
+       "begin_ms": 1000,
+       "events": [["check", 1000, false], ["check", 121000, false], ["check", 121001, true]]},
+      {"nom": "online retenu reçu à la connexion",
+       "begin_ms": 0,
+       "events": [["status", 5000, true], ["check", 500000, false]]},
+      {"nom": "offline : repli au-delà de 2 min",
+       "begin_ms": 0,
+       "events": [["status", 1000, true], ["status", 60000, false], ["check", 180000, false],
+                  ["check", 180001, true], ["status", 200000, false], ["check", 200000, true],
+                  ["status", 210000, true], ["check", 210000, false]]},
+      {"nom": "redémarrage rapide du contrôleur",
+       "begin_ms": 0,
+       "events": [["status", 1000, true], ["status", 60000, false], ["status", 65000, true],
+                  ["check", 400000, false]]},
+      {"nom": "broker perdu : contrôleur inconnu depuis la perte",
+       "begin_ms": 0,
+       "events": [["status", 1000, true], ["broker_lost", 300000, 250000],
+                  ["broker_lost", 310000, 300000], ["check", 370000, false],
+                  ["check", 370001, true], ["status", 400000, false], ["check", 400000, true],
+                  ["status", 401000, true], ["check", 401000, false]]},
+      {"nom": "millis() repasse par zéro",
+       "begin_ms": 4294960000,
+       "events": [["check", 4294967295, false], ["check", 112704, false],
+                  ["check", 112705, true]]}
+    ]
+  },
+  "fresh": {
+    "max_age_ms": 300000,
+    "cases": [
+      [42.0, 1000, 1000, 42.0],
+      [42.0, 1000, 301000, 42.0],
+      [42.0, 1000, 301001, null],
+      [42.0, 4294967000, 299000, 42.0],
+      [42.0, 4294967000, 300000, null]
+    ]
+  }
+}

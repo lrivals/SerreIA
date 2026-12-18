@@ -177,6 +177,7 @@ def test_topic_formats_and_limits():
         "serre/%s/etat/%s",
         "serre/%s/cmd/#",
         "serre/%s/capteur/niveau_cuve",
+        "serre/%s/capteur/temperature",
     }
     for f in formats:
         kind = f.split("/")[2]

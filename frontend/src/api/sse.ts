@@ -26,7 +26,15 @@ export async function* parseSSE(body: ReadableStream<Uint8Array>): AsyncGenerato
         .filter((l) => l.startsWith("data:"))
         .map((l) => l.slice(5).replace(/^ /, ""))
         .join("\n");
-      if (data) yield JSON.parse(data) as AgentEvent;
+      if (!data) continue;
+      let event: AgentEvent;
+      try {
+        event = JSON.parse(data) as AgentEvent;
+      } catch {
+        console.warn("agent : événement illisible ignoré", data.slice(0, 200));
+        continue; // one bad event does not end the conversation (docs/18 U3)
+      }
+      yield event;
     }
     if (done) return;
   }
