@@ -154,3 +154,85 @@ def test_erroneous_readings_do_not_count_as_a_temperature(gh):
     for i in range(7):
         feed(s, "z1", "temperature", 85.1, NOON - minutes(6 - i), qualite="erreur")
     assert "securite.chauffage_sans_sonde" in watch(gh, s)
+
+
+def test_unknown_presence_forbids_misting(gh):
+    """docs/18 C6: no fresh presence reading → no misting, as for an unknown tank."""
+    s = GreenhouseState()
+    order = Order(Actuator.BRUMISATEUR, "on", duree_s=60)
+    assert check(gh, s, "z1", order).limite == "securite.presence_inconnue"
+    feed(s, "z1", "presence", 0, NOON - minutes(6))  # stale = unknown
+    assert check(gh, s, "z1", order).limite == "securite.presence_inconnue"
+    feed(s, "z1", "presence", 0, NOON)
+    assert check(gh, s, "z1", order).ok
+    feed(s, "z1", "presence", 0, NOON, qualite="erreur")
+    assert check(gh, s, "z1", order).limite == "securite.presence_inconnue"
+    assert check(gh, s, "z1", Order(Actuator.BRUMISATEUR, "off")).ok
+
+
+def test_unknown_temperature_forbids_heating_until_it_is_back(gh):
+    """docs/18 C6: stale or erroneous T° → heating refused, allowed again once measured."""
+    s = GreenhouseState()
+    order = Order(Actuator.CHAUFFAGE, "on")
+    feed(s, "z1", "temperature", 12, NOON - minutes(6))
+    assert check(gh, s, "z1", order).limite == "securite.chauffage_sans_sonde"
+    feed(s, "z1", "temperature", 85.1, NOON, qualite="erreur")
+    assert check(gh, s, "z1", order).limite == "securite.chauffage_sans_sonde"
+    feed(s, "z1", "temperature", 12, NOON)
+    assert check(gh, s, "z1", order).ok
+
+
+def test_declared_sensor_never_received_warns_after_10_min(gh):
+    """docs/18 C6: the declared sensors are watched, not only the received ones."""
+    rid = "securite.capteur_absent"
+    s = GreenhouseState()
+    assert rid not in watch(gh, s, NOON)  # start of the controller
+    assert rid not in watch(gh, s, NOON + minutes(10))
+    ctxs = {z.id: ctx(gh, s, z.id, NOON + minutes(11)) for z in gh.cfg.zones}
+    alerts = {p.alerte.key: p.alerte for p in safety.watch(s, ctxs) if p.regle.id == rid}
+    assert alerts["z1/securite.capteur_absent/humidite_sol/z1-A2"].niveau == "warning"
+    assert "jamais reçu" in alerts["z2/securite.capteur_absent/niveau_cuve/"].message
+    declared = {(c.zone, m, c.emplacement) for c in gh.cfg.capteurs for m in c.mesures}
+    assert len(alerts) == len(declared)
+    feed(s, "z1", "humidite_sol", 40, NOON + minutes(11), node="esp32-02", emplacement="z1-A2")
+    ctxs = {z.id: ctx(gh, s, z.id, NOON + minutes(12)) for z in gh.cfg.zones}
+    keys = {p.alerte.key for p in safety.watch(s, ctxs) if p.regle.id == rid}
+    assert "z1/securite.capteur_absent/humidite_sol/z1-A2" not in keys
+    assert "z1/securite.capteur_absent/humidite_sol/z1-A1" in keys
+
+
+def test_node_clock_offset_alerts_beyond_30_s(gh):
+    """docs/18 M3: the node clock (ts of its messages) against the controller's."""
+    rid = "securite.horloge_noeud"
+    received = NOON
+    s = GreenhouseState(clock=lambda: received)
+    feed(s, "z1", "temperature", 20, NOON + minutes(0.4), node="esp32-01")  # 24 s ahead
+    assert rid not in watch(gh, s)
+    feed(s, "z1", "temperature", 20, NOON + minutes(1), node="esp32-01")
+    p = watch(gh, s)[rid]
+    assert p.zone == "z1" and p.alerte.niveau == "warning"
+    assert p.alerte.message == "z1 : horloge du nœud esp32-01 en avance de 60 s sur le contrôleur"
+    feed(s, "z1", "temperature", 20, NOON - minutes(1), node="esp32-01")
+    assert "en retard de 60 s" in watch(gh, s)[rid].alerte.message
+    feed(s, "z1", "temperature", 20, NOON, node="esp32-01")
+    assert rid not in watch(gh, s)
+
+
+def test_actuator_node_clock_from_its_states(gh):
+    """An actuator node publishes only `etat/` (retained): an old one is not a late clock,
+    an `etat/` from the future is a node ahead, which would refuse every command."""
+    rid = "securite.horloge_noeud"
+    s = GreenhouseState(clock=lambda: NOON)
+    set_actuator(s, "z2", "ventilo", "off", NOON - minutes(600))  # retained, hours old
+    assert rid not in watch(gh, s)
+    set_actuator(s, "z2", "ventilo", "pwm", NOON + minutes(2), 50)
+    p = watch(gh, s)[rid]
+    assert p.zone == "z2" and "esp32-06 en avance de 120 s" in p.alerte.message
+    set_actuator(s, "z2", "ventilo", "off", NOON)
+    assert rid not in watch(gh, s)
+
+
+def test_no_clock_no_comparison(gh):
+    s = GreenhouseState()  # tests and tools: no receive clock
+    feed(s, "z1", "temperature", 20, NOON + minutes(10))
+    assert "securite.horloge_noeud" not in watch(gh, s)

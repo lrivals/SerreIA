@@ -65,9 +65,11 @@ harvest-all:
 # is private: keep the output under $$HOME). Labels of the emplacements from serre.yaml.
 FREECAD ?= $(shell command -v freecadcmd || command -v freecad.cmd || echo freecadcmd)
 PIECES ?=
+# FreeCAD 1.1 no longer runs a script given as an argument: run it with -c.
+FREECAD_RUN = $(FREECAD) -c "import runpy; runpy.run_path('$(CURDIR)/hardware/build.py', run_name='__main__')"
 
 hardware:
-	SERREIA_PIECES=$(PIECES) $(FREECAD) hardware/build.py
+	SERREIA_PIECES=$(PIECES) $(FREECAD_RUN)
 
 etiquettes:
 	$(PY) -m tools.hardware.etiquettes

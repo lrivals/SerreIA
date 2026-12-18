@@ -126,6 +126,8 @@ class Simulation:
             node = ActuatorNode(node_id, {z: self.layout.actuators[z] for z in zones})
             self.act_nodes |= dict.fromkeys(zones, node)
         self.controller, self.tick_s, self._next_tick = controller, tick_s, self.t
+        if controller is not None:  # node clocks compared on the simulated time (docs/18 M3)
+            controller.state.clock = lambda: self.t
         self.lock = threading.Lock()
         self.offline: set[str] = set()
         for n in self._nodes():

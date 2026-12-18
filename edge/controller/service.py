@@ -473,7 +473,9 @@ def build(config: Path = DEFAULT_CONFIG, publisher=None) -> Controller:
     watcher = ConfigWatcher(config)
     model = watcher.greenhouse.cfg.prevision.modele
     forecaster = load_forecaster(watcher.greenhouse.cfg.resolve(model) if model else None)
-    return Controller(watcher, publisher, Level2(forecaster))
+    # Node clocks against the wall clock (docs/18 M3); the simulator puts its own.
+    state = GreenhouseState(clock=lambda: datetime.now(UTC))
+    return Controller(watcher, publisher, Level2(forecaster), state)
 
 
 def main() -> None:

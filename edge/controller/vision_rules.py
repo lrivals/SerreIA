@@ -1,7 +1,7 @@
 """Level 1, "classification → action" rules (docs/10 §5), with stable and versioned ids.
 
 A classification triggers something only once **confirmed**: same class on the last N
-captures of the emplacement (`regles.yaml`: `confirmations`), each with
+captures of the emplacement (`regles.yaml`: `vision.confirmations`), each with
 `classe_conf >= classe_conf_min`, and the predicted species equal to the declared species
 of the plant (otherwise: an "incohérence espèce" alert only). Cameras that only see
 species outside the taxonomy (`Greenhouse.vision_auto`) never trigger these rules.
@@ -143,7 +143,7 @@ class VisionRules:
         cfg = ctx.gh.regles
         out: list[Proposal] = []
         for (_, emp), obs in observations(ctx).items():
-            c = confirmed(obs, cfg.confirmations, cfg.classe_conf_min)
+            c = confirmed(obs, cfg.vision.confirmations, cfg.classe_conf_min)
             if c:
                 out += self._classification(ctx, emp, c)
         out += self._surface(ctx)

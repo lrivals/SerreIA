@@ -94,6 +94,53 @@ void test_parse_command() {
   TEST_ASSERT_EQUAL(Verdict::Invalid, parse("pas du json", c));
 }
 
+void test_parse_command_ts() {
+  Command c;
+  TEST_ASSERT_EQUAL(Verdict::Ok, parse(R"({"ts":"2026-10-12T14:05:00Z","action":"off"})", c));
+  TEST_ASSERT_EQUAL_INT64(1791813900, c.ts);
+  // Formats de pydantic : fraction de seconde, décalage horaire.
+  TEST_ASSERT_EQUAL(Verdict::Ok,
+                    parse(R"({"ts":"2026-10-12T14:05:00.123456Z","action":"off"})", c));
+  TEST_ASSERT_EQUAL_INT64(1791813900, c.ts);
+  TEST_ASSERT_EQUAL(Verdict::Ok,
+                    parse(R"({"ts":"2026-10-12T16:05:00+02:00","action":"off"})", c));
+  TEST_ASSERT_EQUAL_INT64(1791813900, c.ts);
+  TEST_ASSERT_EQUAL(Verdict::Ok, parse(R"({"ts":"2026-10-12T13:05:00-0100","action":"off"})", c));
+  TEST_ASSERT_EQUAL_INT64(1791813900, c.ts);
+  int64_t s = 0;
+  TEST_ASSERT_TRUE(parseIsoUtc("1970-01-01T00:00:00Z", s));
+  TEST_ASSERT_EQUAL_INT64(0, s);
+  TEST_ASSERT_TRUE(parseIsoUtc("2024-02-29T23:59:59Z", s));  // année bissextile
+  TEST_ASSERT_EQUAL_INT64(1709251199, s);
+  TEST_ASSERT_EQUAL(Verdict::Ok, parse(R"({"action":"on"})", c));  // sans ts : permis
+  TEST_ASSERT_TRUE(c.ts == kNoTs);
+  // ts illisible ou sans fuseau : commande invalide.
+  TEST_ASSERT_EQUAL(Verdict::Invalid, parse(R"({"ts":"2026-10-12T14:05:00","action":"on"})", c));
+  TEST_ASSERT_EQUAL(Verdict::Invalid, parse(R"({"ts":"hier","action":"on"})", c));
+  TEST_ASSERT_EQUAL(Verdict::Invalid, parse(R"({"ts":1791813900,"action":"on"})", c));
+  TEST_ASSERT_EQUAL(Verdict::Invalid, parse(R"({"ts":"2026-13-12T14:05:00Z","action":"on"})", c));
+  TEST_ASSERT_EQUAL(Verdict::Invalid, parse(R"({"ts":"2026-10-12T14:05:00Zx","action":"on"})", c));
+}
+
+void test_stale_command() {
+  const int64_t now = 1791813900;  // 2026-10-12T14:05:00Z
+  Command c;
+  parse(R"({"ts":"2026-10-12T14:04:00Z","action":"on","duree_s":30})", c);  // 60 s
+  TEST_ASSERT_EQUAL(Verdict::Ok, checkFreshness(c, true, now));
+  parse(R"({"ts":"2026-10-12T14:03:59Z","action":"on","duree_s":30})", c);  // 61 s
+  TEST_ASSERT_EQUAL(Verdict::Stale, checkFreshness(c, true, now));
+  TEST_ASSERT_EQUAL_STRING("perimee", verdictText(Verdict::Stale));
+  TEST_ASSERT_EQUAL(Verdict::Ok, checkFreshness(c, false, now));  // heure non synchronisée
+  parse(R"({"ts":"2026-10-12T14:03:59Z","action":"pwm","valeur":50})", c);
+  TEST_ASSERT_EQUAL(Verdict::Stale, checkFreshness(c, true, now));
+  parse(R"({"ts":"2026-10-12T13:00:00Z","action":"off"})", c);  // off : toujours appliqué
+  TEST_ASSERT_EQUAL(Verdict::Ok, checkFreshness(c, true, now));
+  parse(R"({"action":"on","duree_s":30})", c);  // sans ts : non jugée
+  TEST_ASSERT_EQUAL(Verdict::Ok, checkFreshness(c, true, now));
+  parse(R"({"ts":"2026-10-12T14:10:00Z","action":"on","duree_s":30})", c);  // nœud en retard
+  TEST_ASSERT_EQUAL(Verdict::Ok, checkFreshness(c, true, now));
+}
+
 void test_pump_safety() {
   Command c;
   parse(R"({"action":"on"})", c);
@@ -186,6 +233,8 @@ int main() {
   RUN_TEST(test_ld2450_counts_targets);
   RUN_TEST(test_ld2450_resyncs_on_garbage_and_rejects_bad_footer);
   RUN_TEST(test_parse_command);
+  RUN_TEST(test_parse_command_ts);
+  RUN_TEST(test_stale_command);
   RUN_TEST(test_pump_safety);
   RUN_TEST(test_dosing_limit);
   RUN_TEST(test_heating_deadline);

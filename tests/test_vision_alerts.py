@@ -7,6 +7,7 @@ import pytest
 
 from common.decision import DecisionRule
 from common.mqtt import SensorReading, VisionResult, encode, sensor_topic, vision_topic
+from edge.controller.config import VisionCfg
 from edge.controller.vision_alerts import (
     HumidityTracker,
     VisionAlertConfig,
@@ -84,7 +85,7 @@ def test_humidity_tracker_resets():
 
 
 def test_on_message_and_replay(tmp_path):
-    a = VisionAlerter(VisionAlertConfig(n=2))
+    a = VisionAlerter(VisionAlertConfig(vision=VisionCfg(confirmations=2)))
     hum = SensorReading(ts=T0 - timedelta(hours=7), noeud="n", valeur=95, unite="%", qualite="ok")
     assert a.on_message(sensor_topic("z1", "humidite"), encode(hum)) is None
     a.on_message(vision_topic("z1", "cam-z1-a"), encode(result(0)))

@@ -186,3 +186,27 @@ def test_mildew_decision_is_attached_to_the_running_ventilation():
         feed(ctl.state, "z1", "humidite", 50.0, at)
         cmds = [c.action for t, c in ctl.tick(at) if t == "serre/z1/cmd/ventilo"]
         assert cmds == (["off"] if stopped else [])
+
+
+def test_node_clock_offset_is_alerted_once():
+    """docs/18 M3: messages compared to the controller clock at reception; the simulator
+    gives the controller its simulated clock, so its nodes are on time."""
+    from edge.controller.state import GreenhouseState
+
+    bus = LoopbackBus()
+    state = GreenhouseState(clock=lambda: NOON)
+    ctl = Controller(greenhouse(), LoopbackPublisher("pi-controller", bus), state=state)
+    feed(ctl.state, "z1", "temperature", 20.0, NOON + minutes(2), node="esp32-01")
+    sources = [a.source for t, a in ctl.tick(NOON) if t.endswith("/alerte")]
+    assert sources.count("safety/securite.horloge_noeud") == 1
+    assert not [t for t, _ in ctl.tick(NOON + minutes(0.2)) if t.endswith("/alerte")]
+
+    bus = LoopbackBus()
+    ctl = Controller(greenhouse(), LoopbackPublisher("pi-controller", bus))
+    sim = Simulation(LoopbackPublisher("sim", bus), NOON, seed=1, controller=ctl)
+    for _ in range(30):
+        sim.step()
+    assert ctl.state.clock() == sim.t and ctl.state.clock_offset
+    assert all(abs(o) < 1 for o in ctl.state.clock_offset.values())
+    alerts = [json.loads(p)["source"] for t, p in bus.log if t.endswith("/alerte")]
+    assert "safety/securite.horloge_noeud" not in alerts

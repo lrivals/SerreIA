@@ -6,7 +6,8 @@
 //   (MAX_DOSE_S pour les pompes doseuses) refusée ; échéance `duree_s` coupée par une
 //   minuterie, même si loop() est bloquée par une reconnexion ; pompes interdites cuve vide
 //   (flotteur câblé sur PUMP_FLOAT_PIN, et en secours le topic niveau_cuve de la zone) ;
-//   chauffage coupé au bout de MAX_HEAT_S sans nouvel ordre ;
+//   chauffage coupé au bout de MAX_HEAT_S sans nouvel ordre ; commande dont le `ts` a plus
+//   de 60 s refusée, « périmée », si l'heure NTP est valide (docs/18 M3, command.h) ;
 // - perte MQTT supérieure à 2 min -> mode dégradé : programme horaire minimal d'arrosage et
 //   de ventilation (heure locale, seulement si l'heure a été synchronisée), cycles de
 //   circulation en NFT (sans besoin de l'heure), tout le reste à l'arrêt ; retour au
@@ -140,6 +141,9 @@ void onCommand(const char* topic, const uint8_t* payload, size_t len) {
     if (v == serre::Verdict::Ok) {
       const float maxS = serre::pumpLimitS(type, MAX_PUMP_S, MAX_DOSE_S);
       v = serre::checkCommand(type, c, maxS, tankEmpty(o));
+    }
+    if (v == serre::Verdict::Ok) {
+      v = serre::checkFreshness(c, node.timeValid(), static_cast<int64_t>(time(nullptr)));
     }
     if (v != serre::Verdict::Ok) {
       Serial.printf("commande refusée %s : %s\n", topic, serre::verdictText(v));
