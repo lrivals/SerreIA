@@ -128,7 +128,8 @@ class ZoneState:
             self.last_off[actuator] = s.ts
         self.actuators[actuator] = s
         h = self.history.setdefault(f"etat_{actuator}", deque())  # forecast input
-        h.append((s.ts, self.actuator_level(actuator)))
+        if not h or s.ts >= h[-1][0]:  # a retained `etat/` replayed after a restart is in it
+            h.append((s.ts, self.actuator_level(actuator)))
         while h and s.ts - h[0][0] > HISTORY:
             h.popleft()
         p = self.pending.get(actuator)
