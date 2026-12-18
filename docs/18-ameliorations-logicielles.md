@@ -461,6 +461,9 @@ Q1 précède toute installation en serre réelle. Q2 précède l'essai de 7 jour
 | C6 | ✅ présence inconnue (pas de mesure récente, pas de radar) : brumisation refusée (`securite.presence_inconnue`) ; capteur déclaré jamais reçu `capteur_absent_s` (10 min) après le démarrage : alerte `securite.capteur_absent` |
 | C7 | ✅ bloc `vision:` de `regles.yaml` (confirmations, lissage, hors taxonomie, durée d'humidité, maladies humides), lu par `risk.py`, `vision_rules.py` et `vision_alerts.py`. Le seuil par capture vient du bloc `decision:` de `edge/config.yaml` (V5) et le seuil d'HR de `risque.hr_vision` : pas de doublon. Un `confirmations` à la racine (ancien format) reste lu |
 | M3 | ✅ commande dont le `ts` a plus de 60 s refusée, « périmée », par le firmware (`checkFreshness`, test Unity) et `sim/nodes.py` ; un `off` est toujours appliqué. Le contrôleur alerte (`securite.horloge_noeud`) sur un nœud dont l'horloge s'écarte de plus de 30 s |
+| M2 | ✅ broker sans anonymes (`backend/mosquitto.conf`), ACL versionnée par rôle et par nœud, mots de passe générés hors git (`tools/mqtt_passwords.py`), identifiants par rôle dans `MqttPublisher`, TLS en option. Testé contre un vrai mosquitto (`SERREIA_TEST_BROKER=1`). Le contrôleur n'exécute une décision de règle `validee` que s'il l'a proposée. Restent : compte du pont Pi-serveur, TLS du firmware, mots de passe à installer sur le Pi et les nœuds |
+| D1 | ✅ Alembic, `init_db` fait `upgrade head` ; la révision initiale rattrape une base d'avant Alembic ; hypertables dans la révision (Postgres) ; testé sur SQLite et TimescaleDB |
+| D3 | ✅ révision 0002, index déclarés aussi dans `models.py` (sans `DESC`, non reflété par SQLite) |
 
 ## 12. Ce qui demande le matériel
 
