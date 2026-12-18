@@ -10,6 +10,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Decisions } from "./pages/Decisions";
 import { Equipements } from "./pages/Equipements";
 import { FicheDecisionPage } from "./pages/FicheDecisionPage";
+import { Systeme } from "./pages/Systeme";
 
 const Arbre = lazy(() => import("./pages/Arbre")); // React Flow: loaded on demand
 const SerreJeu = lazy(() => import("./game/SerreJeu")); // Phaser and the sprites: loaded on demand
@@ -32,6 +33,7 @@ export function App() {
             <Route path="/agent" element={<Agent />} />
             <Route path="/jeu" element={<SerreJeu />} />
             <Route path="/impression" element={<Impression />} />
+            <Route path="/systeme" element={<Systeme />} />
             <Route path="*" element={<Navigate to="/tableau" replace />} />
           </Routes>
         </Suspense>

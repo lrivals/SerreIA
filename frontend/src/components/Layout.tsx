@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  Activity,
   Bot,
   Cpu,
   Gamepad2,
@@ -34,6 +35,7 @@ const NAV = [
   { to: "/agent", label: "Agent", icon: Bot },
   { to: "/jeu", label: "Vue jeu", icon: Gamepad2 },
   { to: "/impression", label: "Impression 3D", icon: Printer },
+  { to: "/systeme", label: "Système", icon: Activity },
 ];
 
 export function Layout({ children }: { children: ReactNode }) {

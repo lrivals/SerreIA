@@ -228,6 +228,7 @@ def test_topic_policy_matches_doc():
         TopicKind.ETAT: (1, True),
         TopicKind.STATUS: (1, True),
         TopicKind.DECISION: (1, False),
+        TopicKind.SANTE: (0, True),
     }
 
 

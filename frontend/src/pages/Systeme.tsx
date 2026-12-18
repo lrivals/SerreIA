@@ -1,0 +1,216 @@
+// System screen (docs/18 U9): `GET /api/health` (A5) refreshed every 10 s. The server
+// (database, broker, simulation), the controller and the ingestion with their counters,
+// the token budget of the agent, then the nodes with the age of their last message.
+import type { ReactNode } from "react";
+import { useHealth } from "@/api/hooks";
+import type { Health } from "@/api/types";
+import { ErrorBox, Loading, PageTitle } from "@/components/common";
+import { Badge, type Tone } from "@/components/ui/badge";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { Table, Td, Th } from "@/components/ui/table";
+import { fmtDateTime, fmtDuration, fmtNum } from "@/lib/format";
+
+/** Age of a message: "< 1 s", "12 s", "3 min", "2 h"; "—" when never received. */
+export function fmtAge(s?: number | null): string {
+  if (s === null || s === undefined) return "—";
+  return s < 1 ? "< 1 s" : fmtDuration(s);
+}
+
+const BROKER: Record<Health["broker"]["mode"], string> = {
+  broker: "broker MQTT",
+  simulation: "bus de la simulation",
+  interne: "bus interne",
+  aucun: "aucun (lecture seule)",
+};
+
+function Etat({ ok, oui, non, tone = "bad" }: { ok: boolean | null | undefined; oui: string; non: string; tone?: Tone }) {
+  if (ok === null || ok === undefined) return <Badge>inconnu</Badge>;
+  return <Badge tone={ok ? "ok" : tone}>{ok ? oui : non}</Badge>;
+}
+
+function Ligne({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-1 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-right tabular-nums">{children}</dd>
+    </div>
+  );
+}
+
+function Serveur({ h }: { h: Health }) {
+  return (
+    <Card>
+      <CardHeader title="Serveur" />
+      <CardBody>
+        <dl>
+          <Ligne label="Base de données">
+            <Etat ok={h.base.ok} oui="joignable" non="injoignable" />
+          </Ligne>
+          {h.base.erreur && <p className="pb-1 text-xs text-bad">{h.base.erreur}</p>}
+          <Ligne label="MQTT">
+            {BROKER[h.broker.mode]}{" "}
+            {h.broker.connecte !== null && h.broker.connecte !== undefined && (
+              <Etat ok={h.broker.connecte} oui="connecté" non="déconnecté" />
+            )}
+          </Ligne>
+          {h.simulation && (
+            <>
+              <Ligne label="Simulation">
+                <Etat ok={h.simulation.en_marche} oui="en marche" non="arrêtée" />
+              </Ligne>
+              <Ligne label="Heure simulée">
+                {fmtDateTime(h.simulation.t)} (× {fmtNum(h.simulation.accel)})
+              </Ligne>
+              {h.simulation.erreur && <p className="pb-1 text-xs text-bad">{h.simulation.erreur}</p>}
+            </>
+          )}
+          <Ligne label="Heure du serveur">{fmtDateTime(h.maintenant)}</Ligne>
+        </dl>
+      </CardBody>
+    </Card>
+  );
+}
+
+function Controleur({ c }: { c: Health["controleur"] }) {
+  return (
+    <Card>
+      <CardHeader title="Contrôleur" action={c && <Etat ok={c.status ? c.status === "online" : null} oui="en ligne" non="hors ligne" />} />
+      <CardBody>
+        {!c ? (
+          <p className="text-sm text-muted-foreground">Aucune nouvelle du contrôleur (ni status ni compteurs).</p>
+        ) : (
+          <dl>
+            <Ligne label="Derniers compteurs">il y a {fmtAge(c.age_s)}</Ligne>
+            <Ligne label="Cycles">{fmtNum(c.ticks, 0)}</Ligne>
+            <Ligne label="Cycles en erreur">
+              <span className={c.erreurs ? "text-bad" : undefined}>{fmtNum(c.erreurs, 0)}</span>
+            </Ligne>
+            <Ligne label="Durée du dernier cycle">
+              {c.duree_tick_s === null || c.duree_tick_s === undefined ? "—" : `${fmtNum(c.duree_tick_s * 1000, 0)} ms`}
+            </Ligne>
+            <Ligne label="Depuis">{fmtDateTime(c.depuis)}</Ligne>
+          </dl>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+function Ingestion({ i }: { i: Health["ingestion"] }) {
+  return (
+    <Card>
+      <CardHeader title="Ingestion" action={i && <Badge>{i.source === "processus" ? "même processus" : "par MQTT"}</Badge>} />
+      <CardBody>
+        {!i ? (
+          <p className="text-sm text-muted-foreground">Compteurs indisponibles : l'ingestion n'a rien publié.</p>
+        ) : (
+          <dl>
+            {i.source === "mqtt" && <Ligne label="Derniers compteurs">il y a {fmtAge(i.age_s)}</Ligne>}
+            <Ligne label="En file">{fmtNum(i.file, 0)}</Ligne>
+            <Ligne label="Perdus">
+              <span className={i.perdus ? "font-medium text-bad" : undefined}>{fmtNum(i.perdus, 0)}</span>
+            </Ligne>
+            <Ligne label="Reçus">{fmtNum(i.recus, 0)}</Ligne>
+            <Ligne label="Rejetés">{fmtNum(i.rejets, 0)}</Ligne>
+            <Ligne label="Écrits">{fmtNum(i.ecrits, 0)}</Ligne>
+          </dl>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+function Agent({ a }: { a: Health["agent"] }) {
+  const part = a.tokens_24h !== null && a.tokens_24h !== undefined && a.budget_jour ? a.tokens_24h / a.budget_jour : null;
+  return (
+    <Card>
+      <CardHeader title="Agent" action={<Etat ok={a.disponible} oui="disponible" non="indisponible" tone="neutral" />} />
+      <CardBody>
+        <dl>
+          {a.modele && <Ligne label="Modèle">{a.modele}</Ligne>}
+          <Ligne label="Tokens sur 24 h">{fmtNum(a.tokens_24h, 0)}</Ligne>
+          {a.budget_jour && <Ligne label="Budget journalier">{fmtNum(a.budget_jour, 0)}</Ligne>}
+        </dl>
+        {part !== null && (
+          <div
+            className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
+            role="meter"
+            aria-label="Budget journalier consommé"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(part * 100)}
+          >
+            <div className={part >= 0.9 ? "h-full bg-bad" : "h-full bg-primary"} style={{ width: `${Math.min(100, part * 100)}%` }} />
+          </div>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+function Noeuds({ noeuds }: { noeuds: Health["noeuds"] }) {
+  return (
+    <Card>
+      <CardHeader title="Nœuds" />
+      {noeuds.length === 0 ? (
+        <p className="p-4 text-sm text-muted-foreground">Aucun nœud connu.</p>
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              <Th>Nœud</Th>
+              <Th>État</Th>
+              <Th>Dernier message</Th>
+              <Th>Il y a</Th>
+              <Th>Zones</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {noeuds.map((n) => (
+              <tr key={n.id}>
+                <Td className="font-mono text-xs">{n.id}</Td>
+                <Td>
+                  <Badge tone={n.status === "online" ? "ok" : n.status === "offline" ? "bad" : "neutral"}>
+                    {n.status === "online" ? "en ligne" : n.status === "offline" ? "hors ligne" : "inconnu"}
+                  </Badge>
+                </Td>
+                <Td>{fmtDateTime(n.dernier_message)}</Td>
+                <Td className="tabular-nums">{fmtAge(n.age_s)}</Td>
+                <Td>{n.zones.join(", ")}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </Card>
+  );
+}
+
+export function Systeme() {
+  const { data: h, isPending, error } = useHealth();
+  if (isPending) return <Loading />;
+  if (error || !h) return <ErrorBox error={error} />;
+  return (
+    <div className="flex flex-col gap-4">
+      <PageTitle title="Système">
+        <Etat ok={h.ok} oui="tout va bien" non={`${h.problemes.length} problème${h.problemes.length > 1 ? "s" : ""}`} />
+      </PageTitle>
+      {h.problemes.length > 0 && (
+        <div role="alert" className="rounded-md border border-bad/40 bg-bad/10 p-3 text-sm text-bad">
+          <ul className="list-inside list-disc">
+            {h.problemes.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <Serveur h={h} />
+        <Controleur c={h.controleur} />
+        <Ingestion i={h.ingestion} />
+        <Agent a={h.agent} />
+      </div>
+      <Noeuds noeuds={h.noeuds} />
+    </div>
+  );
+}

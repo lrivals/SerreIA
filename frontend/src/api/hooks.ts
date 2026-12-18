@@ -17,6 +17,7 @@ import type {
   DecisionRecord,
   DecisionSummary,
   Emplacement,
+  Health,
   Historique,
   Mesures,
   Noeud,
@@ -69,6 +70,15 @@ export const useActionneurs = (zone?: string) =>
 export const useCameras = (zone?: string) =>
   useQuery({ queryKey: ["cameras", zone], queryFn: () => api<Camera[]>("/cameras", { params: { zone } }) });
 export const useNoeuds = () => useQuery({ queryKey: ["noeuds"], queryFn: () => api<Noeud[]>("/noeuds") });
+
+/** Health of the server (docs/18 A5, screen « Système »): its 503 (database down) still
+ * carries the report. Refreshed every 10 s. */
+export const useHealth = () =>
+  useQuery({
+    queryKey: ["health"],
+    queryFn: () => api<Health>("/health", { ok: [503] }),
+    refetchInterval: 10_000,
+  });
 
 export const useCoherence = () =>
   useQuery({ queryKey: ["config", "coherence"], queryFn: () => api<Coherence>("/config/coherence") });

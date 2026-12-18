@@ -280,6 +280,12 @@ class Ingestor:
     def pending(self) -> int:
         return len(self.batch)
 
+    def compteurs(self) -> dict[str, int]:
+        """Counters since the start (docs/18 A5): `GET /api/health`, `serre/<noeud>/sante`."""
+        with self.lock:
+            return dict(recus=self.recus, rejets=self.rejets, ecrits=self.ecrits,
+                        perdus=self.perdus, file=len(self.batch))  # fmt: skip
+
     def flush(self) -> None:
         """Write everything received so far. The buffers are only locked to be taken."""
         with self.write_lock:
