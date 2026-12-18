@@ -6,6 +6,11 @@ Default layout, the one of `edge/controller/serre.yaml`:
 - z2, hydro NFT: solution node esp32-03 (pH, EC, DS18B20, tank level), air node esp32-05;
 - actuator nodes esp32-04 (z1) and esp32-06 (z2);
 - cameras cam-z1-a (z1-A1 tomato, z1-A2 basil, one region each) and cam-z2-a (z2-A1).
+
+With the controller attached, the actuator nodes watch its status (docs/18 C4) and the fault
+`deconnexion:pi-controller@a-b` stops it: no tick, LWT `offline`, then `online` again (the
+scenario `controleur_plante`). `deconnexion:<actuator node>` cuts that node from the broker:
+commands are lost and the node falls back to its degraded mode after 2 min.
 """
 
 import logging
@@ -26,6 +31,7 @@ from common.mqtt import (
     status_topic,
 )
 
+from .degraded import CONTROLLER_NODE
 from .faults import Faults
 from .model import ZoneModel, ZoneParams
 from .nodes import ActuatorNode, SensorNode, SimCamera
@@ -123,7 +129,9 @@ class Simulation:
         self.act_nodes: dict[str, ActuatorNode] = {}
         for node_id in dict.fromkeys(self.layout.actuator_nodes.values()):
             zones = [z for z, n in self.layout.actuator_nodes.items() if n == node_id]
-            node = ActuatorNode(node_id, {z: self.layout.actuators[z] for z in zones})
+            acts = {z: self.layout.actuators[z] for z in zones}
+            # without a controller (simulator alone), no controller to watch
+            node = ActuatorNode(node_id, acts, watch_controller=controller is not None)
             self.act_nodes |= dict.fromkeys(zones, node)
         self.controller, self.tick_s, self._next_tick = controller, tick_s, self.t
         if controller is not None:  # node clocks compared on the simulated time (docs/18 M3)
@@ -132,10 +140,13 @@ class Simulation:
         self.offline: set[str] = set()
         for n in self._nodes():
             publisher.publish(status_topic(n), "online")
+        self.controller_online: bool | None = None  # last retained status of the controller
+        self.controller_down = False  # fault deconnexion:pi-controller
         for node in self._actuator_nodes():
             for pattern in node.topics():
                 publisher.subscribe(pattern, self._on_command)
             node.start(self.t)
+        publisher.subscribe(status_topic(CONTROLLER_NODE), self._on_controller_status)
         self._flush_states()
         if controller is not None:
             controller.subscribe()
@@ -158,6 +169,12 @@ class Simulation:
                 self.act_nodes[parsed.scope].on_command(topic, payload, self.t)
         self._flush_states()
 
+    def _on_controller_status(self, topic: str, payload: bytes) -> None:
+        with self.lock:
+            self.controller_online = decode(topic, payload) == "online"
+            for node in self._actuator_nodes():
+                node.on_status(self.controller_online, self.t)
+
     def _flush_states(self) -> None:
         for node in self._actuator_nodes():
             for topic, state in node.drain():
@@ -179,11 +196,23 @@ class Simulation:
                     self.scenario.force(zone, model, t, self.dt)
                 act_node.tank[zone] = model.niveau if model.p.hydro else 100.0
             for act_node in self._actuator_nodes():
+                down = self.faults.disconnected(act_node.id, t)
+                if act_node.connected and down:
+                    act_node.connected = False
+                elif not act_node.connected and not down:  # retained status at reconnection
+                    act_node.connected = True
+                    if self.controller_online is not None:
+                        act_node.on_status(self.controller_online, t)
                 act_node.step(t)
             out = []
             for node in self.layout.sensor_nodes:
                 truth = self.models[node.zone].readings()
-                out += node.poll(t, truth, self.faults)
+                readings = node.poll(t, truth, self.faults)
+                for topic, r in readings:
+                    if node.zone in self.act_nodes:
+                        sensor = SensorType(parse_topic(topic).subject)
+                        self.act_nodes[node.zone].on_reading(node.zone, sensor, r, t)
+                out += readings
             for cam in self.layout.cameras:
                 out += cam.poll(t, self.faults)
             if self.scenario is not None:
@@ -200,7 +229,14 @@ class Simulation:
         for topic, message in status + out:
             self.pub.publish(topic, message)
         self._flush_states()
-        if self.controller is not None and t >= self._next_tick:
+        if self.controller is None:
+            return
+        down = self.faults.disconnected(CONTROLLER_NODE, t)
+        if down != self.controller_down:  # crash (the broker's LWT), then restart
+            self.controller_down = down
+            self.pub.publish(status_topic(CONTROLLER_NODE), "offline" if down else "online")
+            self._flush_states()
+        if not down and t >= self._next_tick:
             self._next_tick = t + timedelta(seconds=self.tick_s)
             self.controller.tick(t)
 
