@@ -15,7 +15,8 @@
 #define MQTT_LOST_DEGRADED_MS 120000UL  // perte MQTT > 2 min -> mode dégradé
 
 // Abonnements MQTT d'un nœud, tableau dimensionné à la compilation. Les actionneurs en
-// prennent deux par zone (cmd/#, niveau_cuve), vérifié par un static_assert.
+// prennent trois par zone (cmd/#, niveau_cuve, temperature) et le statut du contrôleur,
+// vérifié par un static_assert.
 #ifndef NODE_MAX_SUBS
 #define NODE_MAX_SUBS 8
 #endif
@@ -102,12 +103,22 @@ struct ActuatorPin {
 #define CUT_PERIOD_MS 50             // contrôle des échéances, indépendant de loop()
 #define PUMP_FLOAT_PIN D9            // flotteur de la cuve câblé en local (-1 : aucun)
 #define TANK_MIN_PCT 10.0f           // secours : niveau_cuve reçu par MQTT
+#define MQTT_VALUE_MAX_AGE_MS 300000UL  // niveau_cuve et T° reçus : oubliés après 5 min
 #define PWM_FREQ_HZ 25000            // ventilateurs 4 fils ; LED : fréquence du driver
 #define PWM_BITS 10
 
-// Mode dégradé (perte MQTT > 2 min). Ventilation et arrosage en terre : programme horaire
-// minimal, heure locale. NFT : les racines sèchent en moins d'une heure sans circulation, donc
-// `pompe_nutri` tourne par cycles comptés depuis la perte, sans avoir besoin de l'heure.
+// Mode dégradé (perte MQTT > 2 min, ou contrôleur absent > 2 min, docs/18 C4). Ventilation
+// et arrosage en terre : programme horaire minimal, heure locale. NFT : les racines sèchent en
+// moins d'une heure sans circulation, donc `pompe_nutri` tourne par cycles comptés depuis la
+// perte, sans avoir besoin de l'heure. Hors gel : `chauffage` sous FROST_BELOW_C (t_hors_gel),
+// sur la T° de la zone reçue par MQTT (nœud air) : sans broker, pas de T°, donc pas de hors
+// gel ; le thermostat antigel du radiateur reste la défense matérielle (docs/23).
+#define CONTROLLER_STATUS_TOPIC "serre/pi-controller/status"  // NODE de edge/controller
+#define CONTROLLER_LOST_MS 120000UL  // contrôleur pas `online` depuis 2 min -> mode dégradé
+#define FROST_BELOW_C 5.0f           // t_hors_gel
+#define FROST_HYSTERESIS_C 1.0f      // arrêt à 6 °C
+#define FROST_MAX_ON_S 1800          // marche continue au plus 30 min,
+#define FROST_REST_S 600             // puis 10 min d'arrêt forcé
 #define DEGRADED_WATER_HOURS {7, 13, 19}
 #define DEGRADED_VENT_FROM_H 10      // ventilation 10 min par heure entre 10 h et 18 h
 #define DEGRADED_VENT_TO_H 18

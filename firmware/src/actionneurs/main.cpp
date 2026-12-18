@@ -5,13 +5,16 @@
 // - sécurités locales indépendantes du Pi : pompe sans `duree_s` ou au-delà de MAX_PUMP_S
 //   (MAX_DOSE_S pour les pompes doseuses) refusée ; échéance `duree_s` coupée par une
 //   minuterie, même si loop() est bloquée par une reconnexion ; pompes interdites cuve vide
-//   (flotteur câblé sur PUMP_FLOAT_PIN, et en secours le topic niveau_cuve de la zone) ;
+//   (flotteur câblé sur PUMP_FLOAT_PIN, et en secours le topic niveau_cuve de la zone,
+//   oublié au bout de MQTT_VALUE_MAX_AGE_MS) ;
 //   chauffage coupé au bout de MAX_HEAT_S sans nouvel ordre ; commande dont le `ts` a plus
 //   de 60 s refusée, « périmée », si l'heure NTP est valide (docs/18 M3, command.h) ;
-// - perte MQTT supérieure à 2 min -> mode dégradé : programme horaire minimal d'arrosage et
-//   de ventilation (heure locale, seulement si l'heure a été synchronisée), cycles de
-//   circulation en NFT (sans besoin de l'heure), tout le reste à l'arrêt ; retour au
-//   pilotage normal (tout à l'arrêt, puis commandes) à la reconnexion.
+// - perte MQTT supérieure à 2 min, ou contrôleur absent (CONTROLLER_STATUS_TOPIC pas
+//   `online` depuis 2 min, docs/18 C4) -> mode dégradé : programme horaire minimal d'arrosage
+//   et de ventilation (heure locale, seulement si l'heure a été synchronisée), cycles de
+//   circulation en NFT (sans besoin de l'heure), hors gel du chauffage sur la T° de la zone
+//   reçue par MQTT, tout le reste à l'arrêt ; retour au pilotage normal (tout à l'arrêt, puis
+//   commandes) à la reconnexion ou au retour du contrôleur.
 //
 // Au démarrage, tout est à l'arrêt et l'état `off` est publié.
 
@@ -39,6 +42,10 @@ struct Output {
   serre::Command cmd;      // état courant
   uint32_t untilMs = 0;    // échéance (0 : aucune)
   float tankPct = NAN;     // dernier niveau_cuve de sa zone (secours du flotteur)
+  uint32_t tankMs = 0;     // sa réception
+  float tempC = NAN;       // dernière T° de sa zone (hors gel du mode dégradé)
+  uint32_t tempMs = 0;
+  serre::FrostState frost;
 };
 
 constexpr ActuatorPin kPins[] = ACTUATOR_PINS;
@@ -60,7 +67,7 @@ constexpr int zoneCount() {
   for (int i = 0; i < kN; ++i) n += firstOfZone(i);
   return n;
 }
-static_assert(2 * zoneCount() <= serre::Node::kMaxSubs, "NODE_MAX_SUBS trop petit");
+static_assert(3 * zoneCount() + 1 <= serre::Node::kMaxSubs, "NODE_MAX_SUBS trop petit");
 
 Output outputs[kN];
 bool inDegraded = false;
@@ -69,10 +76,13 @@ const int kWaterHours[] = DEGRADED_WATER_HOURS;
 const serre::DegradedPlan kPlan = {kWaterHours, sizeof(kWaterHours) / sizeof(kWaterHours[0]),
                                    DEGRADED_WATER_S, DEGRADED_VENT_FROM_H, DEGRADED_VENT_TO_H,
                                    DEGRADED_VENT_MIN, DEGRADED_CYCLE_S, DEGRADED_CYCLE_ON_S};
+const serre::FrostPlan kFrost = {FROST_BELOW_C, FROST_HYSTERESIS_C, FROST_MAX_ON_S, FROST_REST_S};
+serre::ControllerWatch controller;
 
 bool tankEmpty(const Output& o) {
   if (PUMP_FLOAT_PIN >= 0 && digitalRead(PUMP_FLOAT_PIN) != LOW) return true;  // flotteur ouvert
-  return !isnan(o.tankPct) && o.tankPct < TANK_MIN_PCT;
+  const float pct = serre::freshValue(o.tankPct, o.tankMs, millis(), MQTT_VALUE_MAX_AGE_MS);
+  return !isnan(pct) && pct < TANK_MIN_PCT;
 }
 
 portMUX_TYPE outputsMux = portMUX_INITIALIZER_UNLOCKED;  // échéance et sortie changent ensemble
@@ -149,22 +159,31 @@ void onCommand(const char* topic, const uint8_t* payload, size_t len) {
       Serial.printf("commande refusée %s : %s\n", topic, serre::verdictText(v));
       return;
     }
-    if (inDegraded) return;  // ne devrait pas arriver : reçue = connecté
+    if (inDegraded) return;  // contrôleur absent : le statut `online` précède ses commandes
     set(o, c, serre::deadlineMs(millis(), serre::effectiveDuration(type, c, MAX_HEAT_S)));
     return;
   }
 }
 
-void onTankLevel(const char* topic, const uint8_t* payload, size_t len) {
-  char zone[8];
-  if (sscanf(topic, "serre/%7[^/]/", zone) != 1) return;
+// Mesure de la zone (niveau_cuve, temperature) : valeur et instant de réception.
+void onReading(const char* topic, const uint8_t* payload, size_t len) {
+  char zone[8], type[24];
+  if (sscanf(topic, "serre/%7[^/]/capteur/%23s", zone, type) != 2) return;
   JsonDocument doc;
   if (deserializeJson(doc, payload, len)) return;
   if (strcmp(doc["qualite"] | "erreur", "erreur") == 0) return;
-  const float pct = doc["valeur"] | NAN;
+  const float v = doc["valeur"] | NAN;
+  const bool tank = strcmp(type, "niveau_cuve") == 0;
   for (auto& o : outputs) {
-    if (strcmp(o.cfg.zone, zone) == 0) o.tankPct = pct;
+    if (strcmp(o.cfg.zone, zone) != 0) continue;
+    (tank ? o.tankPct : o.tempC) = v;
+    (tank ? o.tankMs : o.tempMs) = millis();
   }
+}
+
+void onControllerStatus(const char*, const uint8_t* payload, size_t len) {
+  const bool online = len == 6 && memcmp(payload, "online", 6) == 0;
+  controller.onStatus(online, millis());
 }
 
 void enforce() {
@@ -176,19 +195,27 @@ void enforce() {
 }
 
 void degradedMode() {
-  const bool lost = node.msSinceMqtt() > MQTT_LOST_DEGRADED_MS;
+  const uint32_t now = millis();
+  if (!node.connected()) controller.onBrokerLost(now - node.msSinceMqtt());
+  const bool mqttLost = node.msSinceMqtt() > MQTT_LOST_DEGRADED_MS;
+  const bool lost = mqttLost || controller.lost(now, CONTROLLER_LOST_MS);
   if (lost && !inDegraded) {
     inDegraded = true;
-    degradedSinceMs = millis();
-    Serial.println("perte MQTT > 2 min : mode dégradé");
-    for (auto& o : outputs) off(o);
+    degradedSinceMs = now;
+    Serial.println(mqttLost ? "perte MQTT > 2 min : mode dégradé"
+                            : "contrôleur absent > 2 min : mode dégradé");
+    for (auto& o : outputs) {
+      off(o);
+      o.frost = serre::FrostState{};
+    }
   } else if (!lost && inDegraded) {
     inDegraded = false;
-    Serial.println("MQTT revenu : fin du mode dégradé");
+    Serial.println("MQTT et contrôleur revenus : fin du mode dégradé");
     for (auto& o : outputs) off(o);
   }
   if (!inDegraded) return;
-  bool water = serre::degradedCycle(kPlan, (millis() - degradedSinceMs) / 1000);
+  const uint32_t sinceS = (now - degradedSinceMs) / 1000;
+  bool water = serre::degradedCycle(kPlan, sinceS);
   bool vent = false;
   if (node.timeValid()) {  // programme horaire
     time_t now = time(nullptr);
@@ -199,14 +226,21 @@ void degradedMode() {
   }
   for (auto& o : outputs) {
     bool want = false;
+    uint32_t untilMs = 0;
     if (strcmp(o.cfg.type, "pompe_nutri") == 0) want = water && !tankEmpty(o);
     if (strcmp(o.cfg.type, "ventilo") == 0) want = vent;
+    if (strcmp(o.cfg.type, "chauffage") == 0) {
+      const float t = serre::freshValue(o.tempC, o.tempMs, now, MQTT_VALUE_MAX_AGE_MS);
+      want = serre::frostStep(kFrost, o.frost, t, sinceS);
+      // échéance de secours (minuterie), un peu après la fin de marche de frostStep
+      untilMs = serre::deadlineMs(now, FROST_MAX_ON_S + 5);
+    }
     const bool isOn = o.cmd.action != serre::Action::Off;
     if (want && !isOn) {
       serre::Command c;
       c.action = o.cfg.pwm ? serre::Action::Pwm : serre::Action::On;
       c.valeur = o.cfg.pwm ? 100.0f : NAN;
-      set(o, c, 0);
+      set(o, c, untilMs);
     } else if (!want && isOn) {
       off(o);
     }
@@ -234,15 +268,19 @@ void setup() {
   esp_timer_handle_t timer = nullptr;
   ESP_ERROR_CHECK(esp_timer_create(&args, &timer));
   ESP_ERROR_CHECK(esp_timer_start_periodic(timer, CUT_PERIOD_MS * 1000ULL));
+  controller.begin(millis());  // absent tant que son statut n'est pas reçu
   node.begin();
   char pattern[48];
-  for (int i = 0; i < kN; ++i) {  // deux abonnements par zone
+  for (int i = 0; i < kN; ++i) {  // trois abonnements par zone
     if (!firstOfZone(i)) continue;
     snprintf(pattern, sizeof pattern, "serre/%s/cmd/#", kPins[i].zone);
     node.subscribe(pattern, onCommand);
     snprintf(pattern, sizeof pattern, "serre/%s/capteur/niveau_cuve", kPins[i].zone);
-    node.subscribe(pattern, onTankLevel);
+    node.subscribe(pattern, onReading);
+    snprintf(pattern, sizeof pattern, "serre/%s/capteur/temperature", kPins[i].zone);
+    node.subscribe(pattern, onReading);
   }
+  node.subscribe(CONTROLLER_STATUS_TOPIC, onControllerStatus);
 }
 
 void loop() {
