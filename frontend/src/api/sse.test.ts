@@ -24,3 +24,16 @@ test("events split across chunks are reassembled", async () => {
     { type: "texte", texte: "jour" },
   ]);
 });
+
+test("an unreadable event is skipped, the stream goes on", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const events = [];
+  const s = stream(['data: {"type":"texte","texte":"a"}\n\ndata: {tronqué\n\n', 'data: {"type":"texte","texte":"b"}\n\n']);
+  for await (const e of parseSSE(s)) events.push(e);
+  expect(events).toEqual([
+    { type: "texte", texte: "a" },
+    { type: "texte", texte: "b" },
+  ]);
+  expect(warn).toHaveBeenCalledOnce();
+  warn.mockRestore();
+});

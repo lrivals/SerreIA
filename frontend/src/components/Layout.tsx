@@ -18,7 +18,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { api, ApiError, getToken, setToken } from "@/api/client";
 import { useAuth } from "@/api/hooks";
-import { useLive } from "@/live/LiveProvider";
+import { RECONNECT_EVENT, useLive } from "@/live/LiveProvider";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
@@ -78,6 +78,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <AuthButton />
           </div>
         </header>
+        <LiveBanner />
         <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
       </div>
     </div>
@@ -94,6 +95,35 @@ function LiveStatus() {
   );
 }
 
+/** Banner of the real time when it is lost (docs/18 U3): next attempt, or login needed. */
+function LiveBanner() {
+  const { connected, reconnect, unauthorized } = useLive();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!reconnect) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [reconnect]);
+  if (connected || (!reconnect && !unauthorized)) return null;
+  const wait = reconnect ? Math.max(0, Math.ceil((reconnect.at - now) / 1000)) : 0;
+  return (
+    <div role="status" className="flex items-center gap-3 border-b bg-muted px-4 py-1.5 text-xs text-muted-foreground">
+      {unauthorized ? (
+        <span>Temps réel interrompu : connexion requise.</span>
+      ) : (
+        <>
+          <span>
+            Hors ligne : reconnexion {wait > 0 ? `dans ${wait} s` : "en cours"} (essai {reconnect!.attempt}).
+          </span>
+          <button className="underline" onClick={() => window.dispatchEvent(new Event(RECONNECT_EVENT))}>
+            Réessayer
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function AuthButton() {
   const { data: auth } = useAuth();
   const qc = useQueryClient();
@@ -104,7 +134,7 @@ function AuthButton() {
     const onLogin = () => setOpen(true);
     const onAuth = () => {
       setTok(getToken());
-      qc.invalidateQueries({ queryKey: ["auth"] });
+      qc.invalidateQueries(); // with a password, the reads depend on the token too
     };
     window.addEventListener("serreia:login", onLogin);
     window.addEventListener("serreia:auth", onAuth);

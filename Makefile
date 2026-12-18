@@ -111,7 +111,7 @@ ingest:
 
 # HTTP API and web UI (docs/12): every route under /api, WS /ws/live, the built front on
 # the same port; agent (docs/11; `--agent none` without it). SERREIA_UI_PASSWORD protects
-# the writes.
+# the whole API and the WS, SERREIA_UPLOAD_TOKEN the upload of the captures (docs/18 A2).
 api:
 	$(PY) -m backend.api
 
