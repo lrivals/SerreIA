@@ -247,6 +247,24 @@ def parse_raison(raison: str | None) -> tuple[str | None, str | None]:
 
 NodeStatus = Literal["online", "offline"]
 
+Compteur = Annotated[int, Field(ge=0)]
+
+
+class Sante(_Message):
+    """`serre/<noeud>/sante`, retained (docs/18 A5): counters of a service since `depuis`, its
+    start. The controller fills the first group, the ingestion the second."""
+
+    depuis: AwareDatetime
+    ticks: Compteur | None = None  # ticks of the controller
+    erreurs: Compteur | None = None  # ticks with an error in at least one zone, or failed
+    duree_tick_s: float | None = Field(default=None, ge=0.0)  # last tick
+    recus: Compteur | None = None  # messages of the ingestion: valid
+    rejets: Compteur | None = None  # invalid
+    ecrits: Compteur | None = None  # rows written
+    perdus: Compteur | None = None  # rows dropped, buffer full (docs/18 D5)
+    file: Compteur | None = None  # rows waiting to be written
+
+
 _SCHEMAS: dict[TopicKind, type[_Message]] = {
     TopicKind.CAPTEUR: SensorReading,
     TopicKind.VISION: VisionResult,
@@ -254,6 +272,7 @@ _SCHEMAS: dict[TopicKind, type[_Message]] = {
     TopicKind.CMD: Command,
     TopicKind.ETAT: ActuatorState,
     TopicKind.DECISION: Decision,
+    TopicKind.SANTE: Sante,
 }
 
 
@@ -298,6 +317,7 @@ __all__ = [
     "PreuveVision",
     "Preuves",
     "RegleRef",
+    "Sante",
     "SanteEtat",
     "SensorReading",
     "VisionResult",

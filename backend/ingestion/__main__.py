@@ -7,6 +7,8 @@
 `--sim` runs the simulator and the controller in the same process on an in-memory bus,
 on the simulated clock (demo and tests without broker nor Pi). The daily consumption of
 the current and previous days is recomputed every hour (of simulated time with --sim).
+On a broker, the counters (received, rejected, written, lost, queue) are published every
+`SANTE_S` on `serre/backend-ingestion/sante`, retained: the API shows them (docs/18 A5).
 """
 
 import argparse
@@ -20,6 +22,8 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
+from common.mqtt import Sante, sante_topic
+
 from ..consumption import compute_day
 from ..db.models import Serre
 from ..db.seed import seed
@@ -30,6 +34,7 @@ log = logging.getLogger("backend.ingestion")
 
 NODE = "backend-ingestion"
 CONSUMPTION_PERIOD = timedelta(hours=1)
+SANTE_S = 10.0  # period of the counters on serre/backend-ingestion/sante
 
 
 class ConsumptionJob:
@@ -106,9 +111,15 @@ def run_broker(args, sessions) -> None:
     job = ConsumptionJob(sessions)
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    depuis, next_sante = datetime.now(UTC), 0.0
     try:
         while not stop.wait(1.0):
-            job.maybe_run(datetime.now(UTC))
+            now = datetime.now(UTC)
+            job.maybe_run(now)
+            if time.monotonic() >= next_sante:
+                next_sante = time.monotonic() + SANTE_S
+                sante = Sante(ts=now, depuis=depuis, **ingestor.compteurs())
+                client.publish(sante_topic(NODE), sante)
     except KeyboardInterrupt:
         pass
     finally:

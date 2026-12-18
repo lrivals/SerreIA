@@ -28,12 +28,17 @@ Life cycle (docs/10 §4): a proposal with `validation` gives a decision `propose
 controller or of the agent, or a manual action) runs at the next tick through
 `safety.check`, and is published again under the same id, `executee` or
 `bloquee_securite`; `rejetee` forgets the proposal.
+
+Health (docs/18 A5): after every tick the service publishes its counters (ticks, ticks in
+error, duration of the last tick) on `serre/pi-controller/sante`, retained. The `status`
+stays the bare `online` / `offline` that the actuator nodes read (docs/18 C4).
 """
 
 import argparse
 import logging
 import signal
 import threading
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -46,6 +51,7 @@ from common.mqtt import (
     Alert,
     CaptureRequest,
     Decision,
+    Sante,
     TopicKind,
     alert_topic,
     capture_topic,
@@ -53,6 +59,7 @@ from common.mqtt import (
     decision_topic,
     decode,
     parse_topic,
+    sante_topic,
 )
 
 from . import risk, safety
@@ -95,6 +102,10 @@ class Controller:
         self.erreurs: dict[str, int] = {}  # zone -> failed ticks in a row
         self.failed: set[str] = set()  # zones with an error in the current tick
         self.tick_ok = True  # last tick: at least one zone went through (watchdog)
+        self.depuis: datetime | None = None  # first tick (docs/18 A5)
+        self.ticks = 0
+        self.ticks_erreur = 0  # ticks with an error in a zone, or failed as a whole
+        self.duree_tick_s: float | None = None
         gh = self.greenhouse
         self.state.tz = ZoneInfo(gh.cfg.fuseau)
         self.state.lux_to_ppfd = gh.cfg.lumiere.lux_vers_ppfd
@@ -145,6 +156,9 @@ class Controller:
 
     def tick(self, now: datetime | None = None) -> list[tuple[str, object]]:
         now = now or datetime.now(UTC)
+        t0 = time.perf_counter()
+        self.depuis = self.depuis or now
+        self.ticks += 1
         with self.lock:
             gh = self.greenhouse
             self.failed = set()
@@ -170,11 +184,18 @@ class Controller:
             out += self._execute(gh, ctxs, proposals, now)
             out += self._errors([z.id for z in gh.cfg.zones], now)
             self.tick_ok = len(self.failed) < len(gh.cfg.zones)
+            self.ticks_erreur += bool(self.failed)
         for topic, message in out:
             if self.publisher is not None:
                 self.publisher.publish(topic, message)
         self.published += out
+        self.duree_tick_s = time.perf_counter() - t0
         return out
+
+    def sante(self, now: datetime) -> Sante:
+        """Counters published on `serre/pi-controller/sante` (docs/18 A5)."""
+        return Sante(ts=now, depuis=self.depuis or now, ticks=self.ticks,
+                     erreurs=self.ticks_erreur, duree_tick_s=self.duree_tick_s)  # fmt: skip
 
     @contextmanager
     def _guard(self, zone: str, step: str):
@@ -518,12 +539,15 @@ def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     try:
         while not stop.wait(args.periode):
+            ok = False
             try:
                 ctl.tick()
+                ok = ctl.tick_ok
             except Exception:  # no watchdog: systemd restarts a controller stuck like this
                 log.exception("cycle du contrôleur en échec")
-                continue
-            if ctl.tick_ok:
+                ctl.ticks_erreur += 1
+            pub.publish(sante_topic(NODE), ctl.sante(datetime.now(UTC)))
+            if ok:
                 sd_notify("WATCHDOG=1")
     except KeyboardInterrupt:
         pass
