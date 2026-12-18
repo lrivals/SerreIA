@@ -18,6 +18,7 @@ uv venv --system-site-packages        # picamera2 et hailo_platform viennent d'a
 uv sync --extra edge --extra controle
 sudo cp edge/systemd/serreia-*.service /etc/systemd/system/
 sudo install -D -m 600 backend/mosquitto/credentials.env /etc/serreia/mqtt.env  # broker authentifié (docs/05 §6)
+echo 'SERREIA_UPLOAD_TOKEN=…' | sudo tee -a /etc/serreia/mqtt.env  # même valeur que l'API (docs/18 A2)
 sudo systemctl daemon-reload
 sudo systemctl enable --now mosquitto serreia-camera serreia-vision-alerts serreia-controller
 ```
