@@ -282,7 +282,7 @@ Ces étapes se placent **après G2** ([07](07-roadmap.md)) : elles réutilisent 
 | Élément | Fichiers |
 |---|---|
 | Atlas et catalogue | `tools/construire_atlas.py` (`make sprites`), `sprites-src/sprites.json` v1.3, `tests/test_construire_atlas.py`, `tests/test_decouper_sprites.py` |
-| `disposition` | colonne JSON sur `zone`, `emplacement`, `capteur`, `actionneur`, `camera`, `cuve` ; `init_db` ajoute les colonnes manquantes d'une base existante (`add_missing_columns`, en attendant Alembic) ; modèle `Disposition` (`backend/api/crud.py`) dans les `*In` / `*Patch` ; jamais exporté dans `serre.yaml` |
+| `disposition` | colonne JSON sur `zone`, `emplacement`, `capteur`, `actionneur`, `camera`, `cuve` ; une base créée avant Alembic reçoit la colonne au démarrage (révision initiale, [09 §7](09-modele-gestion-serre.md#7-persistance)) ; modèle `Disposition` (`backend/api/crud.py`) dans les `*In` / `*Patch` ; jamais exporté dans `serre.yaml` |
 | Page | `frontend/src/game/SerreJeu.tsx` (route `/jeu`, chargée à la demande), `PhaserVue.tsx`, `donnees.ts` (API ou démo) |
 | Pur et testé | `monde.ts` (données → tuiles, entités, cases bloquées, disposition par défaut), `mapping.ts`, `tasks/fileTaches.ts`, `rejeu.ts` |
 | Phaser | `scenes/Chargement.ts`, `scenes/Serre.ts` (sol, murs, objets réconciliés, ambiance, caméra, clics), `scenes/Construction.ts` (grille, fantôme, glisser, rectangle de zone), `entities/Jardinier.ts` (A* easystarjs), `entities/Objet.ts` |

@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 
+from backend.db.models import Base
 from backend.db.seed import seed
 from backend.db.session import init_db, make_engine, make_sessions
 from edge.controller.config import load_greenhouse
@@ -16,3 +17,11 @@ def seeded_db(url: str = "sqlite://", now: datetime = T0):
     with sessions.begin() as s:
         seed(s, load_greenhouse(), now)
     return engine, sessions
+
+
+def drop_db(engine) -> None:
+    """Empty a test database (PostgreSQL of `SERREIA_TEST_PG`): the tables of the models and
+    the Alembic version, so that the next `init_db` starts from scratch."""
+    Base.metadata.drop_all(engine)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")
