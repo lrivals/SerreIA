@@ -48,9 +48,10 @@ export function authHeaders(): Record<string, string> {
   return t ? { Authorization: `Bearer ${t}` } : {};
 }
 
+/** `ok`: error statuses whose body is the answer all the same (503 of `GET /api/health`). */
 export async function api<T = unknown>(
   path: string,
-  init: { method?: string; body?: unknown; params?: Record<string, unknown> } = {},
+  init: { method?: string; body?: unknown; params?: Record<string, unknown>; ok?: number[] } = {},
 ): Promise<T> {
   const url = new URL(`/api${path}`, window.location.origin);
   for (const [k, v] of Object.entries(init.params ?? {})) {
@@ -68,7 +69,7 @@ export async function api<T = unknown>(
   });
   if (res.status === 204) return undefined as T;
   const body = await res.json().catch(() => null);
-  if (!res.ok) {
+  if (!res.ok && !init.ok?.includes(res.status)) {
     if (res.status === 401) window.dispatchEvent(new Event("serreia:login"));
     throw new ApiError(res.status, detailOf(body, res.status));
   }

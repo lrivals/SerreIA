@@ -49,6 +49,7 @@
 | `serre/<zone>/cmd/capture` | controller / dashboard | 1 | non | capture d'image à la demande ([05 §3](05-edge-deploiement.md#3-service-caméra--edgecamera_servicepy)) |
 | `serre/<zone>/etat/<actionneur>` | ESP32 | 1 | oui | état réel de l'actionneur |
 | `serre/<noeud>/status` | ESP32 (LWT) | 1 | oui | `online` / `offline` |
+| `serre/<noeud>/sante` | contrôleur, ingestion | 0 | oui | compteurs du service (`Sante` : cycles, erreurs, durée du cycle ; reçus, rejets, écrits, perdus, file), lus par `GET /api/health` ([18 A5](18-ameliorations-logicielles.md#a5--santé-et-métriques-p1)) ; ni ingérés ni relayés à l'UI |
 | `serre/<zone>/decision` | controller / backend | 1 | non | décision et ses preuves, publiée avant les commandes — cf. [10 §2](10-decisions-tracabilite.md#2-enregistrement-decision) ; le backend publie les décisions validées (`validee`), que le contrôleur exécute via `safety.py` ([10 §4](10-decisions-tracabilite.md#4-cycle-de-vie)) |
 
 `<zone>` : `z1`, `z2`… ; `<type>` : `temperature`, `humidite`, `co2`, `lux`, `ph`, `ec`, `temp_eau`, `niveau_cuve`, `pression` (hPa, BMP280), `presence` (nombre de cibles 0–3, HLK-LD2450), `humidite_sol` (%, sondes capacitives, avec `emplacement`). Plages physiques et unités : `common/mqtt/ranges.py`.
@@ -100,7 +101,7 @@ En phase 1 (classifieur seul), `detections` contient un seul élément avec `bbo
 { "ts": "...", "niveau": "warning", "message": "pH hors plage", "source": "controller" }
 { "ts": "...", "action": "pwm", "valeur": 60 }
 ```
-`niveau` ∈ `info | warning | critique`. Le payload de `status` est la chaîne brute `online` ou `offline`.
+`niveau` ∈ `info | warning | critique`. Le payload de `status` est la chaîne brute `online` ou `offline`. Il le reste : les nœuds actionneurs s'y abonnent (mode dégradé, [18 C4](18-ameliorations-logicielles.md)) ; les compteurs d'un service passent par `sante`.
 
 Implémentation de référence : [`common/mqtt/`](../common/mqtt/) (`parse_topic`, `encode`, `decode`), testée par `tests/test_mqtt_contract.py`.
 

@@ -3729,6 +3729,37 @@
      }
     }
    }
+  },
+  "/api/health": {
+   "get": {
+    "tags": [
+     "systeme"
+    ],
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Health"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Service Unavailable",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Health"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -3976,6 +4007,106 @@
      "chauffage"
     ],
     "title": "Actuator"
+   },
+   "AgentSante": {
+    "properties": {
+     "disponible": {
+      "type": "boolean",
+      "title": "Disponible"
+     },
+     "modele": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Modele"
+     },
+     "tokens_24h": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tokens 24H"
+     },
+     "budget_jour": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budget Jour"
+     }
+    },
+    "type": "object",
+    "required": [
+     "disponible"
+    ],
+    "title": "AgentSante"
+   },
+   "BaseSante": {
+    "properties": {
+     "ok": {
+      "type": "boolean",
+      "title": "Ok"
+     },
+     "erreur": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Erreur"
+     }
+    },
+    "type": "object",
+    "required": [
+     "ok"
+    ],
+    "title": "BaseSante"
+   },
+   "BrokerSante": {
+    "properties": {
+     "mode": {
+      "type": "string",
+      "enum": [
+       "broker",
+       "simulation",
+       "interne",
+       "aucun"
+      ],
+      "title": "Mode"
+     },
+     "connecte": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Connecte"
+     }
+    },
+    "type": "object",
+    "required": [
+     "mode"
+    ],
+    "title": "BrokerSante"
    },
    "CameraIn": {
     "properties": {
@@ -4362,6 +4493,98 @@
     "type": "object",
     "title": "ContenantPatch"
    },
+   "ControleurSante": {
+    "properties": {
+     "status": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "online",
+         "offline"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "ts": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ts"
+     },
+     "age_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Age S"
+     },
+     "depuis": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Depuis"
+     },
+     "ticks": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ticks"
+     },
+     "erreurs": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Erreurs"
+     },
+     "duree_tick_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Duree Tick S"
+     }
+    },
+    "type": "object",
+    "required": [
+     "status"
+    ],
+    "title": "ControleurSante"
+   },
    "CuveIn": {
     "properties": {
      "id": {
@@ -4716,6 +4939,151 @@
     "type": "object",
     "title": "HTTPValidationError"
    },
+   "Health": {
+    "properties": {
+     "ok": {
+      "type": "boolean",
+      "title": "Ok"
+     },
+     "problemes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Problemes"
+     },
+     "maintenant": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Maintenant"
+     },
+     "base": {
+      "$ref": "#/components/schemas/BaseSante"
+     },
+     "broker": {
+      "$ref": "#/components/schemas/BrokerSante"
+     },
+     "noeuds": {
+      "items": {
+       "$ref": "#/components/schemas/NoeudSante"
+      },
+      "type": "array",
+      "title": "Noeuds"
+     },
+     "controleur": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ControleurSante"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "ingestion": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/IngestionSante"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "simulation": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SimulationSante"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "agent": {
+      "$ref": "#/components/schemas/AgentSante"
+     }
+    },
+    "type": "object",
+    "required": [
+     "ok",
+     "problemes",
+     "maintenant",
+     "base",
+     "broker",
+     "noeuds",
+     "controleur",
+     "ingestion",
+     "simulation",
+     "agent"
+    ],
+    "title": "Health"
+   },
+   "IngestionSante": {
+    "properties": {
+     "source": {
+      "type": "string",
+      "enum": [
+       "processus",
+       "mqtt"
+      ],
+      "title": "Source"
+     },
+     "ts": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ts"
+     },
+     "age_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Age S"
+     },
+     "recus": {
+      "type": "integer",
+      "title": "Recus"
+     },
+     "rejets": {
+      "type": "integer",
+      "title": "Rejets"
+     },
+     "ecrits": {
+      "type": "integer",
+      "title": "Ecrits"
+     },
+     "perdus": {
+      "type": "integer",
+      "title": "Perdus"
+     },
+     "file": {
+      "type": "integer",
+      "title": "File"
+     }
+    },
+    "type": "object",
+    "required": [
+     "source",
+     "recus",
+     "rejets",
+     "ecrits",
+     "perdus",
+     "file"
+    ],
+    "title": "IngestionSante"
+   },
    "Login": {
     "properties": {
      "mot_de_passe": {
@@ -4828,6 +5196,73 @@
      "message"
     ],
     "title": "Message"
+   },
+   "NoeudSante": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "online",
+         "offline"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "en_ligne": {
+      "type": "boolean",
+      "title": "En Ligne"
+     },
+     "dernier_message": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dernier Message"
+     },
+     "age_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Age S"
+     },
+     "zones": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Zones"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "status",
+     "en_ligne",
+     "dernier_message",
+     "age_s",
+     "zones"
+    ],
+    "title": "NoeudSante"
    },
    "Periode": {
     "properties": {
@@ -5332,6 +5767,41 @@
     },
     "type": "object",
     "title": "SerrePatch"
+   },
+   "SimulationSante": {
+    "properties": {
+     "en_marche": {
+      "type": "boolean",
+      "title": "En Marche"
+     },
+     "t": {
+      "type": "string",
+      "format": "date-time",
+      "title": "T"
+     },
+     "accel": {
+      "type": "number",
+      "title": "Accel"
+     },
+     "erreur": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Erreur"
+     }
+    },
+    "type": "object",
+    "required": [
+     "en_marche",
+     "t",
+     "accel"
+    ],
+    "title": "SimulationSante"
    },
    "Upload": {
     "properties": {

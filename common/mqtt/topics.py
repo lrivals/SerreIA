@@ -53,6 +53,7 @@ class TopicKind(StrEnum):
     ETAT = "etat"
     STATUS = "status"
     DECISION = "decision"
+    SANTE = "sante"  # counters of a service, apart from the bare `status` (docs/18 A5)
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,7 @@ TOPIC_POLICY: dict[TopicKind, TopicPolicy] = {
     TopicKind.ETAT: TopicPolicy(qos=1, retain=True),
     TopicKind.STATUS: TopicPolicy(qos=1, retain=True),
     TopicKind.DECISION: TopicPolicy(qos=1, retain=False),
+    TopicKind.SANTE: TopicPolicy(qos=0, retain=True),
 }
 
 SUBSCRIPTIONS: dict[TopicKind, str] = {
@@ -80,6 +82,9 @@ SUBSCRIPTIONS: dict[TopicKind, str] = {
     TopicKind.STATUS: f"{ROOT}/+/status",
     TopicKind.DECISION: f"{ROOT}/+/decision",
 }
+# Not in SUBSCRIPTIONS: neither stored by the ingestion nor relayed to the UI, only read by
+# the API for `GET /api/health` (docs/18 A5).
+SANTE_SUBSCRIPTION = f"{ROOT}/+/{TopicKind.SANTE}"
 
 
 @dataclass(frozen=True)
@@ -133,6 +138,12 @@ def status_topic(node: str) -> str:
     return f"{ROOT}/{_check_id(node, 'node id')}/status"
 
 
+def sante_topic(node: str) -> str:
+    """Retained counters of a service (controller, ingestion), JSON `Sante`. The `status` of
+    the node stays the bare `online` / `offline` that the actuator nodes read (docs/18 C4)."""
+    return f"{ROOT}/{_check_id(node, 'node id')}/{TopicKind.SANTE}"
+
+
 def parse_topic(topic: str) -> ParsedTopic:
     """Parse and validate a contract topic; raise ValueError if it is not one."""
     parts = topic.split("/")
@@ -141,8 +152,8 @@ def parse_topic(topic: str) -> ParsedTopic:
 
     if len(parts) == 3:
         scope, kind = parts[1], parts[2]
-        if kind == TopicKind.STATUS:
-            return ParsedTopic(TopicKind.STATUS, _check_id(scope, "node id"))
+        if kind in (TopicKind.STATUS, TopicKind.SANTE):
+            return ParsedTopic(TopicKind(kind), _check_id(scope, "node id"))
         if kind in (TopicKind.ALERTE, TopicKind.DECISION):
             return ParsedTopic(TopicKind(kind), _check_zone(scope))
         raise ValueError(f"not a contract topic: {topic!r}")

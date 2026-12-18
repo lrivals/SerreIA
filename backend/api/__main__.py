@@ -10,7 +10,8 @@ python -m backend.api --agent none           # without the conversational agent 
 python -m backend.api --openapi frontend/src/api/openapi.json   # schema for the front
 
 The UI is served on the same port once built (`make front-build`). `SERREIA_UI_PASSWORD`
-protects the whole API and the WS (docs/12 §1, docs/18 A2), `SERREIA_UPLOAD_TOKEN` the
+protects the whole API and the WS (docs/12 §1, docs/18 A2) but `GET /healthz` (systemd,
+deployment) and `GET /metrics` from the machine itself (docs/18 A5); `SERREIA_UPLOAD_TOKEN` the
 upload of the captures by the Pi, `SERREIA_IMAGES_QUOTA_MO` caps their disk space (5 Go by
 default, 0: no limit). `--install` / `--rsync`: where `POST /api/config/publier` installs
 serre.yaml (local controller, Pi).
@@ -100,7 +101,7 @@ def main() -> None:
         pub, clock = runner.publisher, runner.clock
     agent = _agent(sessions, pub, clock) if args.agent == "claude" else None
     try:
-        app = create_app(sessions, pub, clock=clock, agent=agent, settings=settings)
+        app = create_app(sessions, pub, clock=clock, agent=agent, settings=settings, sim=runner)
         uvicorn.run(app, host=args.http_host, port=args.http_port)
     finally:
         if runner is not None:
