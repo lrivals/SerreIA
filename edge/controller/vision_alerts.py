@@ -270,7 +270,7 @@ def main() -> None:
         print(f"{len(alerts)} alerte(s)")
         return
 
-    pub = make_publisher(args.mqtt, SOURCE.replace("_", "-"), args.host, args.port)
+    pub = make_publisher(args.mqtt, SOURCE.replace("_", "-"), args.host, args.port, role="camera")
 
     def handle(topic: str, payload: bytes) -> None:
         if out := alerter.on_message(topic, payload):

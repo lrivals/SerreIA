@@ -71,6 +71,25 @@ def test_proposal_waits_then_runs_once_validated():
     assert not decisions(ctl.tick(LAST + minutes(3)))
 
 
+def test_validated_rule_decision_must_be_a_proposal_of_the_controller():
+    """docs/18 M2: a forged `validee` of a rule is ignored, and a validated proposal runs
+    with the orders the controller proposed, not those of the message."""
+    ctl, bus = controller()
+    d, _ = virus(ctl)
+    forged = d.model_copy(update=dict(id="dec-20260715-1220-z1-faux", niveau=0))
+    answer(bus, forged, "validee", ordres=[Ordre(cible="actionneur:chauffage", action="on")])
+    out = ctl.tick(LAST + minutes(1))
+    assert not [m for m in decisions(out) if m.id == forged.id]
+    assert not [t for t, _ in out if "/cmd/" in t]
+
+    answer(bus, d, "validee", ordres=[Ordre(cible="actionneur:chauffage", action="on")])
+    out = ctl.tick(LAST + minutes(2))
+    (done,) = decisions(out)
+    assert done.id == d.id and done.statut == "executee"
+    assert done.ordres == [Ordre(cible="plante:z1-A1", action="isolee")]
+    assert not [t for t, _ in out if t.endswith("/cmd/chauffage")]
+
+
 def test_rejected_proposal_is_not_proposed_again_while_the_condition_holds():
     ctl, bus = controller()
     d, _ = virus(ctl)

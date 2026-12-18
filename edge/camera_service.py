@@ -222,7 +222,7 @@ def main() -> None:
     a = cfg.archive
     archive = Archive(cfg.resolve(a.dir), a.retention_jours, a.cote_max_px, a.qualite_jpeg)
     publisher = make_publisher(args.mqtt, cfg.noeud, cfg.mqtt.host, cfg.mqtt.port,
-                               cfg.mqtt.keepalive_s)  # fmt: skip
+                               cfg.mqtt.keepalive_s, role="camera")  # fmt: skip
     service = CameraService(cfg, pipeline, publisher, cameras, archive)
     uploader = None
     if cfg.upload.url:

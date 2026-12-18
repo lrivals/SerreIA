@@ -15,6 +15,8 @@ RestartSec=10
 WatchdogSec=120
 TimeoutStartSec=180
 Environment=PYTHONUNBUFFERED=1
+# Comptes MQTT (docs/18 M2, tools/mqtt_passwords.py) ; absent : broker anonyme.
+EnvironmentFile=-/etc/serreia/mqtt.env
 StandardOutput=journal
 StandardError=journal
 

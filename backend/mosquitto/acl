@@ -1,0 +1,76 @@
+# ACL of the broker (docs/18 M2), used by backend/mosquitto.conf (acl_file).
+# One account per role; topics of the contract: common/mqtt/topics.py (docs/01 §2).
+# Anything not granted here is denied: a denied publication is dropped by the broker.
+# The passwords: python -m tools.mqtt_passwords (backend/mosquitto/passwd, not versioned).
+#
+# The status topic is named after the client id (serre/<client id>/status, LWT), so each
+# account is granted the status of the client ids it uses (edge/publisher.py).
+
+# Controller of the Pi (edge/controller): the only writer of the commands.
+user controleur
+topic read serre/#
+topic write serre/+/cmd/#
+topic write serre/+/decision
+topic write serre/+/alerte
+topic write serre/pi-controller/status
+
+# API of the server (backend/api): decisions answered by the user (validee, rejetee),
+# manual decisions born validee and the agent's (docs/10 §4). It publishes no command.
+user api
+topic read serre/#
+topic write serre/+/decision
+topic write serre/backend-api/status
+
+# Ingestion into TimescaleDB (backend/ingestion): reads everything, writes only its status.
+user ingestion
+topic read serre/#
+topic write serre/backend-ingestion/status
+
+# Camera chain of the Pi: edge/camera_service.py (node `pi-serre` of edge/config.yaml) and
+# edge/controller/vision_alerts.py. The LEDs are switched off during a capture
+# (led.mode couper): cmd/led only, no other command.
+user camera
+topic read serre/+/cmd/capture
+topic read serre/+/etat/led
+topic read serre/+/vision/+
+topic read serre/+/capteur/humidite
+topic write serre/+/vision/+
+topic write serre/+/alerte
+topic write serre/+/cmd/led
+topic write serre/pi-serre/status
+topic write serre/vision-alerts/status
+
+# ESP32 nodes (firmware/platformio.ini, edge/controller/serre.yaml): the account is the node
+# id, which is also the client id. The zone is not in the account name, so the topics of
+# each node are listed below; its status topic is the pattern at the end.
+
+# z1, air
+user esp32-01
+topic write serre/z1/capteur/#
+
+# z1, soil
+user esp32-02
+topic write serre/z1/capteur/#
+
+# z2, nutrient solution
+user esp32-03
+topic write serre/z2/capteur/#
+
+# z1, actuators: commands of its zone, tank level (pump guard), states
+user esp32-04
+topic read serre/z1/cmd/#
+topic read serre/z1/capteur/niveau_cuve
+topic write serre/z1/etat/#
+
+# z2, air
+user esp32-05
+topic write serre/z2/capteur/#
+
+# z2, actuators
+user esp32-06
+topic read serre/z2/cmd/#
+topic read serre/z2/capteur/niveau_cuve
+topic write serre/z2/etat/#
+
+# Every account: its own status, when the account name is the client id (ESP32 nodes).
+pattern write serre/%u/status

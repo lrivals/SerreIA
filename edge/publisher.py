@@ -2,7 +2,9 @@
 
 import json
 import logging
-from collections.abc import Callable
+import os
+import re
+from collections.abc import Callable, Mapping
 from typing import Protocol
 
 from common.mqtt import TOPIC_POLICY, encode, parse_topic, status_topic
@@ -113,15 +115,52 @@ class LoopbackPublisher:
         self.publish(status_topic(self.node), "offline")
 
 
+def credentials(
+    role: str | None = None, env: Mapping[str, str] = os.environ
+) -> tuple[str, str | None] | None:
+    """(user, password) of a service on the broker (docs/18 M2, backend/mosquitto/acl).
+
+    `SERREIA_MQTT_<ROLE>_PASSWORD` (user `SERREIA_MQTT_<ROLE>_USER`, default the role) when
+    set, so that one credentials.env serves every service of a machine; else
+    `SERREIA_MQTT_USER` / `SERREIA_MQTT_PASSWORD`; else None: anonymous (development broker).
+    """
+    if role:
+        prefix = "SERREIA_MQTT_" + re.sub(r"[^A-Z0-9]", "_", role.upper())
+        if env.get(prefix + "_PASSWORD"):
+            return env.get(prefix + "_USER") or role, env[prefix + "_PASSWORD"]
+    if env.get("SERREIA_MQTT_USER"):
+        return env["SERREIA_MQTT_USER"], env.get("SERREIA_MQTT_PASSWORD") or None
+    return None
+
+
+def configure(client, role: str | None = None, env: Mapping[str, str] = os.environ) -> None:
+    """Account and TLS of a paho client, from the environment (`credentials`;
+    `SERREIA_MQTT_CA`: CA of the broker's certificate, tools/mqtt_certs.sh, port 8883)."""
+    if (creds := credentials(role, env)) is not None:
+        client.username_pw_set(*creds)
+        log.info("MQTT : compte %s", creds[0])
+    if ca := env.get("SERREIA_MQTT_CA"):
+        client.tls_set(ca_certs=ca)
+
+
 class MqttPublisher:
     """paho-mqtt 2 client: QoS / retain from the contract, LWT `status = offline`,
-    `online` published at every (re)connection, subscriptions restored on reconnect."""
+    `online` published at every (re)connection, subscriptions restored on reconnect.
+    `role`: account on the broker (`credentials`), anonymous without one."""
 
-    def __init__(self, node: str, host: str = "localhost", port: int = 1883, keepalive: int = 60):
+    def __init__(
+        self,
+        node: str,
+        host: str = "localhost",
+        port: int = 1883,
+        keepalive: int = 60,
+        role: str | None = None,
+    ):
         import paho.mqtt.client as mqtt
 
         self.node, self.handlers = node, {}
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=node)
+        configure(self.client, role)
         self.client.will_set(status_topic(node), encode("offline"), qos=1, retain=True)
         self.client.on_connect = self._on_connect
         self.client.on_message = self._on_message
@@ -166,7 +205,9 @@ class MqttPublisher:
         self.client.disconnect()
 
 
-def make_publisher(mode: str, node: str, host: str, port: int, keepalive: int = 60) -> Publisher:
+def make_publisher(
+    mode: str, node: str, host: str, port: int, keepalive: int = 60, role: str | None = None
+) -> Publisher:
     if mode == "none":
         return DryRunPublisher(node)
-    return MqttPublisher(node, host, port, keepalive)
+    return MqttPublisher(node, host, port, keepalive, role)

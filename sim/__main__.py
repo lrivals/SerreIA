@@ -87,9 +87,13 @@ def main() -> None:
     controller = None
     if args.avec_controleur:
         from edge.controller.config import DEFAULT_CONFIG
-        from edge.controller.service import NODE, build
+        from edge.controller.service import NODE, ROLE, build
 
-        cpub = LoopbackPublisher(NODE, bus) if bus else MqttPublisher(NODE, args.host, args.port)
+        cpub = (
+            LoopbackPublisher(NODE, bus)
+            if bus
+            else MqttPublisher(NODE, args.host, args.port, role=ROLE)
+        )
         controller = build(args.config or DEFAULT_CONFIG, cpub)
     if bus is not None:
         log = logging.getLogger("bus")

@@ -6,6 +6,8 @@
 #
 # Grafana: http://localhost:3000 (admin / serreia), dashboard "Serre" provisioned.
 # Drop `--profile broker` when mosquitto already runs on the PC (apt) or on the Pi.
+# The broker is anonymous by default (mosquitto.dev.conf); with accounts and ACL (docs/18 M2):
+#   python -m tools.mqtt_passwords && SERREIA_MOSQUITTO_CONF=mosquitto.conf make stack-up
 
 services:
   timescaledb:
@@ -44,7 +46,8 @@ services:
     profiles: ["broker"]
     ports: ["1883:1883"]
     volumes:
-      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./${SERREIA_MOSQUITTO_CONF:-mosquitto.dev.conf}:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto:/mosquitto/config/serreia:ro
       - mosquitto-data:/mosquitto/data
     restart: unless-stopped
 

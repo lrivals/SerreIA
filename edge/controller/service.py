@@ -67,9 +67,10 @@ from .vision_rules import VisionRules
 log = logging.getLogger("controller")
 
 NODE = "pi-controller"
+ROLE = "controleur"  # account on the broker (backend/mosquitto/acl)
 PENDING_TIMEOUT = timedelta(seconds=120)  # an unconfirmed command is re-sent after this
 MAX_ERREURS = 3  # failed ticks in a row of a zone before the alert
-MAX_DONE = 1000  # ids of validated decisions already run, kept against redelivery
+MAX_DONE = 1000  # ids kept: validated decisions already run (redelivery), proposals issued
 
 
 @dataclass
@@ -86,6 +87,7 @@ class Controller:
         self.alerts: dict[str, tuple[str, str | None]] = {}  # key -> (zone, end message)
         self.latched: set[str] = set()  # Proposal.key already acted on (docs/10 §5)
         self.proposals: dict[str, Decision] = {}  # id -> decision `proposee` waiting
+        self.issued: dict[str, Decision] = {}  # id -> every recent `proposee`, even expired
         self.validated: list[Decision] = []  # received `validee`, run at the next tick
         self.done: dict[str, None] = {}  # ids of validated decisions already run
         self.lock = threading.Lock()
@@ -114,8 +116,22 @@ class Controller:
                 log.warning("message ignoré %s : %s", topic, e)
 
     def on_decision(self, d: Decision) -> None:
-        """Answers of the user or the agent; the controller's own messages are ignored."""
+        """Answers of the user or the agent; the controller's own messages are ignored.
+
+        A `validee` decision of a rule (numeric `niveau`) runs only if this controller
+        proposed it, with the orders and the deadline it proposed, not the received ones
+        (docs/18 M2). Manual and agent decisions are born `validee` in the API, the only
+        other account allowed to publish decisions (backend/mosquitto/acl).
+        """
         if d.statut == "validee" and d.id not in self.done:
+            if isinstance(d.niveau, int):
+                own = self.issued.get(d.id)
+                if own is None:
+                    log.warning(
+                        "décision validée %s ignorée : non proposée par le contrôleur", d.id
+                    )
+                    return
+                d = own.model_copy(update=dict(statut="validee", explication=d.explication))
             self.validated.append(d)
         elif d.statut in ("rejetee", "expiree"):
             self.proposals.pop(d.id, None)
@@ -394,6 +410,9 @@ class Controller:
             expire = now + timedelta(seconds=gh.regles.expiration_s)
             d = self.factory.decision(p, now, gh.version, labels, "proposee", None, ordres, expire)
             self.proposals[d.id] = d
+            self.issued[d.id] = d
+            while len(self.issued) > MAX_DONE:
+                del self.issued[next(iter(self.issued))]
             out.append((decision_topic(p.zone), d))
             log.info("%s [proposee] %s", d.id, d.explication)
         if alert is not None:
@@ -489,7 +508,7 @@ def main() -> None:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
-    pub = make_publisher(args.mqtt, NODE, args.host, args.port)
+    pub = make_publisher(args.mqtt, NODE, args.host, args.port, role=ROLE)
     ctl = build(args.config, pub)
     ctl.subscribe()
     sd_notify("READY=1")
