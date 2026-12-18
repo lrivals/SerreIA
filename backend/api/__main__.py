@@ -89,7 +89,7 @@ def main() -> None:
     if args.mqtt == "broker":
         from edge.publisher import MqttPublisher
 
-        pub = MqttPublisher(NODE, args.host, args.port)
+        pub = MqttPublisher(NODE, args.host, args.port, role="api")
     elif args.mqtt == "sim":
         runner = _simulation(sessions, args)
         pub, clock = runner.publisher, runner.clock

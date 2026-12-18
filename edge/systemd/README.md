@@ -17,6 +17,7 @@ sudo apt install mosquitto mosquitto-clients hailo-all python3-picamera2
 uv venv --system-site-packages        # picamera2 et hailo_platform viennent d'apt
 uv sync --extra edge --extra controle
 sudo cp edge/systemd/serreia-*.service /etc/systemd/system/
+sudo install -D -m 600 backend/mosquitto/credentials.env /etc/serreia/mqtt.env  # broker authentifié (docs/05 §6)
 sudo systemctl daemon-reload
 sudo systemctl enable --now mosquitto serreia-camera serreia-vision-alerts serreia-controller
 ```

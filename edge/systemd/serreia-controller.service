@@ -13,6 +13,8 @@ Restart=always
 RestartSec=10
 WatchdogSec=60
 Environment=PYTHONUNBUFFERED=1
+# Comptes MQTT (docs/18 M2, tools/mqtt_passwords.py) ; absent : broker anonyme.
+EnvironmentFile=-/etc/serreia/mqtt.env
 
 [Install]
 WantedBy=multi-user.target

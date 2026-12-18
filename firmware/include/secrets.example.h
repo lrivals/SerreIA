@@ -5,7 +5,7 @@
 #define WIFI_PASSWORD "changeme"
 #define MQTT_HOST "192.168.1.10"  // le Pi (mosquitto)
 #define MQTT_PORT 1883
-#define MQTT_USER ""              // vide : sans authentification
+#define MQTT_USER ""              // vide : sans authentification ; sinon l'id du nœud (docs/05 §6)
 #define MQTT_PASSWORD ""
 // Obligatoire, 12 caractères au moins, sans valeur par défaut : la compilation échoue sinon.
 // #define OTA_PASSWORD ""

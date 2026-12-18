@@ -19,6 +19,8 @@ set -euo pipefail
 
 SERVICES=(serreia-controller serreia-camera serreia-vision-alerts)
 STATUS_TOPIC=serre/pi-controller/status
+# Compte MQTT de lecture (docs/18 M2) : SERREIA_MQTT_USER / SERREIA_MQTT_PASSWORD, sinon anonyme.
+MQTT_AUTH=(${SERREIA_MQTT_USER:+-u "$SERREIA_MQTT_USER" -P "${SERREIA_MQTT_PASSWORD:-}"})
 MODELS=edge/models
 STATE=edge/.deploy                # version précédente : tag ou commit, puis modèle
 ATTENTE_S=${ATTENTE_S:-90}        # délai pour que tout soit actif
@@ -77,7 +79,7 @@ redemarrer() {  # vrai si tout est actif, le reste, et si le contrôleur est en 
     sleep "$STABLE_S"
     tous_actifs || { echo "un service s'est arrêté après son démarrage" >&2; return 1; }
     # Le statut est retenu : `offline` (dernière volonté) si le contrôleur est tombé.
-    until [[ $(mosquitto_sub -h localhost -t "$STATUS_TOPIC" -C 1 -W 5 2>/dev/null) == online ]]; do
+    until [[ $(mosquitto_sub -h localhost "${MQTT_AUTH[@]}" -t "$STATUS_TOPIC" -C 1 -W 5 2>/dev/null) == online ]]; do
         ((SECONDS < fin)) || { echo "contrôleur absent de MQTT ($STATUS_TOPIC)" >&2; return 1; }
         sleep 1
     done

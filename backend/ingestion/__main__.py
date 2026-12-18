@@ -101,7 +101,7 @@ def run_broker(args, sessions) -> None:
 
     ingestor = Ingestor(sessions)
     ingestor.start()
-    client = MqttPublisher(NODE, args.host, args.port)
+    client = MqttPublisher(NODE, args.host, args.port, role="ingestion")
     ingestor.attach(client)
     job = ConsumptionJob(sessions)
     stop = threading.Event()

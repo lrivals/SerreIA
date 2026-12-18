@@ -36,3 +36,8 @@ firmware/.pio/
 hardware/build/
 # Modèles de tiers téléchargés (licences : non versionnés, liens dans hardware/README.md)
 hardware/tiers/
+
+# Broker MQTT : mots de passe et certificats générés (tools/mqtt_passwords.py, tools/mqtt_certs.sh)
+backend/mosquitto/passwd
+backend/mosquitto/credentials.env
+backend/mosquitto/certs/
