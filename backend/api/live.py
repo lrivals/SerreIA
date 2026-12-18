@@ -1,4 +1,8 @@
-"""`WS /ws/live` (docs/12 §3): the messages of the bus relayed to the browser, read-only."""
+"""`WS /ws/live` (docs/12 §3): the messages of the bus relayed to the browser, read-only.
+
+With a password (docs/18 A2), the session token comes in `?jeton=` (a browser sets no
+header on a WebSocket); without a valid one the socket is closed with the code `UNAUTHORIZED`.
+"""
 
 import asyncio
 from contextlib import asynccontextmanager
@@ -6,11 +10,16 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 router = APIRouter(tags=["live"])
+UNAUTHORIZED = 4401  # application close code: the client asks for a login, not a retry
 
 
 @router.websocket("/ws/live")
 async def live(ws: WebSocket) -> None:
-    await ws.accept()
+    await ws.accept()  # accepted first, so that the browser sees the close code
+    auth = ws.app.state.auth
+    if auth.required and auth.user(ws.query_params.get("jeton"), ws.app.state.clock()) is None:
+        await ws.close(UNAUTHORIZED, "authentification requise")
+        return
     hub = ws.app.state.live
     if hub is None:  # no bus (--mqtt none): nothing will come
         await ws.send_json(dict(kind="info", zone=None, subject=None,

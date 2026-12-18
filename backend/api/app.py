@@ -11,6 +11,7 @@ the greenhouse (docs/12 §3): they publish a `Decision` with the status `validee
 is ever published on `cmd/` from here. `POST /api/config/publier` installs a new serre.yaml.
 """
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -37,14 +38,18 @@ from . import (
 from . import agent as agent_routes
 from . import config as config_routes
 
+log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[2]
 FRONTEND = ROOT / "frontend" / "dist"
 
 
 @dataclass
 class Settings:
-    password: str | None = None  # SERREIA_UI_PASSWORD: authentication of the writes
+    password: str | None = None  # SERREIA_UI_PASSWORD: authentication of the whole API
+    secret: Path = ROOT / "data" / "ui_secret.key"  # signing key of the session tokens
+    upload_token: str | None = None  # SERREIA_UPLOAD_TOKEN: POST /api/images of the Pi
     images: Path = ROOT / "data" / "images"  # captures received from the camera_service
+    images_quota: int | None = 5 * 1024**3  # bytes under `images`; None: no limit
     config_out: Path = DEFAULT_OUT  # versions of serre.yaml
     config_install: Path | None = None  # local controller: serre.yaml replaced atomically
     config_rsync: str | None = None  # Pi: rsync destination of serre.yaml
@@ -67,7 +72,9 @@ def create_app(
     app.state.clock = clock or (lambda: datetime.now(UTC))
     app.state.agent = agent
     app.state.settings = settings
-    app.state.auth = auth.Auth(settings.password)
+    app.state.auth = auth.Auth(settings.password, settings.secret, settings.upload_token)
+    if settings.password and not settings.upload_token:
+        log.warning("SERREIA_UPLOAD_TOKEN absent : POST /api/images demande un jeton de session")
     app.state.live = None
     if publisher is not None and hasattr(publisher, "subscribe"):
         app.state.live = LiveHub()

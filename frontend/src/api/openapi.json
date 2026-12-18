@@ -2810,7 +2810,7 @@
      "mesures"
     ],
     "summary": "Image",
-    "description": "The JPEG of a capture; `gradcam=1`: its Grad-CAM map (`<id>.gradcam.jpg`) when the\ncamera_service or an offline replay produced one.",
+    "description": "The JPEG (or PNG) of a capture; `gradcam=1`: its Grad-CAM map (`<id>.gradcam.jpg`)\nwhen the camera_service or an offline replay produced one. With a password, the session\ntoken may come in `?jeton=` (an `<img>` sends no header).",
     "operationId": "image_api_images__image_id__get",
     "parameters": [
      {
@@ -5220,6 +5220,7 @@
      "lux",
      "ph",
      "ec",
+     "ec_drainage",
      "temp_eau",
      "niveau_cuve",
      "pression",
