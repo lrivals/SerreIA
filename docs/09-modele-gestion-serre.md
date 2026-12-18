@@ -3,7 +3,7 @@
 Ce document décrit la **serre physique** telle que le logiciel la connaît : zones, emplacements, plantes, contenants, mode de culture, capteurs, actionneurs, caméras, recettes et consommations.
 C'est la référence commune au contrôleur ([06](06-capteurs-controle.md)), au journal de décisions ([10](10-decisions-tracabilite.md)), à l'agent ([11](11-agent-decision.md)) et à l'interface ([12](12-interface-utilisateur.md)).
 
-> Statut : **modèle implémenté hors UI** : tables, seed depuis `serre.yaml` (zones, emplacements, contenants, plantes, cuves, capteurs, actionneurs, caméras et régions), contrôles de cohérence (§2, §3), ingestion MQTT et consommation avec intrants (§5, §7), export versionné de la configuration vers le Pi (§8). Le constructeur de serre (UI, API) est fait ([12](12-interface-utilisateur.md), G2) ; les migrations Alembic restent à faire.
+> Statut : **modèle implémenté hors UI** : tables, seed depuis `serre.yaml` (zones, emplacements, contenants, plantes, cuves, capteurs, actionneurs, caméras et régions), contrôles de cohérence (§2, §3), ingestion MQTT et consommation avec intrants (§5, §7), export versionné de la configuration vers le Pi (§8). Le constructeur de serre (UI, API) est fait ([12](12-interface-utilisateur.md), G2) ; schéma versionné par Alembic (§7).
 
 ## 1. Hiérarchie
 
@@ -207,7 +207,14 @@ Tables classiques :
   config_export(version, ts, sha256, contenu)          versions exportées vers le Pi (§8)
 ```
 
-Code : `backend/db/models.py` (SQLAlchemy 2, types portables : les tests tournent sur SQLite), `backend/db/timescale.sql` (hypertables, appliqué par `init_db` sur PostgreSQL seulement), `backend/db/seed.py` (`python -m backend.db.seed` : charge `serre.yaml` et les recettes, idempotent ; un déplacement de plante clôt l'affectation). Les champs du contrôleur sans colonne dédiée sont stockés en JSON (`serre.parametres` : hystérésis, sécurité, risque, lumière, prévision ; `actionneur.parametres` : `duree_s`, `impulsion_s`, `melange_s`, `delai_min_s`, `marche_min_s` ; `zone.presence_autorisee`), si bien que l'export (§8) reconstruit `serre.yaml` à partir de la base seule. Pas encore d'Alembic : `init_db` crée les tables manquantes et ajoute aux tables existantes les **colonnes nullables** apparues depuis (`add_missing_columns`, par exemple `disposition`), mais ne modifie ni ne supprime une colonne existante. Pour tout autre changement de schéma, une base de développement se recrée : `docker compose -f backend/docker-compose.yml --profile broker down -v && make stack-up db-init`.
+Code : `backend/db/models.py` (SQLAlchemy 2, types portables : les tests tournent sur SQLite), `backend/db/migrations/` (révisions Alembic ; hypertables dans la révision initiale, sur PostgreSQL seulement), `backend/db/seed.py` (`python -m backend.db.seed` : charge `serre.yaml` et les recettes, idempotent ; un déplacement de plante clôt l'affectation). Les champs du contrôleur sans colonne dédiée sont stockés en JSON (`serre.parametres` : hystérésis, sécurité, risque, lumière, prévision ; `actionneur.parametres` : `duree_s`, `impulsion_s`, `melange_s`, `delai_min_s`, `marche_min_s` ; `zone.presence_autorisee`), si bien que l'export (§8) reconstruit `serre.yaml` à partir de la base seule. **Migrations (Alembic)**. Le schéma est versionné dans `backend/db/migrations/versions/` : `0001` (schéma initial et hypertables TimescaleDB), `0002` (index de [18 D3](18-ameliorations-logicielles.md#d3--index-manquants-p1)). `init_db`, appelé au démarrage de chaque service, fait `alembic upgrade head` (sans effet si la base est à jour). Une base créée avant Alembic (tables présentes, pas de table `alembic_version`) est adoptée par ce même chemin : la révision initiale ne crée que ce qui manque (tables, colonnes nullables, index, hypertables) et garde les données. Modifier le modèle :
+
+1. changer `backend/db/models.py` ;
+2. `make db-revision MSG="ajout colonne x"` (autogénération contre la base de `$SERREIA_DB`, à jour) ;
+3. relire le fichier produit (types portables SQLite et PostgreSQL, `downgrade`) ;
+4. `make db-check` (aucune différence modèle/base) et `make test-pg` (`tests/test_migrations.py` sur SQLite et TimescaleDB).
+
+`make db-migrate` applique les révisions seul ; l'URL vient de `$SERREIA_DB`, ou de `-x db=<url>` avec `python -m alembic -c alembic.ini`.
 
 Zones, emplacements, capteurs, actionneurs, caméras et cuves portent un champ JSON optionnel **`disposition`** (`{x, y, largeur?, hauteur?, orientation?, sprite?}`, en tuiles) : la position dans la vue jeu ([13 §3](13-interface-jeu-pixel-art.md#ajout-au-modèle--disposition)). Purement visuel, il n'est pas exporté vers le contrôleur.
 

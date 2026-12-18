@@ -1,4 +1,4 @@
-"""Engine, schema creation and dialect helpers.
+"""Engine, schema migrations (Alembic) and dialect helpers.
 
 The URL comes from `--db` or the `SERREIA_DB` environment variable; default: the
 PostgreSQL + TimescaleDB of `backend/docker-compose.yml`. SQLite works too (tests, demo
@@ -9,14 +9,14 @@ import os
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import Engine, Table, create_engine, inspect
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import Connection, Engine, Table, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from .models import Base
-
 DEFAULT_URL = "postgresql+psycopg://serreia:serreia@localhost:5432/serreia"
-TIMESCALE_SQL = Path(__file__).with_name("timescale.sql")
+MIGRATIONS = Path(__file__).with_name("migrations")
 
 
 def db_url(url: str | None = None) -> str:
@@ -33,39 +33,30 @@ def make_engine(url: str | None = None) -> Engine:
 
 
 def init_db(engine: Engine) -> None:
-    """Create the missing tables and columns, then the hypertables on PostgreSQL
-    (idempotent)."""
-    Base.metadata.create_all(engine)
-    add_missing_columns(engine)
-    if engine.dialect.name != "postgresql":
-        return
-    statements = [s.strip() for s in _strip_comments(TIMESCALE_SQL.read_text()).split(";")]
+    """Bring the schema to the last Alembic revision (`backend/db/migrations`), hypertables
+    included on PostgreSQL. Run at every start: a no-op when the database is up to date.
+
+    A database created before Alembic (tables but no `alembic_version`) goes through the
+    same path: the initial revision only creates what it lacks (tables, nullable columns,
+    indexes, hypertables) and keeps the data, then the next revisions apply."""
     with engine.begin() as conn:
-        for stmt in filter(None, statements):
-            conn.exec_driver_sql(stmt)
+        command.upgrade(alembic_config(conn), "head")
 
 
-def add_missing_columns(engine: Engine) -> list[str]:
-    """`ALTER TABLE … ADD COLUMN` for the nullable columns added to the models since the
-    table was created (e.g. `disposition`, docs/13 §3), until Alembic migrations exist."""
-    existing = inspect(engine)
-    added = []
-    with engine.begin() as conn:
-        for table in Base.metadata.sorted_tables:
-            if not existing.has_table(table.name):
-                continue
-            have = {c["name"] for c in existing.get_columns(table.name)}
-            for col in table.columns:
-                if col.name in have or not col.nullable:
-                    continue
-                kind = col.type.compile(dialect=engine.dialect)
-                conn.exec_driver_sql(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {kind}')
-                added.append(f"{table.name}.{col.name}")
-    return added
+def alembic_config(conn: Connection | None = None) -> Config:
+    """Alembic configuration without `alembic.ini`, on an open connection (see `env.py`)."""
+    cfg = Config()
+    cfg.set_main_option("script_location", str(MIGRATIONS))
+    cfg.attributes["connection"] = conn
+    return cfg
 
 
-def _strip_comments(sql: str) -> str:
-    return "\n".join(line.split("--", 1)[0] for line in sql.splitlines())
+def include_object(obj, name, type_, reflected, compare_to) -> bool:
+    """Autogenerate filter: ignore the `<table>_ts_idx` index that TimescaleDB creates on
+    each hypertable (`ts DESC`), absent from the models."""
+    return not (
+        type_ == "index" and reflected and compare_to is None and name == f"{obj.table.name}_ts_idx"
+    )
 
 
 def make_sessions(engine: Engine) -> sessionmaker[Session]:

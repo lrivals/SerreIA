@@ -61,6 +61,7 @@ notebook = [
 ]
 backend = [  # server (docs/09, 11, 12): database, MQTT ingestion, API, agent
     "sqlalchemy>=2",
+    "alembic>=1.13",  # migrations (backend/db/migrations, docs/09 §7)
     "psycopg[binary]",
     "pyyaml",
     "fastapi",

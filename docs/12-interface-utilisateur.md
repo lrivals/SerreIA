@@ -2,7 +2,7 @@
 
 Interface web pour **constituer sa serre** (zones, emplacements, plantes, pots, mode de culture, capteurs, actionneurs), **suivre** mesures, images et consommations, **comprendre** les décisions (preuves vision + capteurs, arbre des actions) et **dialoguer** avec l'agent.
 
-> Statut : **implémenté** (G2, §7) : API REST complète sous `/api`, relais `WS /ws/live`, SPA React des sept écrans, authentification optionnelle ; vue jeu `/jeu` ([13](13-interface-jeu-pixel-art.md)) ; Alembic à venir. Modèle de données : [09](09-modele-gestion-serre.md) ; décisions et arbre : [10](10-decisions-tracabilite.md) ; agent : [11](11-agent-decision.md) ; vue « jeu » en pixel art (construction de la serre, jardinier animé, stats en bulles) : [13](13-interface-jeu-pixel-art.md).
+> Statut : **implémenté** (G2, §7) : API REST complète sous `/api`, relais `WS /ws/live`, SPA React des sept écrans, authentification optionnelle ; vue jeu `/jeu` ([13](13-interface-jeu-pixel-art.md)) ; schéma versionné par Alembic. Modèle de données : [09](09-modele-gestion-serre.md) ; décisions et arbre : [10](10-decisions-tracabilite.md) ; agent : [11](11-agent-decision.md) ; vue « jeu » en pixel art (construction de la serre, jardinier animé, stats en bulles) : [13](13-interface-jeu-pixel-art.md).
 
 ## 1. Architecture
 
@@ -150,7 +150,7 @@ backend/
 │   ├── sim.py           # serre simulée derrière l'API (--mqtt sim)
 │   └── __main__.py      # python -m backend.api
 ├── live/bridge.py       # LiveHub : pont MQTT → WebSocket
-├── db/                  # models.py (SQLAlchemy), session.py, seed.py, timescale.sql
+├── db/                  # models.py (SQLAlchemy), session.py, seed.py, migrations/ (Alembic)
 ├── ingestion/           # mqtt_ingest.py
 ├── agent/               # loop.py, tools.py, prompts.py…
 └── config/              # export.py (serre.yaml versionné)
@@ -164,7 +164,7 @@ frontend/
     └── live/            # LiveProvider (WebSocket, invalidation des requêtes)
 ```
 
-La vue jeu est dans `src/game/` ([13 §11](13-interface-jeu-pixel-art.md#11-implémentation)). Pas d'Alembic : `init_db` crée les tables manquantes ([09 §7](09-modele-gestion-serre.md#7-persistance)).
+La vue jeu est dans `src/game/` ([13 §11](13-interface-jeu-pixel-art.md#11-implémentation)). Schéma versionné par Alembic : `init_db` applique les révisions au démarrage ([09 §7](09-modele-gestion-serre.md#7-persistance)).
 
 ## 5. Développement sans matériel
 

@@ -75,8 +75,10 @@ def test_on_timescaledb():
     The tables of that database are dropped first."""
     from backend.db.session import make_engine
 
+    from .backend_utils import drop_db
+
     url = os.environ["SERREIA_TEST_PG"]
-    m.Base.metadata.drop_all(make_engine(url))
+    drop_db(make_engine(url))
     engine, sessions, ing, bus, totals = run(url, hours=1.0)
     check(sessions, ing, bus, totals)
     with engine.connect() as conn:
@@ -100,10 +102,10 @@ def test_decision_answers_on_postgresql():
     from backend.traceability import answer_decision
     from common.mqtt import Alert, Decision, alert_topic, decision_topic, encode
 
-    from .backend_utils import T0, seeded_db
+    from .backend_utils import T0, drop_db, seeded_db
 
     url = os.environ["SERREIA_TEST_PG"]
-    m.Base.metadata.drop_all(make_engine(url))
+    drop_db(make_engine(url))
     _, sessions = seeded_db(url)
     ing = Ingestor(sessions, clock=lambda: T0)
     d = Decision(id="dec-pg-1", ts=T0, zone="z1", niveau=1, origine="controller",

@@ -2,10 +2,11 @@
 
 Configuration tables are classic relational tables. Time series (`mesure`,
 `vision_resultat`, `etat_actionneur`, `commande`, `alerte`, `noeud_status`) have `ts` in
-their primary key so that they become TimescaleDB hypertables (`timescale.sql`); they
-carry no foreign key, so that ingestion never rejects a message because the
-configuration is late. Types stay portable: the tests run on SQLite.
-"""
+their primary key so that they become TimescaleDB hypertables (initial Alembic revision,
+`migrations/versions/0001_schema_initial.py`); they carry no foreign key, so that
+ingestion never rejects a message because the configuration is late. Types stay
+portable: the tests run on SQLite. Any change here goes with an Alembic revision
+(`make db-revision MSG=…`, docs/09 §7)."""
 
 from datetime import date, datetime
 
@@ -241,7 +242,12 @@ class VisionResultat(Base):
     """One row per `Detection` of a `VisionResult`."""
 
     __tablename__ = "vision_resultat"
-    __table_args__ = (Index("ix_vision_zone_ts", "zone", "ts"),)
+    __table_args__ = (
+        Index("ix_vision_zone_ts", "zone", "ts"),
+        # Latest results of an emplacement. No `ts DESC`: a B-tree is read backwards as
+        # fast, and SQLite cannot reflect an expression index, which autogenerate skips.
+        Index("ix_vision_emplacement_ts", "emplacement_id", "ts"),
+    )
 
     ts: Mapped[datetime] = mapped_column(Ts, primary_key=True)
     image_id: Mapped[str] = mapped_column(String(128), primary_key=True)
@@ -263,6 +269,8 @@ class VisionResultat(Base):
 
 class EtatActionneur(Base):
     __tablename__ = "etat_actionneur"
+    # Latest state of an actuator (same remark on `ts DESC` as `ix_vision_emplacement_ts`).
+    __table_args__ = (Index("ix_etat_actionneur_zone_act_ts", "zone", "actionneur", "ts"),)
 
     ts: Mapped[datetime] = mapped_column(Ts, primary_key=True)
     zone: Mapped[str] = mapped_column(String(16), primary_key=True)
@@ -289,6 +297,8 @@ class Commande(Base):
 
 class Alerte(Base):
     __tablename__ = "alerte"
+    # The primary key (ts, id) does not serve a lookup by id alone (acknowledgement).
+    __table_args__ = (Index("ix_alerte_id", "id"),)
 
     ts: Mapped[datetime] = mapped_column(Ts, primary_key=True)
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
@@ -314,7 +324,11 @@ class Decision(Base):
     status (proposee → validee → executee → terminee…). Not a hypertable (updated rows)."""
 
     __tablename__ = "decision"
-    __table_args__ = (Index("ix_decision_zone_ts", "zone", "ts"),)
+    __table_args__ = (
+        Index("ix_decision_zone_ts", "zone", "ts"),
+        # Pending proposals (UI, expiry): partial on PostgreSQL, plain on SQLite.
+        Index("ix_decision_statut", "statut", postgresql_where=text("statut = 'proposee'")),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     ts: Mapped[datetime] = mapped_column(Ts)
@@ -341,7 +355,10 @@ class Action(Base):
     annulee (a proposal expired or rejected)."""
 
     __tablename__ = "action"
-    __table_args__ = (Index("ix_action_zone_ts", "zone", "ts_debut"),)
+    __table_args__ = (
+        Index("ix_action_zone_ts", "zone", "ts_debut"),
+        Index("ix_action_resultat", "resultat"),
+    )
 
     id: Mapped[str] = mapped_column(String(80), primary_key=True)  # act-<decision>-NN
     decision_id: Mapped[str] = mapped_column(String(64), index=True)

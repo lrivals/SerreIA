@@ -33,7 +33,8 @@ test-pg:
 		-e POSTGRES_DB=serreia_test -p 127.0.0.1:55439:5432 timescale/timescaledb:2.17.2-pg16
 	until docker exec $(PG_TEST) pg_isready -h localhost -U serreia -d serreia_test; do sleep 1; done
 	SERREIA_TEST_PG=postgresql+psycopg://serreia:serreia@localhost:55439/serreia_test \
-		$(PY) -m pytest -q tests/test_ingestion_sim.py; r=$$?; docker stop $(PG_TEST); exit $$r
+		$(PY) -m pytest -q tests/test_ingestion_sim.py tests/test_migrations.py; r=$$?; \
+		docker stop $(PG_TEST); exit $$r
 
 # Firmware (firmware/README.md): native tests, then every node compiled, nothing flashed.
 # Needs firmware/include/secrets.h with an OTA password.
@@ -90,6 +91,20 @@ stack-down:
 
 db-init:
 	$(PY) -m backend.db.seed
+
+# Alembic (docs/09 §7): every start runs `upgrade head` (init_db); `db-migrate` does it
+# alone. After a change of backend/db/models.py: make db-revision MSG="ajout colonne x",
+# then reread the generated file in backend/db/migrations/versions/. URL: $$SERREIA_DB.
+ALEMBIC := $(PY) -m alembic -c alembic.ini
+
+db-migrate:
+	$(ALEMBIC) upgrade head
+
+db-revision:
+	$(ALEMBIC) revision --autogenerate -m "$(MSG)"
+
+db-check:
+	$(ALEMBIC) check
 
 ingest:
 	$(PY) -m backend.ingestion
@@ -180,4 +195,4 @@ api-historique:
 sim-live:
 	$(PY) -m sim --avec-controleur
 
-.PHONY: setup check-env cuda-torch test ci test-pg firmware lint mlflow harvest harvest-all notebooks stack-up stack-down db-init ingest api api-sim front-install front-dev front-build front-test openapi e2e agent-eval arbre config-export sim-demo sim-live scenario scenario-figer api-historique hardware etiquettes
+.PHONY: setup check-env cuda-torch test ci test-pg firmware lint mlflow harvest harvest-all notebooks stack-up stack-down db-init db-migrate db-revision db-check ingest api api-sim front-install front-dev front-build front-test openapi e2e agent-eval arbre config-export sim-demo sim-live scenario scenario-figer api-historique hardware etiquettes
