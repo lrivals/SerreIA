@@ -13,6 +13,7 @@ On the PC: `--mqtt none` (no broker) and a `folder:` camera source.
 
 import argparse
 import logging
+import os
 import queue
 import signal
 import threading
@@ -226,7 +227,10 @@ def main() -> None:
     service = CameraService(cfg, pipeline, publisher, cameras, archive)
     uploader = None
     if cfg.upload.url:
-        uploader = Uploader(archive, http_send(cfg.upload.url, cfg.upload.timeout_s),
+        token = os.environ.get("SERREIA_UPLOAD_TOKEN") or None  # /etc/serreia/mqtt.env
+        if token is None:
+            log.warning("SERREIA_UPLOAD_TOKEN absent : envoi refusé si l'API est protégée")
+        uploader = Uploader(archive, http_send(cfg.upload.url, cfg.upload.timeout_s, token),
                             cfg.upload.periode_s)  # fmt: skip
     try:
         if args.once:

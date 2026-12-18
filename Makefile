@@ -175,7 +175,7 @@ config-export:
 sim-demo:
 	$(PY) -m backend.ingestion --sim --duree-h 24 --debut $$(date -u -d '-24 hours' +%Y-%m-%dT%H:%M:%S+00:00)
 
-# Scripted scenarios (docs/16), NOM=journee|mildiou|sonde_muette_chauffage. `scenario`: replayed at full speed
+# Scripted scenarios (docs/16), NOM=journee|mildiou|sonde_muette_chauffage|redemarrage_controleur. `scenario`: replayed at full speed
 # and checked against sim/scenarios/<nom>.attendus.yaml; `scenario-figer`: frozen history in
 # data/scenarios/<nom>/ (SQLite, report) and its game view (/jeu?demo=<nom>);
 # `api-historique`: the API, UI and agent on that history (clock stopped at its end).

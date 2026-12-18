@@ -18,12 +18,19 @@
       - {t: J2 00:00, camera: cam-z1-a, emplacement: z1-A1, classe: tomate/maladie/mildiou,
          conf: 0.81}
     cameras: false     # the simulated cameras stay off (default: camera_service not running)
+    redemarrages:                              # controller stopped (`SIGTERM`), then restarted
+      - {de: J0 12:00, a: J0 12:02}            # in the process from its state (docs/18 C3)
+    validations:                               # the user validates the last proposal of a rule
+      - {t: J0 12:30, regle: virus.isolement}
 
 Times are "J<n> HH:MM" (local clock of `debut`, J0 = its day), or offsets from `debut`:
 "9h", "13h40", "26h", "90min", a number of minutes (as the faults). Forcings act on the
 zone model, not on the readings, so the controller still regulates against them: a held
 `valeur` overrides the state, a `derive` is added to its dynamics (on a quantity that
-relaxes, T° or HR, the net effect is smaller than the drift). `run_fast` replays a
+relaxes, T° or HR, the net effect is smaller than the drift). With `redemarrages`, the
+controller keeps its state in a temporary directory (`edge/controller/persist.py`): it is
+saved at the stop and read back by the new controller, which receives no message while
+stopped but the retained ones when it subscribes again. `run_fast` replays a
 scenario at full speed on an in-memory bus with the controller, optionally ingested into
 a database.
 """
@@ -116,6 +123,12 @@ class VisionEvent:
 
 
 @dataclass
+class Validation:
+    t: datetime
+    regle: str
+
+
+@dataclass
 class Scenario:
     nom: str
     debut: datetime
@@ -126,6 +139,8 @@ class Scenario:
     forcages: list[Forcage] = field(default_factory=list)
     vision: list[VisionEvent] = field(default_factory=list)
     cameras: bool = False
+    redemarrages: list[tuple[datetime, datetime]] = field(default_factory=list)  # stopped [de, a)
+    validations: list[Validation] = field(default_factory=list)
     path: Path | None = None
 
     @classmethod
@@ -154,6 +169,14 @@ class Scenario:
             v = dict(v)
             v["t"] = at(v["t"])
             vision.append(VisionEvent(**v))
+        redemarrages = []
+        for r in raw.get("redemarrages") or []:
+            de = at(r["de"])
+            a = at(r["a"]) if r.get("a") is not None else de
+            if a < de:
+                raise ValueError(f"redémarrage : `a` avant `de` ({r})")
+            redemarrages.append((de, a))
+        validations = [Validation(at(v["t"]), v["regle"]) for v in raw.get("validations") or []]
         sc = cls(
             nom=raw["nom"],
             debut=debut,
@@ -164,6 +187,8 @@ class Scenario:
             forcages=forcages,
             vision=sorted(vision, key=lambda v: v.t),
             cameras=bool(raw.get("cameras", False)),
+            redemarrages=sorted(redemarrages),
+            validations=sorted(validations, key=lambda v: v.t),
             path=path,
         )
         sc.faults()  # validates the fault syntax early
@@ -203,6 +228,7 @@ class Injector:
         self.sc = scenario
         self.forcages = [replace(f, done=False) for f in scenario.forcages]
         self.pending = list(scenario.vision)
+        self.validations = list(scenario.validations)
         self.cameras = {c.id: c for c in layout.cameras}
         if not scenario.cameras:
             layout.cameras = []
@@ -245,6 +271,17 @@ class Injector:
             model.presence = int(round(value))
         else:
             setattr(model, attr, value)
+
+    def controller_down(self, t: datetime) -> bool:
+        """The controller is stopped at `t` (a restart with `de == a` lasts one step)."""
+        return any(de <= t and (t < a or de == a == t) for de, a in self.sc.redemarrages)
+
+    def due_validations(self, t: datetime) -> list[str]:
+        """Rules whose last proposal the user validates now."""
+        out = []
+        while self.validations and self.validations[0].t <= t:
+            out.append(self.validations.pop(0).regle)
+        return out
 
     def vision(self, t: datetime) -> list[tuple[str, VisionResult]]:
         out = []
@@ -293,7 +330,11 @@ def run_fast(scenario: Scenario, sessions=None, config: Path | None = None,
              extra_faults: list[str] = ()) -> Run:  # fmt: skip
     """The scenario at full speed: simulator + controller on an in-memory bus, ingested
     into `sessions` (seeded database) when given, consumption of every day computed."""
+    import shutil
+    import tempfile
+
     from edge.controller.config import DEFAULT_CONFIG
+    from edge.controller.persist import Store
     from edge.controller.service import NODE, build
     from edge.publisher import LoopbackBus, LoopbackPublisher
 
@@ -309,15 +350,24 @@ def run_fast(scenario: Scenario, sessions=None, config: Path | None = None,
         ingestor = Ingestor(sessions, clock=lambda: clock["t"])
         ingestor.attach(bus)
         job = ConsumptionJob(sessions)
-    controller = build(config or DEFAULT_CONFIG, LoopbackPublisher(NODE, bus))
+    etat = tempfile.mkdtemp(prefix="serreia-etat-") if scenario.redemarrages else None
+
+    def controller_at(now: datetime):
+        store = Store(Path(etat)) if etat else None
+        return build(config or DEFAULT_CONFIG, LoopbackPublisher(NODE, bus), store, now)
+
     sim = Simulation(LoopbackPublisher("sim", bus), scenario.debut, scenario.seed,
-                     scenario.faults(extra_faults), controller=controller,
-                     scenario=scenario)  # fmt: skip
-    while sim.t < scenario.fin:
-        sim.step()
-        clock["t"] = sim.t
-        if job is not None:
-            job.maybe_run(sim.t)
+                     scenario.faults(extra_faults), controller=controller_at(scenario.debut),
+                     scenario=scenario, restart=controller_at if etat else None)  # fmt: skip
+    try:
+        while sim.t < scenario.fin:
+            sim.step()
+            clock["t"] = sim.t
+            if job is not None:
+                job.maybe_run(sim.t)
+    finally:
+        if etat:
+            shutil.rmtree(etat, ignore_errors=True)
     consommation = None
     if sessions is not None:
         ingestor.close()
