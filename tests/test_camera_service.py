@@ -16,7 +16,7 @@ from common.mqtt import (
     encode,
     state_topic,
 )
-from edge.archive import Archive, Uploader
+from edge.archive import Archive, Uploader, http_send
 from edge.camera_service import CameraService
 from edge.cameras import FolderCamera, open_camera
 from edge.config import ServiceCfg, load_config
@@ -171,3 +171,32 @@ def test_folder_camera_and_config(tmp_path):
 
     cfg = load_config(ROOT / "edge" / "config.yaml")  # the example of the repository is valid
     assert cfg.cameras[0].source.startswith("folder:") and cfg.modeles.backend == "onnx"
+
+
+@pytest.mark.parametrize("token", [None, "pi-secret"])
+def test_http_send_upload_token(token):
+    """The Pi sends `SERREIA_UPLOAD_TOKEN` as a bearer (docs/18 A2); without it, no header."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen["auth"] = self.headers.get("Authorization")
+            seen["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_response(201)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.handle_request, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/api/images"
+        http_send(url, timeout=5, token=token)({"image_id": "x"})
+    finally:
+        server.server_close()
+    assert seen["body"] == {"image_id": "x"}
+    assert seen["auth"] == (f"Bearer {token}" if token else None)

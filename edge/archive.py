@@ -77,13 +77,17 @@ class Archive:
         return (p for p in self.records() if not p.with_suffix(".uploaded").exists())
 
 
-def http_send(url: str, timeout: float) -> Callable[[dict], None]:
-    """POST of the record as JSON, JPEG in base64 (`jpeg_b64`); any non-2xx raises."""
+def http_send(url: str, timeout: float, token: str | None = None) -> Callable[[dict], None]:
+    """POST of the record as JSON, JPEG in base64 (`jpeg_b64`); any non-2xx raises.
+
+    `token`: `SERREIA_UPLOAD_TOKEN` of the server (docs/18 A2), sent as `Authorization: Bearer`.
+    """
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
 
     def send(payload: dict) -> None:
-        req = urllib.request.Request(
-            url, json.dumps(payload).encode(), {"Content-Type": "application/json"}, method="POST"
-        )
+        req = urllib.request.Request(url, json.dumps(payload).encode(), headers, method="POST")
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if not 200 <= resp.status < 300:
                 raise OSError(f"HTTP {resp.status}")
