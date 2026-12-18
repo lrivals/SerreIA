@@ -160,6 +160,10 @@ export interface Camera {
   disposition?: Disposition | null;
 }
 
+/** `GET /api/health` (docs/18 A5): the server, the nodes, the controller, the ingestion. */
+export type Health = Schemas["Health"];
+export type NoeudSante = Schemas["NoeudSante"];
+
 export interface Noeud {
   id: string;
   status: "online" | "offline" | null;
