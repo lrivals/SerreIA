@@ -56,6 +56,7 @@ class LoopbackBus:
     Retained messages (etat/, status) are replayed to late subscribers, as mosquitto does.
     Delivery is synchronous; messages published from a handler are queued and delivered
     after it returns, so the order seen by every subscriber is the publication order.
+    While `cut` (the broker is down, sim/faults.py `deconnexion:broker`), every message is lost.
     """
 
     def __init__(self):
@@ -64,8 +65,11 @@ class LoopbackBus:
         self.log: list[tuple[str, bytes]] = []
         self._queue: list[tuple[str, bytes]] = []
         self._delivering = False
+        self.cut = False
 
     def publish(self, topic: str, payload: bytes) -> None:
+        if self.cut:
+            return
         self.log.append((topic, payload))
         if _policy(topic).retain:
             self.retained[topic] = payload

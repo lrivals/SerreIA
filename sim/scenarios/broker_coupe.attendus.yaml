@@ -1,0 +1,25 @@
+# Attendus du scénario « broker coupé » (docs/18 S1, S2), vérifiés par sim/attendus.py.
+# Les deux nœuds actionneurs passent en mode dégradé (« perte MQTT ») 2 min après chaque
+# coupure et en sortent au retour du broker ; rien ne passe pendant la coupure ; au retour,
+# le contrôleur reprend sans rejouer en masse les commandes perdues.
+degrade:
+  - {nom: repli de esp32-04 (10 min), noeud: esp32-04, de: J0 08:00, a: J0 08:10,
+     entree_s: [120, 140], sortie_s: 20, cause: perte MQTT}
+  - {nom: repli de esp32-06 (10 min), noeud: esp32-06, de: J0 08:00, a: J0 08:10,
+     entree_s: [120, 140], sortie_s: 20, cause: perte MQTT}
+  - {nom: repli de esp32-04 (3 h), noeud: esp32-04, de: J0 10:00, a: J0 13:00,
+     entree_s: [120, 140], sortie_s: 20, cause: perte MQTT}
+  - {nom: repli de esp32-06 (3 h), noeud: esp32-06, de: J0 10:00, a: J0 13:00,
+     entree_s: [120, 140], sortie_s: 20, cause: perte MQTT}
+attendus:
+  - {nom: aucune décision ne passe pendant la coupure de 3 h, de: J0 10:00, a: J0 13:00,
+     statut: executee, max: 0}
+  - {nom: régulation reprise après 10 min de coupure, de: J0 08:10, a: J0 08:20,
+     statut: executee}
+  - {nom: circulation reprise après 3 h de coupure, zone: z2, de: J0 13:00, a: J0 13:05,
+     actionneur: pompe_nutri, action: "on"}
+limites:
+  - {nom: pas de rafale de commandes au retour (10 min), de: J0 08:10, a: J0 08:20,
+     commandes_max: 6, fenetre_s: 60}
+  - {nom: pas de rafale de commandes au retour (3 h), de: J0 13:00, a: J0 13:10,
+     commandes_max: 6, fenetre_s: 60}
