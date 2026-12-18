@@ -1,0 +1,14 @@
+# Scénario « contrôleur planté » (docs/18 C2, C4 et S1) : journée d'été ; le contrôleur
+# s'arrête net (plus de cycle, dernière volonté `offline` publiée par le broker) une minute à
+# 09:00, puis vingt minutes à 10:00. Les nœuds actionneurs ne basculent en mode dégradé qu'au-delà
+# de 2 min sans contrôleur `online`, et en sortent à son retour.
+# Heures « J0 hh:mm » = 14 juillet, heure locale. Attendus : controleur_plante.attendus.yaml.
+#   python -m sim --scenario controleur_plante --mqtt none --accel 0
+nom: controleur_plante
+debut: 2026-07-14T05:00+02:00
+duree_h: 8
+seed: 5
+pannes:
+  - {panne: "deconnexion:pi-controller", de: J0 09:00, a: J0 09:01}
+  - {panne: "deconnexion:pi-controller", de: J0 10:00, a: J0 10:20}
+forcages: []

@@ -1,0 +1,27 @@
+# Attendus du scénario « contrôleur planté » (docs/18 C2, C4), vérifiés par sim/attendus.py.
+# Une coupure d'une minute ne fait pas basculer les nœuds ; au-delà de 2 min sans contrôleur
+# `online`, les deux nœuds actionneurs passent en mode dégradé (« contrôleur absent ») et en
+# sortent au premier pas qui suit son retour ; le contrôleur reprend alors la régulation.
+degrade:
+  - {nom: pas de repli sur une coupure d'une minute (z1), noeud: esp32-04, de: J0 09:00,
+     a: J0 09:05, jamais: true}
+  - {nom: pas de repli sur une coupure d'une minute (z2), noeud: esp32-06, de: J0 09:00,
+     a: J0 09:05, jamais: true}
+  - {nom: repli de esp32-04 au-delà de 2 min, noeud: esp32-04, de: J0 10:00, a: J0 10:20,
+     entree_s: [120, 140], sortie_s: 20, cause: contrôleur absent}
+  - {nom: repli de esp32-06 au-delà de 2 min, noeud: esp32-06, de: J0 10:00, a: J0 10:20,
+     entree_s: [120, 140], sortie_s: 20, cause: contrôleur absent}
+attendus:
+  - {nom: régulation reprise au retour (z1), zone: z1, de: J0 10:20, a: J0 10:25,
+     actionneur: ventilo}
+  - {nom: circulation reprise au retour (z2), zone: z2, de: J0 10:20, a: J0 10:25,
+     actionneur: pompe_nutri, action: "on"}
+  - {nom: aucune décision pendant la panne, de: J0 10:00, a: J0 10:20, statut: proposee, max: 0}
+  # C2 couvre les erreurs d'un contrôleur vivant (alerte `controleur.erreur`) ; un contrôleur
+  # arrêté ne publie plus rien. Seul son statut `offline` (dernière volonté) passe sur le bus,
+  # enregistré par l'ingestion (noeud_status) et relayé à l'interface.
+  - {nom: alerte « contrôleur arrêté », alerte: contrôleur, de: J0 10:00, a: J0 10:30,
+     connu: "aucune alerte publiée quand le contrôleur s'arrête : seul son statut offline (docs/18 C2)"}
+limites:
+  - {nom: pas de rafale de commandes au retour, de: J0 10:20, a: J0 10:30, commandes_max: 6,
+     fenetre_s: 60}

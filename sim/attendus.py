@@ -13,6 +13,15 @@
       - {nom: chauffage et ventilation, zone: z1, jamais_ensemble: [chauffage, ventilo],
          regle: climat.humidite.ventilation,    # …when this rule switched the second one on
          sauf_hr: 90}                           # …and the air is below this humidity
+      - {nom: pas de rafale, de: J0 12:10, a: J0 12:15, commandes_max: 12, fenetre_s: 60}
+    degrade:     # degraded mode of an actuator node (sim/nodes.py), fault from `de` to `a`
+      - {nom: repli, noeud: esp32-04, de: J0 12:00, a: J0 12:10,
+         entree_s: [120, 140],    # entered between 120 and 140 s after `de`, stayed until `a`
+         sortie_s: 30,            # …and left at most 30 s after `a`
+         cause: contrôleur}       # text of the cause (« perte MQTT », « contrôleur absent »)
+      - {nom: pas de repli, noeud: esp32-04, de: J0 12:00, a: J0 12:02, jamais: true}
+    config:      # configuration version the controller ticks with (hot reload)
+      - {nom: v2 au tick suivant, version: 2, de: J0 12:00, delai_s: 10, a: J0 14:00}
     dli:         # DLI of the controller at the end = the one of the `lux` readings of the bus
       - {nom: DLI continue, zone: z1, tolerance: 0.02, min: 5}   # (relative gap, mol/m² min)
 
@@ -20,8 +29,8 @@ An entry with `connu: <texte>` is a known gap of the system (docs/16 §6): it is
 but does not fail the run, and its unexpected success is reported too (to remove `connu`).
 
 Criteria of a decision: `regle`, `zone`, `statut`, `preuve_vision` (vision evidence or
-not), window `de`/`a` (times of sim/scenario.py); `actionneur` (+ `action`, a value or a
-list): a command of that actuator referencing the decision; `maintien_s`: that actuator
+not), `config_version`, window `de`/`a` (times of sim/scenario.py); `actionneur` (+ `action`,
+a value or a list): a command of that actuator referencing the decision; `maintien_s`: that actuator
 stays in that state at least this long; `alerte`: an alert of the zone containing this
 text, published in the window (alone: an alert without a decision criterion).
 
@@ -34,7 +43,7 @@ spaced by `impulsion_s + melange_s`, consumption computed when the run was inges
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import yaml
@@ -120,6 +129,18 @@ class Bus:
 def check_limits(e: dict, bus: Bus, debut: datetime, fin: datetime) -> str | None:
     """Text of the failure of one `limites` entry, None when respected."""
     de, a = _window(e, debut)
+    if "commandes_max" in e:  # no burst of commands (replayed ones after an outage)
+        span = e.get("fenetre_s", 60)
+        ts = sorted(
+            c.ts for z, _, c in bus.commands if e.get("zone") in (None, z) and _in(c.ts, de, a)
+        )
+        worst, at = max(
+            ((sum(1 for u in ts if 0 <= (u - t).total_seconds() < span), t) for t in ts),
+            default=(0, None),
+        )
+        if worst > e["commandes_max"]:
+            return f"{worst} commandes en {span:g} s > {e['commandes_max']} ({at:%d %H:%M})"
+        return None
     zone, regle = e["zone"], e.get("regle")
     if "demarrages_h" in e:
         starts = [
@@ -173,6 +194,55 @@ def check_dli(e: dict, bus: Bus, controller, gh) -> str | None:
     return None
 
 
+def check_degraded(e: dict, logs: dict, debut: datetime, fin: datetime) -> str | None:
+    """One `degrade` entry against the degraded log of the actuator nodes
+    ({node: [(t, "entree: <cause>" | "sortie")]}): entered `entree_s` after `de`, stayed
+    until `a`, left within `sortie_s` after it; `jamais`: never entered in [de, a)."""
+    de, a = _window(e, debut)
+    de, a = de or debut, a or fin
+    log = logs.get(e["noeud"])
+    if log is None:
+        return f"nœud {e['noeud']} inconnu"
+    entries = [(t, m) for t, m in log if m.startswith("entree") and de <= t < a]
+    if e.get("jamais"):
+        return f"mode dégradé à {entries[0][0]:%d %H:%M:%S}" if entries else None
+    if not entries:
+        return "pas de mode dégradé"
+    t0, cause = entries[0]
+    delay = (t0 - de).total_seconds()
+    lo, hi = e.get("entree_s", [0, None])
+    if delay < lo or (hi is not None and delay > hi):
+        return f"entrée après {delay:.0f} s, voulu {lo}..{hi if hi is not None else ''} s"
+    if e.get("cause") and str(e["cause"]).lower() not in cause.lower():
+        return f"cause « {cause} », voulu « {e['cause']} »"
+    exits = [t for t, m in log if m == "sortie" and t > t0]
+    if exits and exits[0] < a:
+        return f"sorti à {exits[0]:%d %H:%M:%S}, avant la fin de la panne"
+    if e.get("sortie_s") is not None:
+        if not exits:
+            return "jamais sorti du mode dégradé"
+        late = (exits[0] - a).total_seconds()
+        if late > e["sortie_s"]:
+            return f"sorti {late:.0f} s après la fin de la panne > {e['sortie_s']} s"
+    return None
+
+
+def check_config(e: dict, log: list, debut: datetime, fin: datetime) -> str | None:
+    """One `config` entry against the versions the controller ticked with ([(t, version)]
+    at each change): `version` from `de` + `delai_s` (default 0) until `a`."""
+    de, a = _window(e, debut)
+    start = (de or debut) + timedelta(seconds=e.get("delai_s", 0))
+    a = a or fin
+    before = [v for t, v in log if t <= start]
+    if not before or before[-1] != e["version"]:
+        got = before[-1] if before else None
+        return f"version {got} à {start:%d %H:%M:%S}, voulu {e['version']}"
+    other = [(t, v) for t, v in log if start < t < a and v != e["version"]]
+    if other:
+        return f"version {other[0][1]} à {other[0][0]:%d %H:%M:%S}, voulu {e['version']}"
+    return None
+
+
 def load(path: Path) -> dict:
     return yaml.safe_load(path.read_text()) or {}
 
@@ -208,7 +278,7 @@ def matches(entry: dict, bus: Bus, debut: datetime, fin: datetime) -> list[str]:
         if (zone is None or z == zone) and _in(al.ts, de, a)
         and (alerte is None or str(alerte).lower() in al.message.lower())
     ]  # fmt: skip
-    if not {"regle", "statut", "preuve_vision", "actionneur"} & entry.keys():
+    if not {"regle", "statut", "preuve_vision", "actionneur", "config_version"} & entry.keys():
         return [al.message for al in alerts] if alerte is not None else []
     if alerte is not None and not alerts:
         return []
@@ -221,6 +291,8 @@ def matches(entry: dict, bus: Bus, debut: datetime, fin: datetime) -> list[str]:
         if entry.get("statut") and d.statut != entry["statut"]:
             continue
         if "preuve_vision" in entry and bool(d.preuves.vision) != bool(entry["preuve_vision"]):
+            continue
+        if "config_version" in entry and d.config_version != entry["config_version"]:
             continue
         if entry.get("actionneur"):
             actions = _actions(entry)
@@ -368,6 +440,17 @@ def verifier(run: Run, attendus: Path | dict | None = None, gh=None) -> Resultat
         problem = check_dli(e, bus, controller, gh)
         if problem is not None:
             res.ecarts.append(f"dli « {e.get('nom', e)} » : {problem}")
+    sim = run.sim
+    logs = {n.id: n.degraded_log for n in sim._actuator_nodes()} if sim is not None else {}
+    for e in raw.get("degrade") or []:
+        problem = check_degraded(e, logs, run.scenario.debut, fin)
+        if problem is not None:
+            res.ecarts.append(f"degrade « {e.get('nom', e)} » : {problem}")
+    for e in raw.get("config") or []:
+        problem = check_config(e, sim.config_log if sim is not None else [], run.scenario.debut,
+                               fin)  # fmt: skip
+        if problem is not None:
+            res.ecarts.append(f"config « {e.get('nom', e)} » : {problem}")
     res.ecarts[:0] = invariants(bus, gh, run)
     return res
 

@@ -11,6 +11,9 @@ With the controller attached, the actuator nodes watch its status (docs/18 C4) a
 `deconnexion:pi-controller@a-b` stops it: no tick, LWT `offline`, then `online` again (the
 scenario `controleur_plante`). `deconnexion:<actuator node>` cuts that node from the broker:
 commands are lost and the node falls back to its degraded mode after 2 min.
+`deconnexion:broker` cuts every node and, on the in-memory bus, loses every message while the
+controller keeps running (the scenario `broker_coupe`); on a real broker, only the nodes.
+`config_log` keeps each configuration version the controller ticked with (`config_a_chaud`).
 """
 
 import logging
@@ -150,6 +153,7 @@ class Simulation:
             publisher.publish(status_topic(n), "online")
         self.controller_online: bool | None = None  # last retained status of the controller
         self.controller_down = False  # fault deconnexion:pi-controller
+        self.config_log: list[tuple[datetime, int]] = []  # (t, version) at each change
         for node in self._actuator_nodes():
             for pattern in node.topics():
                 publisher.subscribe(pattern, self._on_command)
@@ -220,6 +224,9 @@ class Simulation:
         with self.lock:
             self.t += timedelta(seconds=self.dt)
             t = self.t
+            bus = getattr(self.pub, "bus", None)
+            if bus is not None and hasattr(bus, "cut"):
+                bus.cut = self.faults.broker_down(t)
             w = self.weather.step(t, self.dt)
             if self.scenario is not None:
                 w = self.scenario.weather(t, w)
@@ -269,14 +276,19 @@ class Simulation:
             self._scenario_controller(t)
         if self.controller is None:
             return
-        down = self.faults.disconnected(CONTROLLER_NODE, t)
+        down = self.faults.disconnected(CONTROLLER_NODE, t, broker=False)
         if down != self.controller_down:  # crash (the broker's LWT), then restart
             self.controller_down = down
             self.pub.publish(status_topic(CONTROLLER_NODE), "offline" if down else "online")
             self._flush_states()
+            if not down:  # first tick one period after `online`, as `serve` does: the nodes
+                self._next_tick = t + timedelta(seconds=self.tick_s)  # left degraded mode
         if not down and t >= self._next_tick:
             self._next_tick = t + timedelta(seconds=self.tick_s)
             self.controller.tick(t)
+            version = self.controller.greenhouse.version
+            if not self.config_log or self.config_log[-1][1] != version:
+                self.config_log.append((t, version))
 
     def run(
         self,
