@@ -10,6 +10,9 @@ runs on two threads. `pannes`: faults of sim/faults.py, in minutes from the star
 catch-up (e.g. a mildew seen on z1-A1, for a proposal to validate). `scenario`: a scripted
 scenario (sim/scenario.py, docs/16) played from its own start: `prefill_h` hours of it
 caught up, then live; the forcings stop at its end, the greenhouse keeps running.
+Once live, the counters of the controller are published on `serre/pi-controller/sante` as
+the service does on the Pi, and `GET /api/health` reports a simulation thread that stopped
+(docs/18 A5, A7).
 """
 
 import logging
@@ -19,6 +22,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from common.mqtt import sante_topic
 from edge.publisher import LoopbackBus, LoopbackPublisher
 
 from ..ingestion.__main__ import ConsumptionJob
@@ -67,13 +71,16 @@ class SimRunner:
         self.inbox: queue.Queue = queue.Queue()
         self.ingestor = Ingestor(sessions, clock=self.clock)
         self.ingestor.attach(self.bus)
-        controller = build(config or DEFAULT_CONFIG, LoopbackPublisher(CONTROLLER, self.bus))
+        self.ctl_pub = LoopbackPublisher(CONTROLLER, self.bus)
+        self.controller = controller = build(config or DEFAULT_CONFIG, self.ctl_pub)
         self.sim = Simulation(LoopbackPublisher("sim", self.bus), start, seed, faults,
                               controller=controller, scenario=scenario)  # fmt: skip
         self.api = LoopbackPublisher("backend-api", self.bus)
         self.job = ConsumptionJob(sessions)
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self._run, name="sim", daemon=True)
+        self.erreur: str | None = None  # why the simulation stopped (docs/18 A7)
+        self._ticks = 0  # ticks of the controller at the last `sante` published
 
     def clock(self) -> datetime:
         return self.sim.t if self.sim is not None else self.start_t
@@ -81,6 +88,10 @@ class SimRunner:
     @property
     def publisher(self) -> QueuedPublisher:
         return QueuedPublisher(self)
+
+    @property
+    def en_marche(self) -> bool:
+        return self.thread.is_alive()
 
     def start(self) -> None:
         self.thread.start()
@@ -90,6 +101,12 @@ class SimRunner:
         self.thread.join(timeout=5)
         self.sim.close()
         self.ingestor.close()
+
+    def _sante(self) -> None:
+        """After each tick of the controller (none while a fault stops it)."""
+        if self.controller.ticks != self._ticks:
+            self._ticks = self.controller.ticks
+            self.ctl_pub.publish(sante_topic(self.ctl_pub.node), self.controller.sante(self.sim.t))
 
     def _run(self) -> None:
         log.info("simulation : rattrapage de %s à %s", self.sim.t, self.live_from)
@@ -102,7 +119,9 @@ class SimRunner:
                 self.job.maybe_run(self.sim.t)
                 if self.sim.t >= self.live_from:
                     self.ingestor.flush()
+                    self._sante()
                     pause = self.sim.dt / self.accel - (time.monotonic() - t_real)
                     self.stop.wait(max(0.0, pause))
-        except Exception:
+        except Exception as e:
+            self.erreur = f"{type(e).__name__}: {e}"
             log.exception("simulation arrêtée")

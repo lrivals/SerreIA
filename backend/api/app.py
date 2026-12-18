@@ -9,6 +9,10 @@ Only `POST /api/decisions/{id}/valider` and `POST /api/actions/manuelle` publish
 the greenhouse (docs/12 §3): they publish a `Decision` with the status `validee` on
 `serre/<zone>/decision`, the controller runs it through `safety.py` (docs/10 §4). Nothing
 is ever published on `cmd/` from here. `POST /api/config/publier` installs a new serre.yaml.
+
+Health (docs/18 A5, `sante.py`): `GET /api/health` (authenticated like the rest), `GET
+/healthz` (no token, no detail) and `GET /metrics` (Prometheus); every response carries an
+`X-Request-ID`.
 """
 
 import logging
@@ -33,6 +37,7 @@ from . import (
     live,
     mesures,
     plantes,
+    sante,
     serres,
 )
 from . import agent as agent_routes
@@ -62,9 +67,11 @@ def create_app(
     clock: Callable[[], datetime] | None = None,
     agent=None,
     settings: Settings | None = None,
+    sim=None,
 ) -> FastAPI:
     """`publisher`: edge.publisher.Publisher; None: read-only API (validation → 503).
-    `agent`: backend.agent.loop.Agent; None: the /agent routes answer 503."""
+    `agent`: backend.agent.loop.Agent; None: the /agent routes answer 503.
+    `sim`: the SimRunner of `--mqtt sim`, watched by `GET /api/health` with its ingestion."""
     settings = settings or Settings()
     app = FastAPI(title="SerreIA", version="0.1.0")
     app.state.sessions = sessions
@@ -76,16 +83,23 @@ def create_app(
     if settings.password and not settings.upload_token:
         log.warning("SERREIA_UPLOAD_TOKEN absent : POST /api/images demande un jeton de session")
     app.state.live = None
+    app.state.sim = sim
+    app.state.ingestor = getattr(sim, "ingestor", None)  # same process: counters read directly
+    app.state.sante = sante.SanteStore()
+    app.state.http = sante.HttpStats()
+    app.add_middleware(sante.RequestMetrics, stats=app.state.http)
     if publisher is not None and hasattr(publisher, "subscribe"):
         app.state.live = LiveHub()
         app.state.live.attach(publisher)
+        app.state.sante.attach(publisher)
 
     api = APIRouter(prefix="/api", dependencies=[Depends(auth.check)])
     for module in (auth, serres, plantes, equipements, config_routes, mesures, consommation,
-                   alertes, decisions, actions, agent_routes):  # fmt: skip
+                   alertes, decisions, actions, agent_routes, sante):  # fmt: skip
         api.include_router(module.router)
     app.include_router(api)
     app.include_router(live.router)
+    app.include_router(sante.ops)
     if settings.frontend is not None and (settings.frontend / "index.html").is_file():
         _serve_front(app, settings.frontend.resolve())
     return app

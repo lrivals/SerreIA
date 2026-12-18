@@ -997,6 +997,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Health */
+        get: operations["health_api_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1058,6 +1075,34 @@ export interface components {
          * @enum {string}
          */
         Actuator: "pompe_nutri" | "pompe_ph_down" | "pompe_nutri_a" | "pompe_nutri_b" | "ventilo" | "led" | "brumisateur" | "chauffage";
+        /** AgentSante */
+        AgentSante: {
+            /** Disponible */
+            disponible: boolean;
+            /** Modele */
+            modele?: string | null;
+            /** Tokens 24H */
+            tokens_24h?: number | null;
+            /** Budget Jour */
+            budget_jour?: number | null;
+        };
+        /** BaseSante */
+        BaseSante: {
+            /** Ok */
+            ok: boolean;
+            /** Erreur */
+            erreur?: string | null;
+        };
+        /** BrokerSante */
+        BrokerSante: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "broker" | "simulation" | "interne" | "aucun";
+            /** Connecte */
+            connecte?: boolean | null;
+        };
         /** CameraIn */
         CameraIn: {
             /** Id */
@@ -1141,6 +1186,23 @@ export interface components {
             /** Drainage */
             drainage?: boolean | null;
         };
+        /** ControleurSante */
+        ControleurSante: {
+            /** Status */
+            status: ("online" | "offline") | null;
+            /** Ts */
+            ts?: string | null;
+            /** Age S */
+            age_s?: number | null;
+            /** Depuis */
+            depuis?: string | null;
+            /** Ticks */
+            ticks?: number | null;
+            /** Erreurs */
+            erreurs?: number | null;
+            /** Duree Tick S */
+            duree_tick_s?: number | null;
+        };
         /** CuveIn */
         CuveIn: {
             /** Id */
@@ -1219,6 +1281,48 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** Health */
+        Health: {
+            /** Ok */
+            ok: boolean;
+            /** Problemes */
+            problemes: string[];
+            /**
+             * Maintenant
+             * Format: date-time
+             */
+            maintenant: string;
+            base: components["schemas"]["BaseSante"];
+            broker: components["schemas"]["BrokerSante"];
+            /** Noeuds */
+            noeuds: components["schemas"]["NoeudSante"][];
+            controleur: components["schemas"]["ControleurSante"] | null;
+            ingestion: components["schemas"]["IngestionSante"] | null;
+            simulation: components["schemas"]["SimulationSante"] | null;
+            agent: components["schemas"]["AgentSante"];
+        };
+        /** IngestionSante */
+        IngestionSante: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "processus" | "mqtt";
+            /** Ts */
+            ts?: string | null;
+            /** Age S */
+            age_s?: number | null;
+            /** Recus */
+            recus: number;
+            /** Rejets */
+            rejets: number;
+            /** Ecrits */
+            ecrits: number;
+            /** Perdus */
+            perdus: number;
+            /** File */
+            file: number;
+        };
         /** Login */
         Login: {
             /** Mot De Passe */
@@ -1262,6 +1366,21 @@ export interface components {
              * @default ui
              */
             utilisateur?: string;
+        };
+        /** NoeudSante */
+        NoeudSante: {
+            /** Id */
+            id: string;
+            /** Status */
+            status: ("online" | "offline") | null;
+            /** En Ligne */
+            en_ligne: boolean;
+            /** Dernier Message */
+            dernier_message: string | null;
+            /** Age S */
+            age_s: number | null;
+            /** Zones */
+            zones: string[];
         };
         /** Periode */
         Periode: {
@@ -1400,6 +1519,20 @@ export interface components {
             parametres?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** SimulationSante */
+        SimulationSante: {
+            /** En Marche */
+            en_marche: boolean;
+            /**
+             * T
+             * Format: date-time
+             */
+            t: string;
+            /** Accel */
+            accel: number;
+            /** Erreur */
+            erreur?: string | null;
         };
         /**
          * Upload
@@ -4008,6 +4141,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    health_api_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
                 };
             };
         };
