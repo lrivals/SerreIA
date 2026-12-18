@@ -13,6 +13,8 @@
       - {nom: chauffage et ventilation, zone: z1, jamais_ensemble: [chauffage, ventilo],
          regle: climat.humidite.ventilation,    # …when this rule switched the second one on
          sauf_hr: 90}                           # …and the air is below this humidity
+    dli:         # DLI of the controller at the end = the one of the `lux` readings of the bus
+      - {nom: DLI continue, zone: z1, tolerance: 0.02, min: 5}   # (relative gap, mol/m² min)
 
 An entry with `connu: <texte>` is a known gap of the system (docs/16 §6): it is reported
 but does not fail the run, and its unexpected success is reported too (to remove `connu`).
@@ -43,6 +45,7 @@ from common.mqtt import (
     Alert,
     Command,
     Decision,
+    SensorReading,
     TopicKind,
     decode,
     parse_raison,
@@ -61,6 +64,7 @@ class Bus:
     alerts: list[tuple[str, Alert]] = field(default_factory=list)
     states: list[tuple[str, str, ActuatorState]] = field(default_factory=list)
     humidity: list[tuple[str, datetime, float]] = field(default_factory=list)  # zone, ts, %
+    lux: list[tuple[str, SensorReading]] = field(default_factory=list)  # zone, reading
     errors: list[str] = field(default_factory=list)
 
     @classmethod
@@ -79,6 +83,8 @@ class Bus:
                 bus.commands.append((parsed.scope, parsed.subject, msg))
             elif parsed.kind is TopicKind.CAPTEUR and parsed.subject == "humidite":
                 bus.humidity.append((parsed.scope, msg.ts, msg.valeur))
+            elif parsed.kind is TopicKind.CAPTEUR and parsed.subject == "lux":
+                bus.lux.append((parsed.scope, msg))
             elif parsed.kind is TopicKind.ETAT:
                 bus.states.append((parsed.scope, parsed.subject, msg))
             elif parsed.kind is TopicKind.ALERTE:
@@ -140,6 +146,30 @@ def check_limits(e: dict, bus: Bus, debut: datetime, fin: datetime) -> str | Non
                 if sum(v < e["sauf_hr"] for v in hr) <= 1:
                     continue
             return f"{first} et {second} ensemble {both:.0f} s ({start:%d %H:%M})"
+    return None
+
+
+def check_dli(e: dict, bus: Bus, controller, gh) -> str | None:
+    """The DLI of the day kept by the controller against the one integrated from every
+    `lux` reading of the bus, those it missed while stopped included (docs/18 C3)."""
+    from zoneinfo import ZoneInfo
+
+    from edge.controller.state import ZoneState
+
+    zone = e["zone"]
+    ref = ZoneState(zone)
+    k, tz = gh.cfg.lumiere.lux_vers_ppfd, ZoneInfo(gh.cfg.fuseau)
+    for z, r in bus.lux:
+        if z == zone:
+            ref.on_reading("lux", r, k, tz)
+    if controller is None:
+        return "pas de contrôleur à la fin du run"
+    got = controller.state.zone(zone)
+    if ref.dli < e.get("min", 0.0):
+        return f"DLI des mesures {ref.dli:.2f} mol/m² < {e['min']} : rien à vérifier"
+    if got.dli_day != ref.dli_day or abs(got.dli - ref.dli) > e.get("tolerance", 0.02) * ref.dli:
+        return (f"DLI du contrôleur {got.dli:.2f} mol/m² ({got.dli_day}), des mesures "
+                f"{ref.dli:.2f} ({ref.dli_day})")  # fmt: skip
     return None
 
 
@@ -333,6 +363,11 @@ def verifier(run: Run, attendus: Path | dict | None = None, gh=None) -> Resultat
     bus = Bus.of(run.log)
     fin = run.sim.t if run.sim is not None else run.scenario.fin
     res = check_entries(raw, bus, run.scenario.debut, fin)
+    for e in raw.get("dli") or []:
+        controller = run.sim.controller if run.sim is not None else None
+        problem = check_dli(e, bus, controller, gh)
+        if problem is not None:
+            res.ecarts.append(f"dli « {e.get('nom', e)} » : {problem}")
     res.ecarts[:0] = invariants(bus, gh, run)
     return res
 

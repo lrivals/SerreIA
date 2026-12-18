@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        nom: [journee, mildiou, sonde_muette_chauffage]
+        nom: [journee, mildiou, sonde_muette_chauffage, redemarrage_controleur]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5

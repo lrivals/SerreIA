@@ -28,6 +28,11 @@ Life cycle (docs/10 §4): a proposal with `validation` gives a decision `propose
 controller or of the agent, or a manual action) runs at the next tick through
 `safety.check`, and is published again under the same id, `executee` or
 `bloquee_securite`; `rejetee` forgets the proposal.
+
+Restarts (docs/18 C3, `persist.py`): with a state directory (`--etat`, `data/controleur` by
+default), the state is saved every minute and at the stop (`SIGTERM`), and read back at the
+start: a proposal waiting for the user survives, open alerts are not published again, the
+DLI of the day goes on. `--sans-etat` starts empty, as `build` does by default (tests).
 """
 
 import argparse
@@ -60,6 +65,7 @@ from .config import DEFAULT_CONFIG, ConfigWatcher, Greenhouse
 from .context import Ctx, make_ctx
 from .decisions import DecisionFactory, Order, Proposal
 from .forecast import Level2, load_forecaster
+from .persist import MAX_AGE, Store
 from .rules import Rules
 from .state import GreenhouseState, Pending, ZoneState
 from .vision_rules import VisionRules
@@ -79,6 +85,7 @@ class Controller:
     publisher: object = None  # edge.publisher.Publisher; None: outputs only returned
     level2: Level2 = field(default_factory=lambda: Level2(None))
     state: GreenhouseState = field(default_factory=GreenhouseState)
+    persist: Store | None = None  # state directory (docs/18 C3); None: nothing kept
 
     def __post_init__(self):
         self.rules = Rules()
@@ -95,6 +102,7 @@ class Controller:
         self.erreurs: dict[str, int] = {}  # zone -> failed ticks in a row
         self.failed: set[str] = set()  # zones with an error in the current tick
         self.tick_ok = True  # last tick: at least one zone went through (watchdog)
+        self.stopped = False  # after `stop`: deaf and idle (restart in the simulator)
         gh = self.greenhouse
         self.state.tz = ZoneInfo(gh.cfg.fuseau)
         self.state.lux_to_ppfd = gh.cfg.lumiere.lux_vers_ppfd
@@ -107,6 +115,8 @@ class Controller:
 
     def on_message(self, topic: str, payload: bytes) -> None:
         with self.lock:
+            if self.stopped:
+                return
             try:
                 if parse_topic(topic).kind is TopicKind.DECISION:
                     self.on_decision(decode(topic, payload))
@@ -146,6 +156,8 @@ class Controller:
     def tick(self, now: datetime | None = None) -> list[tuple[str, object]]:
         now = now or datetime.now(UTC)
         with self.lock:
+            if self.stopped:
+                return []
             gh = self.greenhouse
             self.failed = set()
             ctxs: dict[str, Ctx] = {}
@@ -170,11 +182,23 @@ class Controller:
             out += self._execute(gh, ctxs, proposals, now)
             out += self._errors([z.id for z in gh.cfg.zones], now)
             self.tick_ok = len(self.failed) < len(gh.cfg.zones)
+            if self.persist is not None:
+                self.persist.maybe_save(self, now)
         for topic, message in out:
             if self.publisher is not None:
                 self.publisher.publish(topic, message)
         self.published += out
         return out
+
+    def stop(self, now: datetime | None = None) -> None:
+        """End of the process (`SIGTERM`): the state is saved, nothing more is done."""
+        with self.lock:
+            if self.stopped:
+                return
+            self.stopped = True
+            if self.persist is not None:
+                self.persist.save(self, now or datetime.now(UTC))
+                self.persist.close()
 
     @contextmanager
     def _guard(self, zone: str, step: str):
@@ -488,13 +512,38 @@ def _pending_on(zs: ZoneState, act: str, now: datetime) -> bool:
     return p is not None and p.action != "off" and now - p.ts < PENDING_TIMEOUT
 
 
-def build(config: Path = DEFAULT_CONFIG, publisher=None) -> Controller:
+def build(
+    config: Path = DEFAULT_CONFIG,
+    publisher=None,
+    persist: Store | None = None,
+    now: datetime | None = None,
+) -> Controller:
+    """`persist`: the state is read back from it (at `now`, the wall clock by default)
+    before any message, then saved into it."""
     watcher = ConfigWatcher(config)
     model = watcher.greenhouse.cfg.prevision.modele
     forecaster = load_forecaster(watcher.greenhouse.cfg.resolve(model) if model else None)
     # Node clocks against the wall clock (docs/18 M3); the simulator puts its own.
     state = GreenhouseState(clock=lambda: datetime.now(UTC))
-    return Controller(watcher, publisher, Level2(forecaster), state)
+    ctl = Controller(watcher, publisher, Level2(forecaster), state, persist)
+    if persist is not None:
+        persist.load(ctl, now or datetime.now(UTC))
+    return ctl
+
+
+def serve(ctl: Controller, periode: float, stop: threading.Event, notify=lambda _: None) -> None:
+    """Tick every `periode` s until `stop` is set; the state is saved at the end."""
+    try:
+        while not stop.wait(periode):
+            try:
+                ctl.tick()
+            except Exception:  # no watchdog: systemd restarts a controller stuck like this
+                log.exception("cycle du contrôleur en échec")
+                continue
+            if ctl.tick_ok:
+                notify("WATCHDOG=1")
+    finally:
+        ctl.stop()
 
 
 def main() -> None:
@@ -507,24 +556,31 @@ def main() -> None:
     parser.add_argument("--host", default="localhost")
     parser.add_argument("--port", type=int, default=1883)
     parser.add_argument("--periode", type=float, default=10.0, help="tick (s)")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--etat",
+        type=Path,
+        default=Path("data/controleur"),
+        help="répertoire de l'état gardé entre deux démarrages (docs/18 C3)",
+    )
+    parser.add_argument(
+        "--etat-max-h",
+        type=float,
+        default=MAX_AGE.total_seconds() / 3600,
+        help="instantané plus vieux ignoré au démarrage (h)",
+    )
+    parser.add_argument("--sans-etat", action="store_true", help="ni relu ni écrit")
+    args = parser.parse_args()  # fmt: skip
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
     pub = make_publisher(args.mqtt, NODE, args.host, args.port, role=ROLE)
-    ctl = build(args.config, pub)
+    store = None if args.sans_etat else Store(args.etat, timedelta(hours=args.etat_max_h))
+    ctl = build(args.config, pub, store)
     ctl.subscribe()
     sd_notify("READY=1")
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     try:
-        while not stop.wait(args.periode):
-            try:
-                ctl.tick()
-            except Exception:  # no watchdog: systemd restarts a controller stuck like this
-                log.exception("cycle du contrôleur en échec")
-                continue
-            if ctl.tick_ok:
-                sd_notify("WATCHDOG=1")
+        serve(ctl, args.periode, stop, sd_notify)
     except KeyboardInterrupt:
         pass
     finally:
