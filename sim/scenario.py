@@ -22,6 +22,9 @@
       - {de: J0 12:00, a: J0 12:02}            # in the process from its state (docs/18 C3)
     validations:                               # the user validates the last proposal of a rule
       - {t: J0 12:30, regle: virus.isolement}
+    configs:                                   # the configuration file edited while running
+      - {t: J0 09:00, remplacer: [["config_version: 1", "config_version: 2"]]}
+      - {t: J0 11:00, casse: true}             # a broken file (the last valid one, cut short)
 
 Times are "J<n> HH:MM" (local clock of `debut`, J0 = its day), or offsets from `debut`:
 "9h", "13h40", "26h", "90min", a number of minutes (as the faults). Forcings act on the
@@ -32,7 +35,9 @@ controller keeps its state in a temporary directory (`edge/controller/persist.py
 saved at the stop and read back by the new controller, which receives no message while
 stopped but the retained ones when it subscribes again. `run_fast` replays a
 scenario at full speed on an in-memory bus with the controller, optionally ingested into
-a database.
+a database. With `configs`, the controller reads a copy of its configuration file, edited at
+those times (text replacements, cumulative; `casse` writes a broken copy of the last valid
+text) and reloaded at its next tick (`ConfigWatcher`).
 """
 
 import re
@@ -129,6 +134,23 @@ class Validation:
 
 
 @dataclass
+class ConfigEdit:
+    t: datetime
+    remplacer: list[tuple[str, str]] = field(default_factory=list)
+    casse: bool = False
+
+    def apply(self, valid: str) -> tuple[str, str]:
+        """(new valid text, text to write) from the last valid text."""
+        if self.casse:
+            return valid, valid + "\nzones: [cassé\n"
+        for old, new in self.remplacer:
+            if old not in valid:
+                raise ValueError(f"config : {old!r} absent du fichier")
+            valid = valid.replace(old, new, 1)
+        return valid, valid
+
+
+@dataclass
 class Scenario:
     nom: str
     debut: datetime
@@ -141,6 +163,7 @@ class Scenario:
     cameras: bool = False
     redemarrages: list[tuple[datetime, datetime]] = field(default_factory=list)  # stopped [de, a)
     validations: list[Validation] = field(default_factory=list)
+    configs: list[ConfigEdit] = field(default_factory=list)
     path: Path | None = None
 
     @classmethod
@@ -177,6 +200,11 @@ class Scenario:
                 raise ValueError(f"redémarrage : `a` avant `de` ({r})")
             redemarrages.append((de, a))
         validations = [Validation(at(v["t"]), v["regle"]) for v in raw.get("validations") or []]
+        configs = [
+            ConfigEdit(at(c["t"]), [tuple(r) for r in c.get("remplacer") or []],
+                       bool(c.get("casse", False)))
+            for c in raw.get("configs") or []
+        ]  # fmt: skip
         sc = cls(
             nom=raw["nom"],
             debut=debut,
@@ -189,6 +217,7 @@ class Scenario:
             cameras=bool(raw.get("cameras", False)),
             redemarrages=sorted(redemarrages),
             validations=sorted(validations, key=lambda v: v.t),
+            configs=sorted(configs, key=lambda c: c.t),
             path=path,
         )
         sc.faults()  # validates the fault syntax early
@@ -351,6 +380,11 @@ def run_fast(scenario: Scenario, sessions=None, config: Path | None = None,
         ingestor.attach(bus)
         job = ConsumptionJob(sessions)
     etat = tempfile.mkdtemp(prefix="serreia-etat-") if scenario.redemarrages else None
+    edits, copie = list(scenario.configs), None
+    if edits:  # a copy of the configuration file, edited while running
+        copie = Path(tempfile.mkdtemp(prefix="serreia-config-"))
+        config = Path(shutil.copy(config or DEFAULT_CONFIG, copie / "serre.yaml"))
+        valid = config.read_text()
 
     def controller_at(now: datetime):
         store = Store(Path(etat)) if etat else None
@@ -361,18 +395,31 @@ def run_fast(scenario: Scenario, sessions=None, config: Path | None = None,
                      scenario=scenario, restart=controller_at if etat else None)  # fmt: skip
     try:
         while sim.t < scenario.fin:
+            while edits and edits[0].t <= sim.t:
+                valid, text = edits.pop(0).apply(valid)
+                _write_config(config, text)
             sim.step()
             clock["t"] = sim.t
             if job is not None:
                 job.maybe_run(sim.t)
     finally:
-        if etat:
-            shutil.rmtree(etat, ignore_errors=True)
+        for tmp in (etat, copie):
+            if tmp:
+                shutil.rmtree(tmp, ignore_errors=True)
     consommation = None
     if sessions is not None:
         ingestor.close()
         consommation = consumption_days(sessions, scenario.debut, sim.t)
     return Run(scenario, bus.log, sim, sessions, consommation)
+
+
+def _write_config(path: Path, text: str) -> None:
+    """Written with a later mtime, so that `ConfigWatcher` sees the change at once."""
+    import os
+
+    before = path.stat().st_mtime_ns
+    path.write_text(text)
+    os.utime(path, ns=(before + 1_000_000_000, before + 1_000_000_000))
 
 
 def consumption_days(sessions, start: datetime, end: datetime) -> dict:
