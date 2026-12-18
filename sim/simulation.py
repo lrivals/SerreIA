@@ -18,9 +18,13 @@ import numpy as np
 
 from common.mqtt import (
     CAPTURE,
+    SUBSCRIPTIONS,
     Actuator,
     CaptureRequest,
+    Decision,
     SensorType,
+    TopicKind,
+    decision_topic,
     decode,
     parse_topic,
     status_topic,
@@ -95,7 +99,8 @@ def default_layout(seed: int = 0) -> Layout:
 
 class Simulation:
     """`step()` advances the simulated time by `dt` seconds. The controller, if attached,
-    ticks every `tick_s` of simulated time with the simulated clock."""
+    ticks every `tick_s` of simulated time with the simulated clock. `restart(now)` builds
+    a new controller from the saved state, for the `redemarrages` of a scenario."""
 
     def __init__(
         self,
@@ -108,6 +113,7 @@ class Simulation:
         dt: float = 10.0,
         tick_s: float = 10.0,
         scenario=None,
+        restart=None,
     ):
         self.pub, self.t, self.dt = publisher, start or datetime.now(UTC), dt
         self.t0 = self.t
@@ -126,6 +132,8 @@ class Simulation:
             node = ActuatorNode(node_id, {z: self.layout.actuators[z] for z in zones})
             self.act_nodes |= dict.fromkeys(zones, node)
         self.controller, self.tick_s, self._next_tick = controller, tick_s, self.t
+        self.restart = restart
+        self.proposed: dict[str, Decision] = {}  # rule id -> last `proposee` (validations)
         if controller is not None:  # node clocks compared on the simulated time (docs/18 M3)
             controller.state.clock = lambda: self.t
         self.lock = threading.Lock()
@@ -139,6 +147,34 @@ class Simulation:
         self._flush_states()
         if controller is not None:
             controller.subscribe()
+        if scenario is not None and scenario.validations:
+            publisher.subscribe(SUBSCRIPTIONS[TopicKind.DECISION], self._on_decision)
+
+    def _on_decision(self, topic: str, payload: bytes) -> None:
+        d: Decision = decode(topic, payload)
+        if d.statut == "proposee":
+            self.proposed[d.regle.id] = d
+
+    def _scenario_controller(self, t: datetime) -> None:
+        """Restarts of the controller and validations by the user (docs/16, docs/18 C3)."""
+        if self.restart is not None:
+            down = self.scenario.controller_down(t)
+            if down and self.controller is not None:
+                node = self.controller.publisher.node
+                self.controller.stop(t)  # SIGTERM: the state is saved
+                self.controller = None
+                self.pub.publish(status_topic(node), "offline")  # the broker's LWT
+            elif not down and self.controller is None:
+                self.controller = self.restart(t)
+                self.controller.state.clock = lambda: self.t
+                self.controller.subscribe()
+                self._next_tick = t
+        for regle in self.scenario.due_validations(t):
+            d = self.proposed.get(regle)
+            if d is None:
+                log.warning("validation de %s : aucune proposition", regle)
+                continue
+            self.pub.publish(decision_topic(d.zone), d.model_copy(update=dict(statut="validee")))
 
     def _actuator_nodes(self) -> list[ActuatorNode]:
         return list({n.id: n for n in self.act_nodes.values()}.values())
@@ -200,6 +236,8 @@ class Simulation:
         for topic, message in status + out:
             self.pub.publish(topic, message)
         self._flush_states()
+        if self.scenario is not None:
+            self._scenario_controller(t)
         if self.controller is not None and t >= self._next_tick:
             self._next_tick = t + timedelta(seconds=self.tick_s)
             self.controller.tick(t)

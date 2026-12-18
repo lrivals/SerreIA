@@ -1,0 +1,17 @@
+# Attendus du scénario « redémarrage du contrôleur » (docs/18 C3), vérifiés par
+# sim/attendus.py. Sans l'état gardé, la proposition validée à 12:30 serait refusée (« non
+# proposée par le contrôleur »), l'alerte et la proposition reviendraient après 12:03
+# (vision, verrous et alertes perdus) et la DLI repartirait de zéro.
+attendus:
+  - {nom: isolement proposé une seule fois, regle: virus.isolement, zone: z1, statut: proposee,
+     max: 1}
+  - {nom: proposition validée après le redémarrage puis exécutée, regle: virus.isolement,
+     zone: z1, statut: executee, max: 1}
+  - {nom: alerte virus publiée une seule fois, zone: z1, alerte: isoler la plante, max: 1}
+  - {nom: aucune alerte au redémarrage, de: J0 12:00, a: J0 12:15, alerte: "", max: 0}
+  - {nom: régulation reprise après le redémarrage, zone: z1, de: J0 12:03, a: J0 16:00,
+     actionneur: brumisateur}
+interdits:
+  - {nom: refus de sécurité, statut: bloquee_securite}
+dli:
+  - {nom: DLI continue après le redémarrage, zone: z1, tolerance: 0.02, min: 10}

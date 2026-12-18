@@ -1,0 +1,20 @@
+# Scénario « redémarrage du contrôleur » (docs/18 C3 et S1) : journée d'été en z1, un virus
+# confirmé sur z1-A1 (trois captures factices) donne une proposition d'isolement et une
+# alerte critique ; le contrôleur est arrêté (SIGTERM) à 12:00 et relancé à 12:03 depuis son
+# état ; l'utilisateur valide la proposition à 12:30, après le redémarrage.
+# Heures « J0 hh:mm » = 14 juillet, heure locale. Attendus : redemarrage_controleur.attendus.yaml.
+#   python -m sim --scenario redemarrage_controleur --mqtt none --accel 0
+nom: redemarrage_controleur
+debut: 2026-07-14T05:00+02:00
+duree_h: 11
+seed: 4
+pannes: []
+forcages: []
+vision:
+  - {t: J0 10:30, camera: cam-z1-a, emplacement: z1-A1, classe: tomate/virus/mosaique, conf: 0.8}
+  - {t: J0 11:00, camera: cam-z1-a, emplacement: z1-A1, classe: tomate/virus/mosaique, conf: 0.82}
+  - {t: J0 11:30, camera: cam-z1-a, emplacement: z1-A1, classe: tomate/virus/mosaique, conf: 0.85}
+redemarrages:
+  - {de: J0 12:00, a: J0 12:03}
+validations:
+  - {t: J0 12:30, regle: virus.isolement}
