@@ -4,6 +4,8 @@ CLI syntax (`python -m sim --panne …`), times in simulated minutes from the st
     fige:z1/temperature@30-90        frozen value from minute 30 to 90
     aberrant:z1/humidite@60          one outlier at minute 60 (then every --periode)
     deconnexion:esp32-02@10-40       node silent and `offline` from 10 to 40 min
+    deconnexion:broker@10-20         the broker is down: every node cut, every message of the
+                                     in-memory bus lost (the controller keeps running)
     cuve_vide:z2@120                 the tank of z2 drops to 0 % at minute 120
     valeur:z1/humidite=92@0-240      the sensor reads about 92 from minute 0 to 240
     maladie:z1-A1/tomate/maladie/mildiou@30-180
@@ -60,14 +62,22 @@ def parse_fault(spec: str, t0: datetime) -> Fault:
     return fault
 
 
+BROKER = "broker"  # target of `deconnexion:broker`: the broker itself is down
+
+
 class Faults:
     def __init__(self, faults: list[Fault] = ()):
         self.faults = list(faults)
 
-    def disconnected(self, node: str, t: datetime) -> bool:
+    def disconnected(self, node: str, t: datetime, broker: bool = True) -> bool:
+        """The node is cut from the broker: its own fault, or the broker down (`broker`)."""
         return any(
-            f.kind == "deconnexion" and f.target == node and f.active(t) for f in self.faults
-        )
+            f.kind == "deconnexion" and (f.target == node or (broker and f.target == BROKER))
+            and f.active(t) for f in self.faults
+        )  # fmt: skip
+
+    def broker_down(self, t: datetime) -> bool:
+        return self.disconnected(BROKER, t)
 
     def tank_empty(self, zone: str, t: datetime) -> bool:
         return any(f.kind == "cuve_vide" and f.target == zone and f.active(t) for f in self.faults)

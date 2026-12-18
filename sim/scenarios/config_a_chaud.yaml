@@ -1,0 +1,20 @@
+# Scénario « configuration à chaud » (docs/18 S1) : journée d'été ; à 09:00, la tomate de z1-A1
+# passe du stade floraison au stade croissance (nouvelle recette de consignes, version 2) ; à
+# 11:00, un fichier cassé (YAML invalide) est écrit ; à 13:00, une version 3 valide revient
+# (la laitue de z2 passe au stade croissance). Le contrôleur relit le fichier à chaque cycle.
+# Heures « J0 hh:mm » = 14 juillet, heure locale. Attendus : config_a_chaud.attendus.yaml.
+#   python -m sim --scenario config_a_chaud --mqtt none --accel 0
+nom: config_a_chaud
+debut: 2026-07-14T05:00+02:00
+duree_h: 10
+seed: 7
+pannes: []
+forcages: []
+configs:
+  - {t: J0 09:00, remplacer: [["config_version: 1", "config_version: 2"],
+                              ["recette: tomate-standard,\n                 stade: floraison",
+                               "recette: tomate-standard,\n                 stade: croissance"]]}
+  - {t: J0 11:00, casse: true}
+  - {t: J0 13:00, remplacer: [["config_version: 2", "config_version: 3"],
+                              ["recette: laitue-hydro, stade: finition",
+                               "recette: laitue-hydro, stade: croissance"]]}

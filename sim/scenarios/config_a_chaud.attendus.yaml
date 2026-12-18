@@ -1,0 +1,13 @@
+# Attendus du scénario « configuration à chaud » (docs/18 S1), vérifiés par sim/attendus.py.
+# Chaque version valide est prise en compte au cycle qui suit l'écriture du fichier (10 s) ;
+# le fichier cassé de 11:00 est ignoré et la version 2 reste en vigueur jusqu'à la 3.
+config:
+  - {nom: version 1 au départ, version: 1, delai_s: 10, a: J0 09:00}
+  - {nom: nouvelle recette au cycle suivant, version: 2, de: J0 09:00, delai_s: 10, a: J0 13:00}
+  - {nom: fichier cassé ignoré, version: 2, de: J0 11:00, a: J0 13:00}
+  - {nom: version valide reprise après le fichier cassé, version: 3, de: J0 13:00, delai_s: 10}
+attendus:
+  - {nom: décisions en version 2, config_version: 2, de: J0 09:00, a: J0 13:00}
+  - {nom: décisions en version 3, config_version: 3, de: J0 13:00}
+  - {nom: plus de version 1 après le rechargement, config_version: 1, de: "4h01", max: 0}
+  - {nom: plus de version 2 après la version 3, config_version: 2, de: "8h01", max: 0}

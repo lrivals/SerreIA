@@ -1,0 +1,15 @@
+# Scénario « broker coupé » (docs/18 S1) : journée d'été ; le broker tombe 10 min à 08:00,
+# puis 3 h de 10:00 à 13:00. Sur le bus en mémoire, tous les messages publiés pendant la
+# coupure sont perdus (mesures, décisions, commandes, états) ; le contrôleur continue de
+# tourner sans rien recevoir. Les nœuds perdent le broker et basculent en mode dégradé après
+# 2 min, puis reprennent au retour.
+# Heures « J0 hh:mm » = 14 juillet, heure locale. Attendus : broker_coupe.attendus.yaml.
+#   python -m sim --scenario broker_coupe --mqtt none --accel 0
+nom: broker_coupe
+debut: 2026-07-14T05:00+02:00
+duree_h: 10
+seed: 6
+pannes:
+  - {panne: "deconnexion:broker", de: J0 08:00, a: J0 08:10}
+  - {panne: "deconnexion:broker", de: J0 10:00, a: J0 13:00}
+forcages: []
