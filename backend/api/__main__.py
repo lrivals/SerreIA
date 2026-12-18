@@ -10,8 +10,10 @@ python -m backend.api --agent none           # without the conversational agent 
 python -m backend.api --openapi frontend/src/api/openapi.json   # schema for the front
 
 The UI is served on the same port once built (`make front-build`). `SERREIA_UI_PASSWORD`
-protects the writes (docs/12 §1). `--install` / `--rsync`: where `POST
-/api/config/publier` installs serre.yaml (local controller, Pi).
+protects the whole API and the WS (docs/12 §1, docs/18 A2), `SERREIA_UPLOAD_TOKEN` the
+upload of the captures by the Pi, `SERREIA_IMAGES_QUOTA_MO` caps their disk space (5 Go by
+default, 0: no limit). `--install` / `--rsync`: where `POST /api/config/publier` installs
+serre.yaml (local controller, Pi).
 
 The agent uses Claude (`SERREIA_AGENT_MODEL`, default claude-sonnet-5-5) with the
 credentials of the Anthropic SDK (`ANTHROPIC_API_KEY` or an `ant auth login` profile);
@@ -63,7 +65,10 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
     settings = Settings(password=os.environ.get("SERREIA_UI_PASSWORD") or None,
+                        upload_token=os.environ.get("SERREIA_UPLOAD_TOKEN") or None,
                         config_install=args.install, config_rsync=args.rsync)  # fmt: skip
+    if quota := os.environ.get("SERREIA_IMAGES_QUOTA_MO"):
+        settings.images_quota = int(quota) * 1024**2 or None
     if args.images:
         settings.images = args.images
     if args.config_out:

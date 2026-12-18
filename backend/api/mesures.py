@@ -6,6 +6,7 @@ import base64
 import binascii
 import json
 import re
+import threading
 from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -35,6 +36,9 @@ router = APIRouter(tags=["mesures"])
 MAX_POINTS = 2000
 IMAGE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 MAX_JPEG = 15 * 1024 * 1024
+# Accepted captures, recognized by their first bytes (the extension follows the content).
+MAGIC = {b"\xff\xd8\xff": ".jpg", b"\x89PNG\r\n\x1a\n": ".png"}
+MEDIA = {".jpg": "image/jpeg", ".png": "image/png"}
 TILE_SPARK = timedelta(minutes=30)  # step of the 24 h mini-curves of the dashboard
 MARGIN = 0.10  # outside the range by less than 10 % of its width: "attention"
 
@@ -317,13 +321,39 @@ def find_image(root: Path, image_id: str, suffix: str = ".jpg") -> Path | None:
 
 @router.get("/images/{image_id}", response_class=FileResponse)
 def image(image_id: str, request: Request, gradcam: bool = False) -> FileResponse:
-    """The JPEG of a capture; `gradcam=1`: its Grad-CAM map (`<id>.gradcam.jpg`) when the
-    camera_service or an offline replay produced one."""
-    path = find_image(_images(request), image_id, ".gradcam.jpg" if gradcam else ".jpg")
+    """The JPEG (or PNG) of a capture; `gradcam=1`: its Grad-CAM map (`<id>.gradcam.jpg`)
+    when the camera_service or an offline replay produced one. With a password, the session
+    token may come in `?jeton=` (an `<img>` sends no header)."""
+    root = _images(request)
+    suffixes = (".gradcam.jpg",) if gradcam else tuple(MEDIA)
+    path = next(filter(None, (find_image(root, image_id, s) for s in suffixes)), None)
     if path is None:
         what = "carte Grad-CAM" if gradcam else "image"
         raise HTTPException(404, f"{what} indisponible pour {image_id}")
-    return FileResponse(path, media_type="image/jpeg")
+    return FileResponse(path, media_type=MEDIA[path.suffix])
+
+
+class _Usage:
+    """Bytes under the images directory: counted once, then kept up to date by the uploads
+    (several requests at once: a lock)."""
+
+    def __init__(self):
+        self.lock, self.bytes = threading.Lock(), None
+
+    def reserve(self, root: Path, quota: int | None, size: int) -> None:
+        with self.lock:
+            if self.bytes is None:
+                self.bytes = sum(f.stat().st_size for f in root.rglob("*") if f.is_file())
+            if quota is not None and self.bytes + size > quota:
+                raise HTTPException(507, f"quota disque des images atteint ({quota // 1024**2} Mo)")
+            self.bytes += size
+
+
+def _usage(request: Request) -> _Usage:
+    state = request.app.state
+    if getattr(state, "images_usage", None) is None:
+        state.images_usage = _Usage()
+    return state.images_usage
 
 
 class Upload(BaseModel):
@@ -343,16 +373,24 @@ def upload(body: Upload, request: Request) -> dict:
         raise HTTPException(422, f"résultat de vision invalide : {e}") from e
     if not IMAGE_ID.fullmatch(result.image_id):
         raise HTTPException(422, f"identifiant d'image invalide {result.image_id!r}")
-    day = _images(request) / f"{result.ts:%Y-%m-%d}"
-    day.mkdir(parents=True, exist_ok=True)
+    image, suffix = None, None
     if body.jpeg_b64 is not None:
         try:
-            jpeg = base64.b64decode(body.jpeg_b64, validate=True)
+            image = base64.b64decode(body.jpeg_b64, validate=True)
         except binascii.Error as e:
             raise HTTPException(422, "jpeg_b64 invalide") from e
-        if len(jpeg) > MAX_JPEG or not jpeg.startswith(b"\xff\xd8"):
-            raise HTTPException(422, "JPEG invalide ou trop gros")
-        (day / f"{result.image_id}.jpg").write_bytes(jpeg)
-    record = {"resultat": body.resultat, "extras": body.extras}
-    (day / f"{result.image_id}.json").write_text(json.dumps(record, ensure_ascii=False))
-    return dict(image_id=result.image_id, jpeg=body.jpeg_b64 is not None)
+        if len(image) > MAX_JPEG:
+            raise HTTPException(422, "image trop grosse")
+        suffix = next((ext for magic, ext in MAGIC.items() if image.startswith(magic)), None)
+        if suffix is None:
+            raise HTTPException(422, "type d'image refusé : JPEG ou PNG attendu")
+    record = json.dumps({"resultat": body.resultat, "extras": body.extras}, ensure_ascii=False)
+    root = _images(request)
+    settings = request.app.state.settings
+    _usage(request).reserve(root, settings.images_quota, len(record.encode()) + len(image or b""))
+    day = root / f"{result.ts:%Y-%m-%d}"
+    day.mkdir(parents=True, exist_ok=True)
+    if image is not None:
+        (day / f"{result.image_id}{suffix}").write_bytes(image)
+    (day / f"{result.image_id}.json").write_text(record)
+    return dict(image_id=result.image_id, jpeg=image is not None)

@@ -30,7 +30,12 @@ class Api:
         self.clock["t"] = t
 
 
-def make_api(tmp_path, password: str | None = None, now: datetime = T0 + timedelta(minutes=5)):
+def make_api(
+    tmp_path,
+    password: str | None = None,
+    now: datetime = T0 + timedelta(minutes=5),
+    **settings,
+):
     _, sessions = seeded_db()
     bus = LoopbackBus()
     clock = {"t": now}
@@ -38,10 +43,12 @@ def make_api(tmp_path, password: str | None = None, now: datetime = T0 + timedel
     ing.attach(bus)
     settings = Settings(
         password=password,
+        secret=tmp_path / "ui_secret.key",
         images=tmp_path / "images",
         config_out=tmp_path / "serre_config",
         config_install=tmp_path / "serre.yaml",
         frontend=None,
+        **settings,
     )
     app = create_app(
         sessions, LoopbackPublisher("backend-api", bus), clock=lambda: clock["t"], settings=settings
