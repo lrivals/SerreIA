@@ -56,10 +56,13 @@ topic write serre/z1/capteur/#
 user esp32-03
 topic write serre/z2/capteur/#
 
-# z1, actuators: commands of its zone, tank level (pump guard), states
+# z1, actuators: commands of its zone, tank level (pump guard), temperature (frost
+# protection of the degraded mode), status of the controller (docs/18 C4), states
 user esp32-04
 topic read serre/z1/cmd/#
 topic read serre/z1/capteur/niveau_cuve
+topic read serre/z1/capteur/temperature
+topic read serre/pi-controller/status
 topic write serre/z1/etat/#
 
 # z2, air
@@ -70,6 +73,8 @@ topic write serre/z2/capteur/#
 user esp32-06
 topic read serre/z2/cmd/#
 topic read serre/z2/capteur/niveau_cuve
+topic read serre/z2/capteur/temperature
+topic read serre/pi-controller/status
 topic write serre/z2/etat/#
 
 # Every account: its own status, when the account name is the client id (ESP32 nodes).
