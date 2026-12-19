@@ -14,9 +14,9 @@ securite.cuve_vide:
    parametres: [securite.niveau_cuve_min]}
 securite.ph_bas: {version: 1, niveau: 0, description: "dosage pH− refusé sous le pH minimal", parametres: [securite.ph_min]}
 securite.ph: {version: 1, niveau: 0, description: "alerte pH hors limites", parametres: [securite.ph_min, securite.ph_max]}
-securite.t_max: {version: 1, niveau: 0, description: "chauffage refusé ou coupé au-dessus de T max", parametres: [securite.t_max]}
+securite.t_max: {version: 2, niveau: 0, description: "chauffage refusé ou coupé au-dessus de T max, et jusqu'à T max − hystérésis une fois l'alerte ouverte", parametres: [securite.t_max, hysteresis.temperature]}
 securite.chauffage_sans_sonde: {version: 1, niveau: 0, description: "chauffage coupé ou refusé sans T° valide récente", parametres: [securite.capteur_muet_s]}
-securite.t_min: {version: 1, niveau: 0, description: "ventilation refusée ou coupée sous T min", parametres: [securite.t_min]}
+securite.t_min: {version: 2, niveau: 0, description: "ventilation refusée ou coupée sous T min, et jusqu'à T min + hystérésis une fois l'alerte ouverte", parametres: [securite.t_min, hysteresis.temperature]}
 securite.presence: {version: 1, niveau: 0, description: "brumisation refusée ou coupée en présence d'une personne"}
 securite.presence_inconnue: {version: 1, niveau: 0, description: "brumisation refusée : présence inconnue (pas de mesure récente ou pas de radar)", parametres: [securite.capteur_muet_s]}
 securite.capteur_muet: {version: 1, niveau: 0, description: "alerte : capteur sans mesure", parametres: [securite.capteur_muet_s]}

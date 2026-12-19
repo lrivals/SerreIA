@@ -5,9 +5,12 @@
   unknown tank, no misting while somebody is in the greenhouse or while presence is unknown
   (no fresh reading, or no radar in the zone), no heating above T max or without a fresh
   temperature (docs/18 C6: until C1 sees one again), always bounded in time, no ventilation
-  below T min, no pH- dosing below pH min.
+  below T min (both T° limits held as long as the alert of `watch` is open), no pH- dosing
+  below pH min.
 - `watch()`: proposals of the safety level itself — heating off above T max or when the
-  temperature is muted (`capteur_muet_s`), ventilation off below T min, pumps off on an
+  temperature is muted (`capteur_muet_s`), ventilation off below T min (both alerts held
+  until the T° is back `hysteresis.temperature` inside the limit: one alert, not one per
+  crossing of a noisy reading, docs/18 S4), pumps off on an
   empty tank, misting off on presence, alerts on pH out of [4.5, 8], on a muted sensor
   (no reading for 5 min), on a declared sensor never received `capteur_absent_s` after the
   start (docs/18 C6), on a frozen one (same value for 30 min), on an offline node and on a
@@ -86,10 +89,17 @@ def check(ctx: Ctx, order: Order) -> Verdict:
             return Verdict(False, order, "securite.presence", "présence dans la serre")
     if a == Actuator.CHAUFFAGE and t is None:
         return Verdict(False, order, "securite.chauffage_sans_sonde", "T° de la zone inconnue")
-    if a == Actuator.CHAUFFAGE and t >= lim.t_max:
-        return Verdict(False, order, "securite.t_max", f"T° {fmt(t)} °C ≥ {lim.t_max:g} °C")
-    if a == Actuator.VENTILO and t is not None and t <= lim.t_min:
-        return Verdict(False, order, "securite.t_min", f"T° {fmt(t)} °C ≤ {lim.t_min:g} °C")
+    h, held = ctx.gh.cfg.hysteresis.temperature, ctx.zs.t_limite  # set by `watch_zone`
+    if a == Actuator.CHAUFFAGE and (t >= lim.t_max or held == "max"):
+        note = f"T° {fmt(t)} °C ≥ {lim.t_max:g} °C"
+        if t < lim.t_max:  # the alert of `watch_zone` is still open: same limit
+            note = f"T° {fmt(t)} °C, pas encore sous {fmt(lim.t_max - h)} °C"
+        return Verdict(False, order, "securite.t_max", note)
+    if a == Actuator.VENTILO and t is not None and (t <= lim.t_min or held == "min"):
+        note = f"T° {fmt(t)} °C ≤ {lim.t_min:g} °C"
+        if t > lim.t_min:
+            note = f"T° {fmt(t)} °C, pas encore au-dessus de {fmt(lim.t_min + h)} °C"
+        return Verdict(False, order, "securite.t_min", note)
     max_s = cfg.marche_max_s
     if a == Actuator.CHAUFFAGE and order.duree_s is None:  # bounded without a note: normal
         return Verdict(True, replace(order, duree_s=max_s))
@@ -103,10 +113,12 @@ def check(ctx: Ctx, order: Order) -> Verdict:
     return Verdict(True, order)
 
 
-def _safety(ctx: Ctx, rule_id: str, explication: str, orders=(), alerte=None, capteurs=()):
+def _safety(
+    ctx: Ctx, rule_id: str, explication: str, orders=(), alerte=None, capteurs=(), version=1
+):
     return Proposal(
         zone=ctx.zone,
-        regle=rule(rule_id),
+        regle=rule(rule_id, version),
         niveau=0,
         type="securite",
         origine=SOURCE,
@@ -148,15 +160,36 @@ def _heating_without_probe(ctx: Ctx) -> list[Proposal]:
     ]
 
 
+def _temperature_limit(ctx: Ctx) -> str | None:
+    """ "max" above T max, "min" below T min, held until the T° is back `hysteresis.temperature`
+    inside the limit (`ZoneState.t_limite`); None otherwise or without a usable T°."""
+    lim, zs = ctx.gh.cfg.securite, ctx.zs
+    h = ctx.gh.cfg.hysteresis.temperature
+    t = ctx.value(SensorType.TEMPERATURE)
+    if t is None:
+        zs.t_limite = None
+    elif t > lim.t_max or (zs.t_limite == "max" and t > lim.t_max - h):
+        zs.t_limite = "max"
+    elif t < lim.t_min or (zs.t_limite == "min" and t < lim.t_min + h):
+        zs.t_limite = "min"
+    else:
+        zs.t_limite = None
+    return zs.t_limite
+
+
 def watch_zone(ctx: Ctx) -> list[Proposal]:
     lim = ctx.gh.cfg.securite
+    h = ctx.gh.cfg.hysteresis.temperature
     zone, out = ctx.zone, _heating_without_probe(ctx)
     t = ctx.value(SensorType.TEMPERATURE)
-    if t is not None and t > lim.t_max:
+    limite = _temperature_limit(ctx)
+    if limite == "max":
         ev = evidence(
             zone, SensorType.TEMPERATURE, ctx.reading(SensorType.TEMPERATURE), seuil=lim.t_max
         )
         msg = f"T° {fmt(t)} °C > max {lim.t_max:g} °C → chauffage coupé"
+        if t <= lim.t_max:
+            msg = f"T° {fmt(t)} °C, pas encore sous {fmt(lim.t_max - h)} °C → chauffage coupé"
         out.append(
             _safety(
                 ctx,
@@ -167,16 +200,21 @@ def watch_zone(ctx: Ctx) -> list[Proposal]:
                     "critique",
                     f"{zone} : {msg}",
                     f"{zone}/securite.t_max",
-                    f"{zone} : T° revenue sous {lim.t_max:g} °C",
+                    f"{zone} : T° revenue sous {fmt(lim.t_max - h)} °C",
                 ),
                 [ev],
+                version=2,
             )
         )
-    if t is not None and t < lim.t_min:
+    if limite == "min":
         ev = evidence(
             zone, SensorType.TEMPERATURE, ctx.reading(SensorType.TEMPERATURE), seuil=lim.t_min
         )
         msg = f"T° {fmt(t)} °C < min {lim.t_min:g} °C → ventilation coupée"
+        if t >= lim.t_min:
+            msg = f"T° {fmt(t)} °C, pas encore au-dessus de {fmt(lim.t_min + h)} °C → " + (
+                "ventilation coupée"
+            )
         out.append(
             _safety(
                 ctx,
@@ -187,9 +225,10 @@ def watch_zone(ctx: Ctx) -> list[Proposal]:
                     "critique",
                     f"{zone} : {msg}",
                     f"{zone}/securite.t_min",
-                    f"{zone} : T° revenue au-dessus de {lim.t_min:g} °C",
+                    f"{zone} : T° revenue au-dessus de {fmt(lim.t_min + h)} °C",
                 ),
                 [ev],
+                version=2,
             )
         )
 

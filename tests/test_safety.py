@@ -236,3 +236,43 @@ def test_no_clock_no_comparison(gh):
     s = GreenhouseState()  # tests and tools: no receive clock
     feed(s, "z1", "temperature", 20, NOON + minutes(10))
     assert "securite.horloge_noeud" not in watch(gh, s)
+
+
+def test_temperature_alerts_are_held_until_back_inside_by_the_hysteresis(gh):
+    """One alert per frost or heat episode, not one per crossing of a noisy reading (S4)."""
+    s = GreenhouseState()
+    for t, held in ((4.8, True), (5.4, True), (4.9, True), (6.1, False), (5.5, False)):
+        feed(s, "z1", "temperature", t, NOON)
+        p = watch(gh, s).get("securite.t_min")
+        assert (p is not None) == held, t
+        if held:
+            assert p.regle.version == 2 and p.orders[0].actuator == Actuator.VENTILO
+    assert watch(gh, s).get("securite.t_max") is None
+    for t, held in ((35.3, True), (34.6, True), (33.9, False), (34.6, False)):
+        feed(s, "z1", "temperature", t, NOON)
+        assert ("securite.t_max" in watch(gh, s)) == held, t
+
+
+def test_orders_are_refused_while_a_temperature_alert_is_held(gh):
+    """`check` follows the alert held by `watch`: a validated ventilation is not started at
+    5.5 °C after a frost, only to be cut by the next tick (S4)."""
+    s = GreenhouseState()
+    vent = Order(Actuator.VENTILO, "pwm", 100)
+    feed(s, "z1", "temperature", 5.5, NOON)
+    watch(gh, s)
+    assert check(gh, s, "z1", vent).ok  # no frost before: not held
+    for t, held in ((4.8, True), (5.5, True), (6.1, False)):
+        feed(s, "z1", "temperature", t, NOON)
+        watch(gh, s)
+        v = check(gh, s, "z1", vent)
+        assert v.ok != held, t
+        if t == 5.5:
+            assert v.limite == "securite.t_min" and "pas encore au-dessus de 6" in v.note
+    heat = Order(Actuator.CHAUFFAGE, "on")
+    for t, held in ((35.2, True), (34.5, True), (33.9, False)):
+        feed(s, "z1", "temperature", t, NOON)
+        watch(gh, s)
+        v = check(gh, s, "z1", heat)
+        assert v.ok != held, t
+        if t == 34.5:
+            assert v.limite == "securite.t_max" and "pas encore sous 34" in v.note

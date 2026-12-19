@@ -1,0 +1,19 @@
+# Scénario « canicule » (docs/18 S4) : journée de juillet sans nuage ni ombrage (la serre n'a pas
+# d'écran d'ombrage), 38 °C et air sec dehors de 11:00 à 19:00. Les deux zones dépassent la
+# limite de sécurité (t_max 35 °C) : le contrôleur doit ventiler à fond et tenir la ventilation,
+# alerter une fois par zone, ne jamais chauffer, et ne brumiser que de jour, brièvement, jamais
+# avec quelqu'un dans la serre (présence de 14:00 à 14:30).
+# Heures « J0 hh:mm » = 20 juillet, heure locale. Attendus : canicule.attendus.yaml.
+#   python -m sim --scenario canicule --mqtt none --accel 0
+nom: canicule
+debut: 2026-07-20T06:00+02:00
+duree_h: 14
+seed: 11
+meteo:
+  nuages: [{de: J0 06:00, a: J0 20:00, couverture: 0.0}]
+  temperature: [{de: J0 11:00, a: J0 19:00, valeur: 38}]
+  humidite: [{de: J0 11:00, a: J0 19:00, valeur: 25}]
+forcages:
+  - {grandeur: presence, zone: z1, valeur: 1, de: J0 14:00, a: J0 14:30}
+pannes: []
+vision: []
