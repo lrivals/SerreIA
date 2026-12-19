@@ -155,11 +155,14 @@ openapi:
 e2e:
 	cd frontend && npm run build && npx playwright test
 
-# Reference questions of the agent (docs/11 §6) with Claude: real API calls, tokens spent.
-# Q=led-2h for one question; MODELE=claude-opus-5-5, EFFORT=high to compare;
+# Reference questions of the agent (docs/11 §6, docs/18 G5) with Claude: real API calls,
+# tokens spent; report in reports/agent-eval.md. Q=led-2h for one question (or a list);
+# MODELE="claude-sonnet-5-5 claude-opus-5-5" EFFORT="medium high" compares each pair;
 # HISTORIQUE=data/scenarios/mildiou on the simulated history (docs/16, `make scenario-figer`).
+# Without credentials (ANTHROPIC_API_KEY or `ant auth login`): stops at once, exit code 2.
+# FACTICE=1: offline fake LLM (no API call): checks the campaign and the report, not the agent.
 agent-eval:
-	$(PY) -m backend.agent.eval $(if $(Q),--question $(Q)) $(if $(MODELE),--modele $(MODELE)) $(if $(EFFORT),--effort $(EFFORT)) $(if $(HISTORIQUE),--historique $(HISTORIQUE))
+	$(PY) -m backend.agent.eval $(if $(Q),--question $(Q)) $(if $(MODELE),--modele $(MODELE)) $(if $(EFFORT),--effort $(EFFORT)) $(if $(HISTORIQUE),--historique $(HISTORIQUE)) $(if $(FACTICE),--factice)
 
 # Action tree of the last 24 h in the terminal (docs/10 §6); ZONE=z1 for one zone.
 arbre:

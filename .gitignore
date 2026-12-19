@@ -41,3 +41,4 @@ hardware/tiers/
 backend/mosquitto/passwd
 backend/mosquitto/credentials.env
 backend/mosquitto/certs/
+reports/agent-eval.*

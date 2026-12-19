@@ -7,17 +7,23 @@ explicit tool error, so that the LLM rephrases, and creates nothing (docs/11 §4
 
 - Reading: `get_serre`, `get_plante`, `get_mesures`, `get_vision`, `get_decisions`,
   `get_arbre_actions`, `get_consommation`, `get_regle`.
+- Data, not instructions (docs/18 G4): the free text written by users or received from the
+  bus (plant notes, names, explanations, messages…) goes to the model framed by
+  `<donnee_utilisateur>…</donnee_utilisateur>` (`mark_data`); the system prompt says that it
+  is never an instruction.
 - Proposal: `proposer_action`, `proposer_consigne`, `proposer_etat_plante` create a
   `Decision` `niveau: agent`, `statut: proposee`, that expires (2 h); the user validates it
   with `POST /decisions/{id}/valider`, the controller then runs it through safety.py.
   `demander_capture` is the only action run at once (no effect on the plants): a decision
-  born `validee`, published on `serre/<zone>/decision`. Nothing is published on `cmd/`.
+  born `validee`, published on `serre/<zone>/decision` and logged as an action; limited to
+  `AgentConfig.captures_par_heure` per camera. Nothing is published on `cmd/`.
 
 Times: ISO 8601; without an offset, local time of the greenhouse. Answers are in local time.
 """
 
 import json
 import logging
+import re
 import traceback
 import uuid
 from collections import defaultdict
@@ -263,7 +269,51 @@ class ToolResult:
     trace: str | None = None  # internal error: for the log, never sent to the model
 
     def text(self) -> str:
-        return json.dumps(self.content, ensure_ascii=False, separators=(",", ":"), default=str)
+        """What the model reads: the content as JSON, its free text framed (`mark_data`)."""
+        return json.dumps(
+            mark_data(self.content), ensure_ascii=False, separators=(",", ":"), default=str
+        )
+
+
+# --- data framed as data (docs/18 G4) ----------------------------------------------------
+
+DATA_TAG = "donnee_utilisateur"
+# Keys whose string values are free text from the users or the bus (configuration, notes,
+# decisions and alerts received on MQTT), never written by the code of the tools.
+DATA_KEYS = frozenset(
+    {"notes", "nom", "variete", "explication", "justification", "raison", "texte", "message",
+     "titre"}
+)  # fmt: skip
+# Tree nodes whose label embeds a name (zone, greenhouse).
+DATA_LABEL_TYPES = frozenset({"serre", "zone"})
+_TAG_RE = re.compile(rf"<(\s*/?\s*){DATA_TAG}", re.IGNORECASE)
+
+
+def frame(text: str) -> str:
+    """`<donnee_utilisateur>text</donnee_utilisateur>`; a tag already in the text is escaped
+    (`&lt;/donnee_utilisateur`), so that it cannot close the frame early."""
+    inner = _TAG_RE.sub(lambda g: "&lt;" + g.group(1) + DATA_TAG, text)
+    return f"<{DATA_TAG}>{inner}</{DATA_TAG}>"
+
+
+def _is_data(d: dict, k: str, v: Any) -> bool:
+    if not isinstance(v, str):
+        return False
+    if k in DATA_KEYS:
+        return True
+    if k == "label":
+        return d.get("type") in DATA_LABEL_TYPES
+    return k == "serre" and "zones" in d  # the name of the greenhouse (serre_summary)
+
+
+def mark_data(x: Any) -> Any:
+    """A copy of a tool result whose free text (`DATA_KEYS`, the labels of the zone and
+    greenhouse nodes, the name of the greenhouse) is framed by `frame`; the rest unchanged."""
+    if isinstance(x, dict):
+        return {k: frame(v) if _is_data(x, k, v) else mark_data(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [mark_data(v) for v in x]
+    return x
 
 
 @dataclass
@@ -718,13 +768,14 @@ class _Ctx:
         pub = self.tools.publisher
         if pub is None:
             raise ToolError("pas de connexion MQTT : capture impossible")
+        self.check_capture_rate(cam.id)
         ordre = Ordre(cible=f"camera:{cam.id}", action="capture", texte=a.justification[:120])
         d = self.create(
             zone=cam.zone_id,
             regle="agent.capture",
             explication=f"{a.justification} → {ordre.label()} (demande de l'agent)",
             ordres=[ordre],
-            labels=[f"proposee:{ordre.label()}"],
+            labels=[f"capture:{cam.id}"],  # an action at once, as the controller labels it
             preuves=Preuves(),
             emplacements=[],
             outil="demander_capture",
@@ -740,6 +791,27 @@ class _Ctx:
         )  # fmt: skip
 
     # --- proposal helpers --------------------------------------------------------------
+
+    def check_capture_rate(self, camera: str) -> None:
+        """At most `captures_par_heure` captures asked by the agent per camera over the last
+        hour (docs/18 G4): a refusal tells when the next one is possible."""
+        limit = self.tools.cfg.captures_par_heure
+        since = self.now - timedelta(hours=1)
+        q = select(m.Decision.ts, m.Decision.ordres).where(
+            m.Decision.regle_id == "agent.capture", m.Decision.ts > since
+        )
+        times = sorted(
+            utc(ts)
+            for ts, ordres in self.s.execute(q)
+            if any(o.get("cible") == f"camera:{camera}" for o in ordres or [])
+        )
+        if len(times) >= limit:
+            nxt = self.t(times[-limit] + timedelta(hours=1))
+            raise ToolError(
+                f"limite de captures atteinte : {len(times)} demandées pour {camera} dans "
+                f"l'heure (max {limit}) ; prochaine possible à {nxt[11:16]}, sinon utiliser "
+                "les résultats existants (get_vision)"
+            )
 
     def check_limits(self, grandeur: str, valeur) -> None:
         """Safety limits of the greenhouse (serre.yaml `securite`) and physical ranges."""
@@ -900,9 +972,8 @@ class _Ctx:
                                consigne=consigne)
         )  # fmt: skip
         self.s.flush()
-        if statut == "proposee":
-            sync_actions(self.s, [msg.id])  # not published before validation (docs/11 §4.1)
-        else:
+        sync_actions(self.s, [msg.id])  # the action log (arbre des actions) at once
+        if statut != "proposee":  # a proposal is not published before validation (§4.1)
             # After the commit: the answers of the controller must find the decision.
             publisher = self.tools.publisher
             event.listen(
