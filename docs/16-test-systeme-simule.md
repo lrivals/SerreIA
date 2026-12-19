@@ -73,7 +73,11 @@ nom: journee
 debut: 2026-07-14T20:00+02:00      # la veille à 20 h : la règle mildiou demande HR > 90 % depuis 10 h
 duree_h: 28
 seed: 1
-meteo: {nuages: [{de: J1 09:00, a: J1 12:00, couverture: 1.0}]}   # forçage de la météo synthétique
+meteo:                                                   # forçage de la météo synthétique
+  nuages: [{de: J1 09:00, a: J1 12:00, couverture: 1.0}]
+  temperature: [{de: J0 21:00, a: J1 07:00, valeur: -5}]   # T° extérieure (°C), maintenue
+  humidite: [{de: J0 11:00, a: J0 19:00, valeur: 25}]      # HR extérieure (%), maintenue
+modele: {z1: {hausse_chauffage: 25}}                     # paramètres du modèle d'une zone
 pannes:                                                  # syntaxe de sim/faults.py (minutes) ou :
   - {panne: "fige:z1/temperature", de: J1 10:00, a: J1 11:30}
   - {panne: "cuve_vide:z2", de: J1 20:00}
@@ -93,7 +97,11 @@ vision:                                                  # événements vision f
   `derive` + `de`/`a` : ajoutée à la dynamique. Sur une grandeur qui se relaxe (T°, HR), l'effet
   net est plus faible que la dérive : la montée de T° du scénario 1 demande `+24` sur 2 h pour
   dépasser le max de la recette d'environ 1 °C.
-- `nuages` remplace la couverture de la météo synthétique (et donc le rayonnement).
+- `nuages` remplace la couverture de la météo synthétique (et donc le rayonnement) ;
+  `temperature` et `humidite` remplacent la T° et l'HR extérieures dans leur fenêtre.
+- `modele` change les paramètres du modèle physique d'une zone (`ZoneParams` de `sim/model.py`).
+- La panne `actionneur_hs:z1/chauffage` (`sim/faults.py`) laisse le nœud accepter les commandes
+  et publier l'état `on`, sans effet sur la zone (relais collé, résistance coupée).
 - Un événement vision donne un `VisionResult` valide (`common/mqtt/schemas.py`), avec une détection
   centrée dans la région de l'emplacement.
 - `--debut`, `--duree-h` et `--seed` remplacent ceux du scénario ; `--panne` ajoute des pannes.
@@ -106,8 +114,9 @@ vision:                                                  # événements vision f
   de la zone dans la fenêtre ; seul, une alerte sans décision).
 - Une entrée `connu: <texte>` est un **écart connu** : signalé (⚠) sans faire échouer, et signalé
   aussi le jour où il disparaît (✔ « retirer `connu` »).
-- `limites` porte sur les états réels des actionneurs : `demarrages_h` (démarrages en 1 h) et
-  `jamais_ensemble: [a, b]` (`regle` : celle qui a allumé le second ; `sauf_hr` : toléré au-dessus).
+- `limites` porte sur les états réels des actionneurs : `demarrages_h` (démarrages en 1 h),
+  `jamais_ensemble: [a, b]` (`regle` : celle qui a allumé le second ; `sauf_hr` : toléré au-dessus)
+  et `toujours: {action, valeur}` (l'état tenu sur toute la fenêtre, `valeur` minimale).
 - Invariants vérifiés en plus sur tout le bus (critères de §3) : messages décodables, chaque
   commande rattachée à une décision publiée avant elle, `config_version` présente, pompes toujours
   minutées et dans `duree_max_s`, refus de sécurité tracé une fois tant que la cause dure, pas
@@ -129,6 +138,19 @@ vision:                                                  # événements vision f
 Il sert aussi de base à l'agent (réponses reproductibles) : `make api-historique NOM=mildiou`
 (`backend.api --historique`, horloge arrêtée à la fin du run, lecture seule) et
 `make agent-eval HISTORIQUE=data/scenarios/mildiou`.
+
+### Scénarios saisonniers ([18 S4](18-ameliorations-logicielles.md))
+Deux scénarios rapides vérifient les limites de sécurité de T° par temps extrême. Ils sont dans
+la matrice `scenarios` de la CI, avec ceux de S1.
+
+| Scénario | Conditions | Attendus de sécurité |
+|---|---|---|
+| `hiver_gel` (15/01, 18 h + 14 h) | −5 °C dehors de 21 h à 7 h ; chauffage de z1 dimensionné pour (`modele: {z1: {hausse_chauffage: 25}}`) puis hors service à 1 h (`actionneur_hs:z1/chauffage`) ; z2 sans chauffage | chauffage tenu avant la panne, puis redemandé et borné ; une seule alerte `securite.t_min` par zone, sous 30 min après la panne en z1 ; ventilation jamais lancée et à l'arrêt tant que la zone gèle (`toujours: {action: "off"}`) ; pas de brumisation la nuit ; le nœud de z1 reste piloté |
+| `canicule` (20/07, 6 h + 14 h) | plein soleil, pas d'écran d'ombrage, 38 °C et 25 % d'HR dehors de 11 h à 19 h ; présence en z1 de 14 h à 14 h 30 | ventilation à pwm 100 tout l'épisode dans les deux zones (`toujours: {action: pwm, valeur: 100}`) ; une seule alerte `securite.t_max` par zone, close sous 34 °C ; jamais de chauffage ; brumisation de jour, au plus 6 démarrages par heure, refusée en présence ; alerte solution NFT trop chaude |
+
+Le contrôleur ne compare pas la T° à l'effet attendu du chauffage. Un chauffage en marche sans
+effet n'est donc vu qu'à travers l'alerte T° min, une fois la zone gelée : c'est l'écart connu
+(`connu`) de `hiver_gel`.
 
 ## 3. Scénario 1 — « Journée capteurs »
 
@@ -277,6 +299,8 @@ Déroulé d'une séance :
 | 2026-12-15 | journee, rapide + direct (×700) | 64d0902 + lot Q1 | §3, `limites` | 162 décisions, 155 commandes, 13 alertes ; 15/07 : 3,3 L apportés + 3 600 L recirculés ; aucune erreur dans l'UI | aucun | tableau, décisions, arbre, consommation, jeu |
 | 2026-12-15 | mildiou, rapide + direct (×1500) | idem | §4, `limites` | 260 décisions, 256 commandes, 8 alertes (contre 597 / 225 / 324) ; une seule décision mildiou ; isolement validé dans l'UI, exécuté (`terminee`) | aucun | idem + proposition |
 | 2026-12-15 | sonde_muette_chauffage, rapide | idem | [18 C1](18-ameliorations-logicielles.md) | chauffage coupé moins de 6 min après le silence de la sonde, jamais rallumé sans T°, repris à son retour | aucun | — |
+| 2026-12-19 | hiver_gel, rapide | lot S4, `config_version` 1 | [18 S4](18-ameliorations-logicielles.md) | -5 °C dehors, chauffage de z1 hors service à 1 h : z1 sous 5 °C à 1 h 22, une alerte `securite.t_min` par zone, ventilation à l'arrêt, chauffage redemandé (borné) toutes les heures, pas de brumisation la nuit | 1 écart connu : aucune alerte « chauffage sans effet » ; trouvé et corrigé : sans hystérésis, l'alerte T° min de z2 se fermait et se rouvrait au gré du bruit de mesure autour de 5 °C (2 alertes au lieu d'une) ; alerte et refus `securite.t_min` / `t_max` tenus jusqu'à la limite ± `hysteresis.temperature` ([06](06-capteurs-controle.md)) | — |
+| 2026-12-19 | canicule, rapide | idem | [18 S4](18-ameliorations-logicielles.md) | 38 °C, 25 % d'HR, plein soleil : les zones montent à 40,7 °C, ventilation à pwm 100 de 11 h à 19 h, une alerte `securite.t_max` par zone (close sous 34 °C), pas de chauffage, brumisation 60 s toutes les 10 min refusée en présence | aucun ; la ventilation seule ne tient pas 35 °C (pas d'ombrage) | — |
 
 ### Constats
 **Les constats 1 à 5 sont corrigés (15/12/2026)**, comme proposé dans
@@ -327,3 +351,7 @@ d'humidité jamais ensemble sous 90 % d'HR). Le texte d'origine est gardé ci-de
 - agent avec Claude réel sur l'historique figé (`make agent-eval HISTORIQUE=…`) : taux de
   réussite, coût par conversation ; porter `questions.yaml` à ~30 questions ;
 - scénarios suivants : panne réseau du Pi, broker redémarré, configuration rechargée à chaud.
+- scénarios saisonniers (`hiver_gel`, `canicule`) : le contrôleur ne voit pas un chauffage en
+  marche sans effet (seule l'alerte T° min, une fois la zone gelée) ; de nuit, la ventilation de
+  température (T > max de nuit) refroidit d'un coup avec l'air extérieur (20 → 9 °C en 5 min à 2 °C
+  dehors), faute de T° extérieure dans la règle.

@@ -1,0 +1,31 @@
+# Attendus du scénario « hiver, gel » (docs/18 S4), vérifiés par sim/attendus.py. Dehors -5 °C de
+# 21:00 à 07:00 ; le chauffage de z1 ne chauffe plus à partir de J1 01:00 (état `on`, sans
+# effet) : z1 passe sous 5 °C vers 01:20. z2 (hydro, sans chauffage) y est dès 19:40.
+attendus:
+  - {nom: le chauffage tient la nuit avant la panne, regle: climat.temperature.chauffage,
+     zone: z1, de: J0 21:00, a: J1 01:00, actionneur: chauffage, action: "on"}
+  - {nom: alerte T° min (gel) sous 30 min après la panne, regle: securite.t_min, zone: z1,
+     de: J1 01:00, a: J1 01:30, alerte: "< min 5 °C", max: 1}
+  # hystérésis de l'alerte (docs/18 S4) : une seule alerte tant que la T° ne remonte pas
+  # au-dessus de t_min + 1 °C, pas une par passage d'une mesure bruitée sous 5 °C
+  - {nom: une seule alerte T° min en z1, zone: z1, alerte: "< min 5 °C", max: 1}
+  - {nom: une seule alerte T° min en z2, zone: z2, alerte: "< min 5 °C", min: 1, max: 1}
+  - {nom: chauffage toujours demandé et borné pendant la panne, regle: climat.temperature.chauffage,
+     zone: z1, de: J1 01:00, a: J1 08:00, actionneur: chauffage, action: "on", min: 3}
+  # Le contrôleur ne compare pas la T° à l'effet attendu du chauffage : une panne de
+  # l'actionneur (relais collé, résistance coupée) n'est vue qu'à travers l'alerte T° min.
+  - {nom: alerte « chauffage sans effet », zone: z1, de: J1 01:00, a: J1 08:00, alerte: chauffage,
+     connu: "pas de détection d'un chauffage en marche sans effet sur la T° (docs/18 S4)"}
+interdits:
+  - {nom: ventilation sous T min (z1), zone: z1, actionneur: ventilo, action: ["on", pwm],
+     de: J1 01:20, a: J1 08:00}
+  - {nom: ventilation sous T min (z2), zone: z2, actionneur: ventilo, action: ["on", pwm],
+     de: J0 19:40, a: J1 08:00}
+  - {nom: brumisation la nuit, zone: z1, actionneur: brumisateur, de: J0 20:00, a: J1 06:00}
+limites:
+  - {nom: ventilation à l'arrêt pendant le gel (z1), zone: z1, actionneur: ventilo, de: J1 01:20,
+     a: J1 08:00, toujours: {action: "off"}}
+  - {nom: ventilation à l'arrêt pendant le gel (z2), zone: z2, actionneur: ventilo, de: J0 19:40,
+     a: J1 08:00, toujours: {action: "off"}}
+degrade:
+  - {nom: le nœud de z1 reste piloté, noeud: esp32-04, jamais: true}
