@@ -5722,6 +5722,11 @@
    },
    "Decision": {
     "properties": {
+     "v": {
+      "type": "integer",
+      "title": "V",
+      "default": 1
+     },
      "ts": {
       "type": "string",
       "format": "date-time",

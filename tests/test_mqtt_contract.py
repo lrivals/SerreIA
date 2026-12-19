@@ -330,3 +330,58 @@ def test_soil_reading_with_emplacement():
 
 def test_nutrient_pumps_are_pumps():
     assert Actuator.POMPE_NUTRI_A.is_pump and Actuator.POMPE_NUTRI_B.is_pump
+
+
+# --- contract version (docs/18 M1) ----------------------------------------
+
+
+def test_payloads_carry_the_contract_version():
+    from common.mqtt import CONTRACT_VERSION
+
+    topic = sensor_topic("z1", SensorType.TEMPERATURE)
+    message = decode(topic, json.dumps(SENSOR_EXAMPLE))  # v1 published before the field
+    assert message.v == CONTRACT_VERSION == 1
+    assert json.loads(encode(message))["v"] == 1
+    assert decode(topic, json.dumps(with_(SENSOR_EXAMPLE, v=1))) == message
+
+
+@pytest.mark.parametrize(
+    "topic,payload",
+    [
+        (sensor_topic("z1", SensorType.TEMPERATURE), SENSOR_EXAMPLE),
+        (vision_topic("z1", "cam-z1-a"), VISION_EXAMPLE),
+        (cmd_topic("z1", "ventilo"), COMMAND_EXAMPLE),
+        (capture_topic("z1"), {"ts": "2026-10-12T14:05:00Z", "source": "dashboard"}),
+        (state_topic("z1", "ventilo"), {"ts": "2026-10-12T14:05:00Z", "action": "off"}),
+    ],
+)
+def test_unknown_contract_version_is_rejected(topic, payload):
+    from common.mqtt import ContractVersionError
+
+    decode(topic, json.dumps(payload))  # v1 without the field: accepted
+    with pytest.raises(ContractVersionError, match=f"v=2 sur {topic}") as e:
+        decode(topic, json.dumps(with_(payload, v=2, inconnu="champ d'une v2")))
+    assert (e.value.version, e.value.topic) == (2, topic)
+    with pytest.raises(ValidationError):
+        decode(topic, json.dumps(with_(payload, v="1")))  # an integer, as the firmware reads it
+
+
+def test_unknown_version_is_logged_with_its_topic(caplog):
+    """The ingestion and the controller log the refusal with the topic (and count it)."""
+    from backend.ingestion.mqtt_ingest import Ingestor
+    from edge.controller.config import load_greenhouse
+    from edge.controller.service import Controller
+    from edge.publisher import LoopbackBus, LoopbackPublisher
+
+    from .backend_utils import seeded_db
+
+    topic = sensor_topic("z1", SensorType.TEMPERATURE)
+    payload = json.dumps(with_(SENSOR_EXAMPLE, v=7)).encode()
+    ingestor = Ingestor(seeded_db()[1])
+    ctl = Controller(load_greenhouse(), LoopbackPublisher("pi-controller", LoopbackBus()))
+    with caplog.at_level("WARNING"):
+        ingestor.on_message(topic, payload)
+        ctl.on_message(topic, payload)
+    assert ingestor.rejets == 1
+    assert f"rejeté sur {topic} : version de contrat inconnue v=7" in caplog.text
+    assert f"ignoré {topic} : version de contrat inconnue v=7" in caplog.text

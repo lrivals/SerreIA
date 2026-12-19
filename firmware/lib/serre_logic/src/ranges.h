@@ -1,6 +1,7 @@
-// Plages physiques et unités par type de capteur (docs/06 §3 : validation locale).
-// Même table que common/mqtt/ranges.py (vérifiée par tests/test_firmware_contract.py) :
-// une valeur hors plage est publiée avec `qualite: erreur`.
+// GÉNÉRÉ par tools/gen_firmware_tables.py depuis common/mqtt : ne pas éditer
+// (make firmware-tables). Plages physiques et unités par type de capteur (docs/06 §3 :
+// validation locale), celles de common/mqtt/ranges.py : une valeur hors plage est publiée
+// avec `qualite: erreur`.
 #pragma once
 
 #include <cmath>

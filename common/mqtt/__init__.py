@@ -2,10 +2,13 @@
 
 from .ranges import PHYSICAL_RANGE, PhysicalRange, quality
 from .schemas import (
+    CONTRACT_VERSION,
+    KNOWN_VERSIONS,
     ActuatorState,
     Alert,
     CaptureRequest,
     Command,
+    ContractVersionError,
     Decision,
     Detection,
     NodeStatus,
@@ -47,6 +50,8 @@ from .topics import (
 
 __all__ = [
     "CAPTURE",
+    "CONTRACT_VERSION",
+    "KNOWN_VERSIONS",
     "PHYSICAL_RANGE",
     "PhysicalRange",
     "quality",
@@ -57,6 +62,7 @@ __all__ = [
     "Alert",
     "CaptureRequest",
     "Command",
+    "ContractVersionError",
     "Decision",
     "Detection",
     "NodeStatus",

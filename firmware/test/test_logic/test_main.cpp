@@ -125,6 +125,16 @@ void test_parse_command_ts() {
   TEST_ASSERT_EQUAL(Verdict::Invalid, parse(R"({"ts":"2026-10-12T14:05:00Zx","action":"on"})", c));
 }
 
+// docs/18 M1 : sans `v`, une commande v1 ; une autre version est refusée.
+void test_command_version() {
+  Command c;
+  TEST_ASSERT_EQUAL(Verdict::Ok, parse(R"({"v":1,"action":"on"})", c));
+  TEST_ASSERT_EQUAL(Verdict::Ok, parse(R"({"action":"on"})", c));
+  TEST_ASSERT_EQUAL(Verdict::UnknownVersion, parse(R"({"v":2,"action":"on"})", c));
+  TEST_ASSERT_EQUAL(Verdict::UnknownVersion, parse(R"({"v":"1","action":"on"})", c));
+  TEST_ASSERT_EQUAL_STRING("version de contrat inconnue", verdictText(Verdict::UnknownVersion));
+}
+
 void test_stale_command() {
   const int64_t now = 1791813900;  // 2026-10-12T14:05:00Z
   Command c;
@@ -343,6 +353,7 @@ int main() {
   RUN_TEST(test_ld2450_resyncs_on_garbage_and_rejects_bad_footer);
   RUN_TEST(test_parse_command);
   RUN_TEST(test_parse_command_ts);
+  RUN_TEST(test_command_version);
   RUN_TEST(test_stale_command);
   RUN_TEST(test_pump_safety);
   RUN_TEST(test_dosing_limit);
