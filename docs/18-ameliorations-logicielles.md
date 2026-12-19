@@ -497,8 +497,12 @@ Q1 précède toute installation en serre réelle. Q2 précède l'essai de 7 jour
 | M4 | ✅ `tools/gen_firmware_tables.py` (`make firmware-tables`) génère `ranges.h` et `contract.h` (version, actionneurs, pompes doseuses) depuis `common/mqtt` ; test « généré = committé » ; `MAX_PUMP_S` vérifié contre le `duree_max_s` maximal de `serre.yaml` |
 | G3 | ✅ `backend/agent/couts.py` : coût depuis `usage` (entrée, sortie, cache lu et écrit), table de prix par modèle (à vérifier sur la page des tarifs) et `SERREIA_USD_EUR` ; budget journalier `SERREIA_AGENT_BUDGET_EUR_JOUR` (5 €) vérifié par la boucle ; coût dans `GET /api/health`, la page Système et le rapport `make agent-eval` |
 | G6 | ✅ outil `resume_zone(zone, periode)` : dernières valeurs face aux consignes, actionneurs, alertes ouvertes, décisions récentes et en attente, plantes et dernière vision, en un appel ; questions d'éval associées. Gain en tours à mesurer avec Claude réel (G5) |
+| A4 | ✅ `backend/settings.py` (`Reglages`, pydantic-settings) : base, broker et comptes MQTT par rôle, mot de passe UI, jeton d'envoi, quota, agent, taux USD/EUR, chemins, lus une fois par état des variables `SERREIA_*` ; réglages effectifs journalisés au démarrage de l'API et de l'ingestion, secrets et mot de passe de la base masqués. `SERREIA_ENV=prod` refuse de démarrer sans mot de passe UI, sur la base du compose ou avec son mot de passe connu, ou sans compte MQTT du service ; `dev` (défaut) inchangé. `edge/` reste indépendant : `MqttPublisher(env=…)` reçoit le compte |
+| U2 | ✅ chaque page en chunk paresseux, recharts seulement avec les courbes, React Flow sur `/arbre`, Phaser sur `/jeu` ; `manualChunks` (react, radix, recharts, xyflow, phaser), avertissement à 500 kB. Chunk d'entrée 118,5 kB (38 kB gzip) ; `npm run check-bundle` (entrée < 300 kB) dans la CI et `make ci` |
+| O3 | ✅ `.pre-commit-config.yaml` : ruff, `check-yaml`, `end-of-file-fixer` (hors fichiers générés), fichiers > 5 Mo refusés hors `sprites-src/` et `notebooks/`, marqueurs de conflit ; `make pre-commit`. Écart : pas de `nbstripout`, les notebooks gardent les sorties des exécutions ; Prettier et ESLint viendront avec U4 |
+| O6 | ✅ `PY` = Python du venv actif, sinon `.venv/bin/python`, sinon `uv run python` ; `make ci` existait déjà |
 
-Restent dans Q5 : U2, U4 à U8, A4, S3, O3, O4, O6, V9, V10 (O5 écrit, à flasher).
+Restent dans Q5 : U4 à U8, S3, O4, V9, V10 (O5 écrit, à flasher).
 
 ## 12. Ce qui demande le matériel
 
