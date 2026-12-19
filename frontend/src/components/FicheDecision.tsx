@@ -7,7 +7,7 @@ import { useNavigate } from "react-router-dom";
 import { useMesures } from "@/api/hooks";
 import type { ActionDetail, DecisionRecord, PreuveCapteur } from "@/api/types";
 import { ACTUATOR_LABELS, fmtDateTime, fmtNum, SENSOR_LABELS } from "@/lib/format";
-import { Courbe } from "./Charts";
+import { Courbe } from "./ChartsLazy";
 import { CarteProposition } from "./CarteProposition";
 import { Empty, NiveauBadge, RefText, StatutBadge } from "./common";
 import { ImageAnnotee } from "./ImageAnnotee";

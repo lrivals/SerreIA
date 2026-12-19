@@ -5,7 +5,7 @@ import { BellOff, Gamepad2, Moon, Sun } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAcquitter, useTableau } from "@/api/hooks";
 import type { Tuile } from "@/api/types";
-import { MiniCourbe } from "@/components/Charts";
+import { MiniCourbe } from "@/components/ChartsLazy";
 import { CarteProposition } from "@/components/CarteProposition";
 import { Empty, ErrorBox, Loading, PageTitle } from "@/components/common";
 import { ImageAnnotee, visionLabel } from "@/components/ImageAnnotee";

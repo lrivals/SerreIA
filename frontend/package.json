@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
+    "check-bundle": "node scripts/check-bundle.mjs --max-kb 300",
     "typecheck": "tsc -b",
     "test": "vitest run",
     "e2e": "playwright test",
