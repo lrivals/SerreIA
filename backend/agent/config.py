@@ -3,7 +3,9 @@
 - `SERREIA_AGENT_MODEL`: `claude-sonnet-5-5` by default, `claude-opus-5-5` for long analyses;
 - `SERREIA_AGENT_EFFORT`: low | medium | high (default medium: chat with a few tool calls);
 - `SERREIA_AGENT_TOKENS_CONVERSATION` / `SERREIA_AGENT_TOKENS_JOUR`: budgets, counted on the
-  tokens logged in `agent_journal` (input + output, cache included).
+  tokens logged in `agent_journal` (input + output, cache included);
+- `SERREIA_AGENT_CAPTURES_HEURE`: captures the agent may ask per camera and per hour
+  (`demander_capture`, docs/18 G4), 6 by default.
 """
 
 import os
@@ -29,6 +31,9 @@ class AgentConfig:
     )
     tokens_jour: int = field(
         default_factory=lambda: _env_int("SERREIA_AGENT_TOKENS_JOUR", 3_000_000)
+    )
+    captures_par_heure: int = field(
+        default_factory=lambda: _env_int("SERREIA_AGENT_CAPTURES_HEURE", 6)
     )
     expiration_s: float = 7200.0  # a proposal not validated expires (docs/11 §4.5)
     # Actuators without `duree_max_s` (ventilation, LED, heating): longest proposal.
