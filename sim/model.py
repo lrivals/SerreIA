@@ -4,6 +4,22 @@ light, soil moisture, pH, EC, water temperature and tank level dynamics.
 `ZoneModel.step(t, dt, weather, actuators)` takes the actuator levels in 0..1 (on = 1,
 pwm = valeur / 100) and returns nothing; `readings()` gives the true values (the nodes add
 the sensor noise). The same API serves as the environment of level 3 (MPC / RL) later.
+
+Deux modèles (`MODELES`, `--modele` du simulateur, docs/16 §2, docs/18 S3) :
+- `simple` (`ZoneModel`, défaut) : l'HR se relaxe vers un équilibre empirique, les
+  actionneurs agissent sans retard. Les attendus des scénarios sont écrits pour lui.
+- `physique` (`ZoneModelPhysique`) : l'état d'humidité est l'humidité absolue (g/m³),
+  conservée quand la T° change, et l'HR en est déduite (Magnus-Tetens) ; la brumisation
+  n'ajoute que l'eau que l'air peut évaporer et refroidit d'autant (chaleur latente) ; la
+  ventilation et les fuites échangent de l'humidité absolue avec l'extérieur ; la
+  transpiration suit le VPD et la lumière ; au-dessus de la saturation l'eau condense et
+  réchauffe l'air. Le ventilateur met `retard_ventilo_s` à atteindre sa consigne (rampe), le
+  chauffage suit la sienne avec l'inertie `inertie_chauffage_s` (1er ordre : il chauffe
+  encore après l'arrêt). La cuve s'évapore (pression de vapeur à la T° de l'eau moins celle
+  de l'air), ce qui concentre l'EC ; un flotteur d'appoint (`appoint_flotteur_bas` > 0) la
+  remplit d'eau claire, ce qui la dilue. L'appoint manuel est un forçage `niveau_cuve`.
+Les deux exposent `vpd` (kPa) et `humidite_absolue` (g/m³) dans leur état : le contrat MQTT
+n'a pas de mesure VPD (le contrôleur la calcule depuis T° et HR, `edge/controller/psychro.py`).
 """
 
 import math
@@ -19,6 +35,28 @@ from .weather import WeatherState
 
 LUX_PER_WM2 = 120.0  # daylight: ~120 lx per W/m² of global radiation
 LUX_TO_PPFD = 0.0185
+CHALEUR_LATENTE_J_G = 2450.0  # vaporisation de l'eau vers 20 °C
+_M_EAU, _R = 18.015, 8.314  # g/mol, J/(mol K)
+
+
+def p_sat(t: float) -> float:
+    """Pression de vapeur saturante (kPa) à t °C, Magnus-Tetens sur l'eau liquide."""
+    return 0.6108 * math.exp(17.27 * t / (t + 237.3))
+
+
+def humidite_absolue(t: float, hr: float) -> float:
+    """Humidité absolue (g d'eau par m³ d'air) à t °C et hr % (gaz parfait)."""
+    return p_sat(t) * 1000 * hr / 100 * _M_EAU / (_R * (t + 273.15))
+
+
+def hr_de(t: float, ha: float) -> float:
+    """HR (%) d'un air à t °C contenant ha g/m³ (100 % et plus : saturé)."""
+    return 100 * ha / humidite_absolue(t, 100.0)
+
+
+def vpd(t: float, hr: float) -> float:
+    """Déficit de pression de vapeur (kPa) de l'air à t °C et hr %."""
+    return p_sat(t) * (1 - min(100.0, max(0.0, hr)) / 100)
 
 
 @dataclass
@@ -44,6 +82,18 @@ class ZoneParams:
     fuseau: str = "Europe/Paris"
     visites_par_jour: float = 3.0
     intrusions_par_jour: float = 0.1  # animals at night…
+    # Modèle physique seulement (`--modele physique`, docs/18 S3) ; `tau_hr_s` y est le
+    # renouvellement de l'air par les fuites (serre fermée) pour l'humidité absolue
+    capacite_thermique_j_m3_k: float = 3600.0  # air + feuilles + surfaces (~3 × l'air seul)
+    transpiration_g_m3_h_kpa: float = 10.0  # plein soleil, par kPa de VPD
+    transpiration_nuit: float = 0.15  # part de la transpiration de jour, stomates fermés
+    brumisation_g_m3_s: float = 0.01  # eau pulvérisée par les buses à 100 %
+    retard_ventilo_s: float = 10.0  # rampe du ventilateur de 0 à 100 %
+    inertie_chauffage_s: float = 300.0  # constante de temps du chauffage (montée et arrêt)
+    evaporation_cuve_pct_jour_kpa: float = 2.0  # % de la cuve par jour et par kPa d'écart
+    appoint_flotteur_bas: float = 0.0  # % : le flotteur ouvre l'eau en dessous (0 : aucun)
+    appoint_flotteur_haut: float = 85.0  # % : et la referme au-dessus
+    appoint_pct_min: float = 2.0  # débit de l'appoint, % de la cuve par minute
 
 
 class ZoneModel:
@@ -61,16 +111,34 @@ class ZoneModel:
         self.pression = 1013.0
         self.t_ext = t0
 
-    def step(self, t: datetime, dt: float, w: WeatherState, act: dict[str, float]) -> None:
-        p, rng = self.p, self.rng
-        vent = act.get(Actuator.VENTILO, 0.0)
-        heat = act.get(Actuator.CHAUFFAGE, 0.0)
-        mist = act.get(Actuator.BRUMISATEUR, 0.0)
-        led = act.get(Actuator.LED, 0.0)
-        pump = act.get(Actuator.POMPE_NUTRI, 0.0)
-        self.t_ext, self.pression = w.t_ext, w.pression
+    @property
+    def vpd(self) -> float:
+        """VPD (kPa) de l'air de la zone (T° de l'air, faute de T° de feuille)."""
+        return vpd(self.t, self.hr)
 
-        rad = w.rayonnement * p.transmission
+    @property
+    def humidite_absolue(self) -> float:
+        """Humidité absolue (g/m³) de l'air de la zone."""
+        return humidite_absolue(self.t, self.hr)
+
+    def step(self, t: datetime, dt: float, w: WeatherState, act: dict[str, float]) -> None:
+        self.t_ext, self.pression = w.t_ext, w.pression
+        vent, heat = self._actionneurs(act, dt)
+        rad = w.rayonnement * self.p.transmission
+        self._climat(dt, w, rad, vent, heat, act.get(Actuator.BRUMISATEUR, 0.0))
+        self._co2_lumiere_sol(dt, w, rad, vent, act)
+        if self.p.hydro:
+            self._hydro(dt, act)
+        self._step_presence(t, dt)
+
+    def _actionneurs(self, act: dict[str, float], dt: float) -> tuple[float, float]:
+        """Niveaux effectifs (moyens sur le pas) du ventilateur et du chauffage : sans retard."""
+        return act.get(Actuator.VENTILO, 0.0), act.get(Actuator.CHAUFFAGE, 0.0)
+
+    def _climat(
+        self, dt: float, w: WeatherState, rad: float, vent: float, heat: float, mist: float
+    ) -> None:
+        p, rng = self.p, self.rng
         k_sun = p.hausse_soleil / (800 * p.transmission)
         dT = (
             (w.t_ext - self.t) / p.tau_s
@@ -88,6 +156,12 @@ class ZoneModel:
         )
         self.hr = min(100.0, max(5.0, self.hr + dhr * dt + 0.05 * rng.standard_normal()))
 
+    def _co2_lumiere_sol(
+        self, dt: float, w: WeatherState, rad: float, vent: float, act: dict[str, float]
+    ) -> None:
+        p = self.p
+        led = act.get(Actuator.LED, 0.0)
+        pump = act.get(Actuator.POMPE_NUTRI, 0.0)
         photo = 0.03 * min(1.0, rad / 400)
         dco2 = (
             (420 - self.co2) / 7200
@@ -105,22 +179,22 @@ class ZoneModel:
             wet = pump * p.arrosage_pct_s * self._soil_rate[e] * dt
             self.soil[e] = min(100.0, max(0.0, self.soil[e] - dry * self._soil_rate[e] + wet))
 
-        if p.hydro:
-            day = dt / 86400
-            self.ph += (
-                p.ph_derive_jour * day - act.get(Actuator.POMPE_PH_DOWN, 0.0) * p.ph_down_par_s * dt
-            )
-            self.ec += (
-                -p.ec_conso_jour * day
-                + (act.get(Actuator.POMPE_NUTRI_A, 0.0) + act.get(Actuator.POMPE_NUTRI_B, 0.0))
-                * p.ec_par_s
-                * dt
-            )
-            self.ec = max(0.0, self.ec)
-            self.niveau = max(0.0, self.niveau - p.niveau_conso_jour * day * (0.5 + pump))
-            self.t_eau += (self.t - self.t_eau) / (3 * 3600) * dt
-
-        self._step_presence(t, dt)
+    def _hydro(self, dt: float, act: dict[str, float]) -> None:
+        p = self.p
+        pump = act.get(Actuator.POMPE_NUTRI, 0.0)
+        day = dt / 86400
+        self.ph += (
+            p.ph_derive_jour * day - act.get(Actuator.POMPE_PH_DOWN, 0.0) * p.ph_down_par_s * dt
+        )
+        self.ec += (
+            -p.ec_conso_jour * day
+            + (act.get(Actuator.POMPE_NUTRI_A, 0.0) + act.get(Actuator.POMPE_NUTRI_B, 0.0))
+            * p.ec_par_s
+            * dt
+        )
+        self.ec = max(0.0, self.ec)
+        self.niveau = max(0.0, self.niveau - p.niveau_conso_jour * day * (0.5 + pump))
+        self.t_eau += (self.t - self.t_eau) / (3 * 3600) * dt
 
     def _step_presence(self, t: datetime, dt: float) -> None:
         if self._presence_until is not None:
@@ -155,3 +229,140 @@ class ZoneModel:
                 (SensorType.NIVEAU_CUVE, None): self.niveau,
             }
         return out
+
+
+def _rampe(x0: float, cible: float, dt: float, duree_s: float) -> tuple[float, float]:
+    """Rampe de pente 1 / `duree_s` vers `cible` : (niveau moyen sur le pas, niveau à la fin)."""
+    if duree_s <= 0 or x0 == cible:
+        return cible, cible
+    ecart = abs(cible - x0)
+    pente = 1.0 / duree_s
+    atteinte = ecart / pente  # s pour atteindre la cible
+    if atteinte >= dt:
+        x1 = x0 + math.copysign(pente * dt, cible - x0)
+        return (x0 + x1) / 2, x1
+    moyenne = (atteinte * (x0 + cible) / 2 + (dt - atteinte) * cible) / dt
+    return moyenne, cible
+
+
+def _premier_ordre(x0: float, cible: float, dt: float, tau_s: float) -> tuple[float, float]:
+    """1er ordre de constante `tau_s` vers `cible`, exact : (moyenne sur le pas, fin)."""
+    if tau_s <= 0:
+        return cible, cible
+    a = math.exp(-dt / tau_s)
+    return cible + (x0 - cible) * tau_s / dt * (1 - a), cible + (x0 - cible) * a
+
+
+class ZoneModelPhysique(ZoneModel):
+    """Modèle physique (docs/18 S3) : humidité absolue `ha` (g/m³) comme état, HR déduite,
+    chaleur latente de la brumisation et de la condensation, retards des actionneurs,
+    évaporation et appoint de la cuve. Même API que `ZoneModel` ; `hr` reste affectable
+    (forçages des scénarios) : l'humidité absolue est recalculée à la T° du moment."""
+
+    def __init__(
+        self, zone: str, params: ZoneParams | None = None, seed: int = 0, t0: float = 18.0
+    ):
+        self.ha = humidite_absolue(t0, 70.0)
+        super().__init__(zone, params, seed, t0)
+        self.ventilo, self.chauffage = 0.0, 0.0  # niveaux effectifs à la fin du dernier pas
+        self.brume_g_m3 = 0.0  # eau évaporée par la brumisation au dernier pas
+        self.condensation_g_m3 = 0.0  # eau condensée au dernier pas
+        self.evaporation_cuve = 0.0  # % de la cuve évaporés au total
+        self.appoint_cuve = 0.0  # % de la cuve ajoutés par le flotteur au total
+        self.appoint_ouvert = False  # flotteur d'appoint ouvert (hystérésis bas / haut)
+
+    @property
+    def hr(self) -> float:
+        return min(100.0, hr_de(self.t, self.ha))
+
+    @hr.setter
+    def hr(self, value: float) -> None:
+        self.ha = humidite_absolue(self.t, min(100.0, max(0.0, value)))
+
+    def _actionneurs(self, act: dict[str, float], dt: float) -> tuple[float, float]:
+        p = self.p
+        vent, self.ventilo = _rampe(
+            self.ventilo, act.get(Actuator.VENTILO, 0.0), dt, p.retard_ventilo_s
+        )
+        heat, self.chauffage = _premier_ordre(
+            self.chauffage, act.get(Actuator.CHAUFFAGE, 0.0), dt, p.inertie_chauffage_s
+        )
+        return vent, heat
+
+    def _climat(
+        self, dt: float, w: WeatherState, rad: float, vent: float, heat: float, mist: float
+    ) -> None:
+        p, rng = self.p, self.rng
+        capacite = p.capacite_thermique_j_m3_k
+        ha_ext = humidite_absolue(w.t_ext, w.hr_ext)
+        ha_sat = humidite_absolue(self.t, 100.0)
+        # la brumisation n'apporte que l'eau que l'air peut encore évaporer
+        brume = min(mist * p.brumisation_g_m3_s * dt, max(0.0, ha_sat - self.ha))
+        lumiere = min(1.0, w.rayonnement / 800)
+        transpiration = (
+            p.transpiration_g_m3_h_kpa
+            / 3600
+            * min(self.vpd, 4.0)
+            * (p.transpiration_nuit + (1 - p.transpiration_nuit) * lumiere)
+        )
+        k_sun = p.hausse_soleil / (800 * p.transmission)
+        dT = (
+            (w.t_ext - self.t) / p.tau_s
+            + k_sun * rad / p.tau_s
+            + heat * p.hausse_chauffage / p.tau_s
+            - vent * (self.t - w.t_ext) / p.tau_ventilation_s
+        )
+        dha = (
+            transpiration
+            - (self.ha - ha_ext) / p.tau_hr_s
+            - vent * (self.ha - ha_ext) / p.tau_ventilation_s
+        )
+        self.t += (
+            dT * dt
+            - CHALEUR_LATENTE_J_G * brume / capacite
+            + 0.02 * math.sqrt(dt / 10) * rng.standard_normal()
+        )
+        ha = self.ha + dha * dt + brume + 0.002 * math.sqrt(dt / 10) * rng.standard_normal()
+        # au-dessus de la saturation, l'eau en trop condense et rend sa chaleur latente :
+        # la quantité x telle que l'air réchauffé soit juste saturé (bissection)
+        condense = 0.0
+        if ha > humidite_absolue(self.t, 100.0):
+            bas, haut = 0.0, ha - humidite_absolue(self.t, 100.0)
+            for _ in range(40):
+                x = (bas + haut) / 2
+                t_x = self.t + CHALEUR_LATENTE_J_G * x / capacite
+                bas, haut = (x, haut) if ha - x > humidite_absolue(t_x, 100.0) else (bas, x)
+            condense = haut
+            ha -= condense
+            self.t += CHALEUR_LATENTE_J_G * condense / capacite
+        self.ha, self.brume_g_m3, self.condensation_g_m3 = max(0.01, ha), brume, condense
+
+    def _hydro(self, dt: float, act: dict[str, float]) -> None:
+        super()._hydro(dt, act)
+        p = self.p
+        # évaporation à la surface : pression de vapeur à la T° de l'eau moins celle de l'air
+        ecart = max(0.0, p_sat(self.t_eau) - p_sat(self.t) * self.hr / 100)
+        evap = min(self.niveau, p.evaporation_cuve_pct_jour_kpa * ecart * dt / 86400)
+        self._niveau_eau_claire(-evap)
+        self.evaporation_cuve += evap
+        if p.appoint_flotteur_bas > 0:
+            if self.niveau < p.appoint_flotteur_bas:
+                self.appoint_ouvert = True
+            elif self.niveau >= p.appoint_flotteur_haut:
+                self.appoint_ouvert = False
+            if self.appoint_ouvert:
+                ajout = min(p.appoint_pct_min / 60 * dt, 100.0 - self.niveau)
+                self._niveau_eau_claire(ajout)
+                self.appoint_cuve += ajout
+                self.appoint_ouvert = self.niveau < p.appoint_flotteur_haut
+
+    def _niveau_eau_claire(self, delta: float) -> None:
+        """Eau pure ajoutée (appoint) ou retirée (évaporation) : les sels restent, l'EC suit
+        l'inverse du volume."""
+        avant = self.niveau
+        self.niveau = min(100.0, max(0.0, avant + delta))
+        if avant > 0 and self.niveau > 0:
+            self.ec *= avant / self.niveau
+
+
+MODELES: dict[str, type[ZoneModel]] = {"simple": ZoneModel, "physique": ZoneModelPhysique}

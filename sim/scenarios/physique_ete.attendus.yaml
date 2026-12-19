@@ -1,0 +1,21 @@
+# Attendus du scénario « physique_ete » (docs/18 S3), vérifiés par sim/attendus.py, avec le
+# modèle physique des zones. La cuve de z2, trouvée à 48 % à 10:00, est remplie d'eau claire par
+# le flotteur (50 → 80 %) : l'EC passe de ~1,3 à ~0,8 mS/cm, sous le min de la recette (0,9).
+# En z1, l'air sec du dehors (25 % de 11:00 à 18:00) fait brumiser ; la brumisation n'apporte
+# que l'eau que l'air évapore, la ventilation (T° > max) la remplace par l'air sec.
+attendus:
+  - {nom: redosage après l'appoint du flotteur, regle: ec.nutriments, zone: z2, de: J0 10:00,
+     a: J0 11:30, actionneur: pompe_nutri_a, action: "on", min: 2}
+  - {nom: brumisation de jour contre l'air sec, regle: climat.humidite.brumisation, zone: z1,
+     de: J0 11:00, a: J0 18:00, actionneur: brumisateur, action: "on", min: 10}
+  - {nom: ventilation de z1 contre la chaleur, regle: climat.temperature.ventilation, zone: z1,
+     de: J0 07:00, a: J0 12:00, actionneur: ventilo}
+interdits:
+  - {nom: pas de dosage avant la dilution, regle: ec.nutriments, zone: z2, de: J0 06:00,
+     a: J0 10:00}
+  - {nom: cuve jamais sous sa limite (flotteur), zone: z2, alerte: "cuve à"}
+  - {nom: pas de chauffage en journée chaude, zone: z1, actionneur: chauffage, action: "on",
+     de: J0 10:00, a: J0 19:00}
+limites:
+  # brumisation de 60 s au plus toutes les 10 min (delai_min_s) : 6 démarrages par heure
+  - {nom: brumisation espacée, zone: z1, actionneur: brumisateur, demarrages_h: 6}

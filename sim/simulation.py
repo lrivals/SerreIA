@@ -16,6 +16,8 @@ controller keeps running (the scenario `broker_coupe`); on a real broker, only t
 `actionneur_hs:z1/chauffage@a-b` breaks an actuator: the node reports it on, the zone model
 sees it off (the scenario `hiver_gel`).
 `config_log` keeps each configuration version the controller ticked with (`config_a_chaud`).
+`modele` choisit le modèle des zones (`sim/model.py`, docs/18 S3) : `simple` par défaut,
+`physique` sur demande ou quand le scénario le demande (`modele_physique: true`).
 """
 
 import logging
@@ -42,7 +44,7 @@ from common.mqtt import (
 
 from .degraded import CONTROLLER_NODE
 from .faults import Faults
-from .model import ZoneModel, ZoneParams
+from .model import MODELES, ZoneParams
 from .nodes import ActuatorNode, SensorNode, SimCamera
 from .weather import Weather
 
@@ -125,6 +127,7 @@ class Simulation:
         tick_s: float = 10.0,
         scenario=None,
         restart=None,
+        modele: str | None = None,
     ):
         self.pub, self.t, self.dt = publisher, start or datetime.now(UTC), dt
         self.t0 = self.t
@@ -133,8 +136,14 @@ class Simulation:
         # sim.scenario.Scenario: forced weather and quantities, fake vision (docs/16)
         self.scenario = scenario.injector(self.layout) if scenario is not None else None
         self.weather = Weather(seed)
+        if modele is None:
+            physique = scenario is not None and scenario.modele_physique
+            modele = "physique" if physique else "simple"
+        if modele not in MODELES:
+            raise ValueError(f"modèle {modele!r} inconnu ({', '.join(MODELES)})")
+        self.modele = modele
         self.models = {
-            z: ZoneModel(z, p, seed + i) for i, (z, p) in enumerate(self.layout.zones.items())
+            z: MODELES[modele](z, p, seed + i) for i, (z, p) in enumerate(self.layout.zones.items())
         }
         # zone -> its actuator node (one node may drive several zones)
         self.act_nodes: dict[str, ActuatorNode] = {}

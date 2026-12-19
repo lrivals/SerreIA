@@ -1,0 +1,25 @@
+# Scénario « physique_ete » (docs/18 S3) : une journée d'été jouée avec le modèle physique
+# des zones (`modele_physique: true`, sim/model.py, docs/16 §2) au lieu du modèle simple.
+# Air extérieur chaud et sec de 11:00 à 18:00 : en z1 la brumisation remonte l'HR et
+# refroidit l'air (chaleur latente) ; le ventilateur et le chauffage ont leur retard.
+# En z2, la cuve est trouvée à 48 % à 10:00 (forçage) : le flotteur d'appoint (ouvert sous
+# 50 %, fermé à 80 %) la remplit d'eau claire, ce qui dilue la solution sous l'EC min de la
+# recette (0,9 mS/cm) : le contrôleur doit redoser A et B, et la cuve ne descend jamais sous
+# sa limite de sécurité.
+# Heures « J0 hh:mm » = 20 juillet, heure locale. Attendus : physique_ete.attendus.yaml.
+#   python -m sim --scenario physique_ete --mqtt none --accel 0
+nom: physique_ete
+debut: 2026-07-20T06:00+02:00
+duree_h: 14
+seed: 5
+modele_physique: true
+modele:
+  z2: {appoint_flotteur_bas: 50, appoint_flotteur_haut: 80}
+meteo:
+  nuages: [{de: J0 06:00, a: J0 20:00, couverture: 0.1}]
+  temperature: [{de: J0 11:00, a: J0 18:00, valeur: 30}]
+  humidite: [{de: J0 11:00, a: J0 18:00, valeur: 25}]
+forcages:
+  - {grandeur: niveau_cuve, zone: z2, valeur: 48, de: J0 10:00}
+pannes: []
+vision: []

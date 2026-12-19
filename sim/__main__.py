@@ -16,9 +16,10 @@ Scripted scenarios (docs/16, sim/scenarios/<nom>.yaml, sim/scenario.py):
     python -m sim --scenario journee --avec-controleur --accel 60      # live, on the broker
 
 The scenario gives the start, duration, seed and faults (`--debut`, `--duree-h`, `--seed`
-override them, `--panne` adds faults). In fast mode (`--mqtt none --accel 0`) the
-controller is always attached and the run is checked against `<nom>.attendus.yaml`; the
-exit code is 1 on a failure.
+override them, `--panne` adds faults). `--modele physique` runs the physical model of the
+zones (sim/model.py, docs/18 S3); by default the simple one, or the scenario's. In fast
+mode (`--mqtt none --accel 0`) the controller is always attached and the run is checked
+against `<nom>.attendus.yaml`; the exit code is 1 on a failure.
 """
 
 import argparse
@@ -47,6 +48,11 @@ def main() -> None:
     parser.add_argument("--config", type=Path, help="serre.yaml du contrôleur")
     parser.add_argument("--scenario", help="nom (sim/scenarios/) ou chemin d'un scénario")
     parser.add_argument("--figer", type=Path, help="--scenario : écrire l'historique figé ici")
+    parser.add_argument(
+        "--modele",
+        choices=["simple", "physique"],
+        help="modèle des zones (docs/18 S3), défaut : celui du scénario, sinon simple",
+    )
     parser.add_argument("-v", "--verbose", action="store_true", help="journaliser chaque message")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -64,6 +70,8 @@ def main() -> None:
             scenario = replace(scenario, duree_h=args.duree_h)
         if args.seed is not None:
             scenario = replace(scenario, seed=args.seed)
+        if args.modele:
+            scenario = replace(scenario, modele_physique=args.modele == "physique")
         if args.figer or (args.mqtt == "none" and not args.accel):
             sys.exit(_fast(scenario, args))
     elif args.figer:
@@ -111,7 +119,9 @@ def main() -> None:
         faults = Faults([parse_fault(s, start) for s in args.panne])
         seed = args.seed or 0
         duration_s = args.duree_h * 3600 if args.duree_h else None
-    sim = Simulation(pub, start, seed, faults, controller=controller, scenario=scenario)
+    sim = Simulation(
+        pub, start, seed, faults, controller=controller, scenario=scenario, modele=args.modele
+    )
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     try:
