@@ -9,7 +9,11 @@
     "preview": "vite preview",
     "check-bundle": "node scripts/check-bundle.mjs --max-kb 300",
     "typecheck": "tsc -b",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "e2e": "playwright test",
     "gen:api": "openapi-typescript src/api/openapi.json -o src/api/schema.d.ts --default-non-nullable false"
   },
@@ -37,6 +41,8 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.13.0",
+    "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.49.1",
     "@tailwindcss/vite": "^4.0.0",
     "@testing-library/jest-dom": "^6.6.3",
@@ -46,10 +52,17 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "@vitest/coverage-v8": "^3.2.7",
+    "eslint": "^9.39.5",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
     "jsdom": "^25.0.1",
     "openapi-typescript": "^7.4.4",
+    "prettier": "^3.10.3",
     "tailwindcss": "^4.0.0",
     "typescript": "~5.7.2",
+    "typescript-eslint": "^8.76.0",
     "vite": "^6.0.5",
     "vitest": "^3.2.7"
   }

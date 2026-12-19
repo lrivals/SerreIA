@@ -4,3 +4,4 @@ test-results/
 playwright-report/
 *.tsbuildinfo
 public/demo/scenario-*.json
+coverage/
