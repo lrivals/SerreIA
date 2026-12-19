@@ -1,6 +1,6 @@
 // System screen (docs/18 U9): `GET /api/health` (A5) refreshed every 10 s. The server
 // (database, broker, simulation), the controller and the ingestion with their counters,
-// the token budget of the agent, then the nodes with the age of their last message.
+// the budgets of the agent (tokens, euros: docs/18 G3), then the nodes with the age of their last message.
 import type { ReactNode } from "react";
 import { useHealth } from "@/api/hooks";
 import type { Health } from "@/api/types";
@@ -120,8 +120,34 @@ function Ingestion({ i }: { i: Health["ingestion"] }) {
   );
 }
 
+/** Share of a daily budget spent, or null without a budget or a count. */
+export function part(spent?: number | null, budget?: number | null): number | null {
+  return spent !== null && spent !== undefined && budget ? spent / budget : null;
+}
+
+/** Euros: "0,42 €", "—" when unknown. */
+export function fmtEur(v?: number | null): string {
+  if (v === null || v === undefined) return "—";
+  return `${v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+}
+
+function Jauge({ part, label }: { part: number | null; label: string }) {
+  if (part === null) return null;
+  return (
+    <div
+      className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(part * 100)}
+    >
+      <div className={part >= 0.9 ? "h-full bg-bad" : "h-full bg-primary"} style={{ width: `${Math.min(100, part * 100)}%` }} />
+    </div>
+  );
+}
+
 function Agent({ a }: { a: Health["agent"] }) {
-  const part = a.tokens_24h !== null && a.tokens_24h !== undefined && a.budget_jour ? a.tokens_24h / a.budget_jour : null;
   return (
     <Card>
       <CardHeader title="Agent" action={<Etat ok={a.disponible} oui="disponible" non="indisponible" tone="neutral" />} />
@@ -131,17 +157,16 @@ function Agent({ a }: { a: Health["agent"] }) {
           <Ligne label="Tokens sur 24 h">{fmtNum(a.tokens_24h, 0)}</Ligne>
           {a.budget_jour && <Ligne label="Budget journalier">{fmtNum(a.budget_jour, 0)}</Ligne>}
         </dl>
-        {part !== null && (
-          <div
-            className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
-            role="meter"
-            aria-label="Budget journalier consommé"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(part * 100)}
-          >
-            <div className={part >= 0.9 ? "h-full bg-bad" : "h-full bg-primary"} style={{ width: `${Math.min(100, part * 100)}%` }} />
-          </div>
+        <Jauge part={part(a.tokens_24h, a.budget_jour)} label="Budget journalier consommé" />
+        <dl className="mt-3">
+          <Ligne label="Coût sur 24 h">{fmtEur(a.cout_24h_eur)}</Ligne>
+          {a.budget_jour_eur && <Ligne label="Budget journalier en euros">{fmtEur(a.budget_jour_eur)}</Ligne>}
+        </dl>
+        <Jauge part={part(a.cout_24h_eur, a.budget_jour_eur)} label="Budget en euros consommé" />
+        {!!a.tokens_sans_prix && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            {fmtNum(a.tokens_sans_prix, 0)} tokens d'un modèle sans tarif connu, hors coût.
+          </p>
         )}
       </CardBody>
     </Card>

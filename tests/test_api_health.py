@@ -76,7 +76,46 @@ def test_health_reports_every_part(tmp_path):
     assert i["source"] == "processus" and i["recus"] == i["ecrits"] == 4  # + the API's status
     assert i["perdus"] == 0 and i["file"] == 0 and i["rejets"] == 0
     assert h["simulation"] is None
-    assert h["agent"] == {"disponible": False, "modele": None, "tokens_24h": 0, "budget_jour": None}
+    assert h["agent"] == {
+        "disponible": False,
+        "modele": None,
+        "tokens_24h": 0,
+        "budget_jour": None,
+        "cout_24h_eur": 0.0,
+        "tokens_sans_prix": 0,
+        "budget_jour_eur": None,
+    }
+
+
+def test_health_gives_the_cost_of_the_agent_in_euros(tmp_path, monkeypatch):
+    """docs/18 G3: cost over 24 h of the logged tokens, priced per model, in euros."""
+    from types import SimpleNamespace
+
+    from backend.agent.config import AgentConfig
+    from backend.db import models as m
+
+    monkeypatch.setenv("SERREIA_USD_EUR", "0.5")
+    api = healthy_api(tmp_path)
+    app = api.client.app
+    app.state.agent = SimpleNamespace(cfg=AgentConfig(budget_eur_jour=4.0),
+                                      llm=SimpleNamespace(modele="claude-sonnet-5-5"))  # fmt: skip
+    rows = [  # (age, model, input, output, cache read)
+        (timedelta(hours=1), "claude-sonnet-5-5", 1_000_000, 100_000, 2_000_000),  # 3,2 $
+        (timedelta(hours=2), "claude-opus-5-5-20261101", 0, 50_000, 0),  # dated id: 1 $
+        (timedelta(hours=3), "scripted", 400, 100, 0),  # no price
+        (timedelta(hours=30), "claude-opus-5-5", 1_000_000, 0, 0),  # older than 24 h
+    ]
+    with app.state.sessions.begin() as s:
+        for age, modele, entree, sortie, lus in rows:
+            s.add(m.AgentJournal(conversation_id="c", ts=NOW - age, type="assistant",
+                                 contenu={}, modele=modele, tokens_entree=entree,
+                                 tokens_sortie=sortie, tokens_cache_lus=lus))  # fmt: skip
+    a = api.client.get("/api/health").json()["agent"]
+    assert a["cout_24h_eur"] == pytest.approx(2.1) and a["tokens_sans_prix"] == 500
+    assert a["budget_jour_eur"] == 4.0 and a["modele"] == "claude-sonnet-5-5"
+    text = api.client.get("/metrics").text
+    assert "serreia_agent_cout_24h_euros 2.1" in text
+    assert "serreia_agent_budget_jour_euros 4" in text
 
 
 def test_health_lists_the_problems(tmp_path):
