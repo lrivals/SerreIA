@@ -150,7 +150,8 @@ def configure(client, role: str | None = None, env: Mapping[str, str] = os.envir
 class MqttPublisher:
     """paho-mqtt 2 client: QoS / retain from the contract, LWT `status = offline`,
     `online` published at every (re)connection, subscriptions restored on reconnect.
-    `role`: account on the broker (`credentials`), anonymous without one."""
+    `role`: account on the broker (`credentials`), anonymous without one; `env`: where
+    to read it, the process environment by default (the backend passes its settings)."""
 
     def __init__(
         self,
@@ -159,12 +160,13 @@ class MqttPublisher:
         port: int = 1883,
         keepalive: int = 60,
         role: str | None = None,
+        env: Mapping[str, str] | None = None,
     ):
         import paho.mqtt.client as mqtt
 
         self.node, self.handlers = node, {}
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=node)
-        configure(self.client, role)
+        configure(self.client, role, os.environ if env is None else env)
         self.client.will_set(status_topic(node), encode("offline"), qos=1, retain=True)
         self.client.on_connect = self._on_connect
         self.client.on_message = self._on_message

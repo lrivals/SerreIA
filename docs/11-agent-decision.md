@@ -104,7 +104,7 @@ Les outils de proposition vérifient **avant** de créer la proposition : action
 
 | Fichier | Rôle |
 |---|---|
-| `backend/agent/config.py` | `AgentConfig` : modèle (`SERREIA_AGENT_MODEL`, défaut `claude-sonnet-5-5`), effort (`medium`), budgets de tokens par conversation et sur 24 h, expiration des propositions (2 h), durée max par défaut des actionneurs sans `duree_max_s` (4 h) |
+| `backend/agent/config.py` | `AgentConfig` (variables lues par `backend/settings.py`, doc 18 A4) : modèle (`SERREIA_AGENT_MODEL`, défaut `claude-sonnet-5-5`), effort (`medium`), budgets de tokens par conversation et sur 24 h, expiration des propositions (2 h), durée max par défaut des actionneurs sans `duree_max_s` (4 h) |
 | `backend/agent/llm.py` | `ClaudeLLM` : streaming, cache du prompt système et de la conversation, repli serveur (`fallbacks: "default"`) si un classifieur refuse, toute panne de l'API → `AgentIndisponible` ; `ScriptedLLM` : LLM factice scripté pour la CI |
 | `backend/agent/prompts.py` | prompt système en français, stable (cache) : rôle, garde-fous, résumé de la serre, catalogue des règles |
 | `backend/agent/regles.yaml` | catalogue des règles (id, version, niveau, description, paramètres) ; un test vérifie que tout id de `edge/controller/` y figure |

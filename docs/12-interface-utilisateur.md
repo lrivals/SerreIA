@@ -204,6 +204,19 @@ et la stack Docker ; sans elle, `make api-sim`. `address already in use` sur `:8
 API tourne déjà (`ss -ltnp | grep :8000`, puis `kill <pid>`) ; Vite proxifie toujours vers
 `:8000`, une seconde API sur `--http-port 8001` n'est donc pas vue par `make front-dev`.
 
+Réglages (doc 18 A4) : l'API, l'ingestion et l'agent lisent leurs variables en un seul endroit,
+`backend/settings.py` (`pydantic-settings`), et les journalisent au démarrage, secrets masqués
+(`***`, mot de passe de l'URL de la base compris). Variables : `SERREIA_ENV` (`dev` par défaut,
+ou `prod`), `SERREIA_DB`, `SERREIA_MQTT_HOST` / `_PORT` (`--host` / `--port` priment),
+`SERREIA_MQTT_API_*` / `SERREIA_MQTT_INGESTION_*` ou `SERREIA_MQTT_USER` / `_PASSWORD`,
+`SERREIA_MQTT_CA`, `SERREIA_UI_PASSWORD`, `SERREIA_UPLOAD_TOKEN`, `SERREIA_IMAGES_QUOTA_MO`,
+`SERREIA_IMAGES`, `SERREIA_UI_SECRET`, `SERREIA_AGENT_*`, `SERREIA_USD_EUR` ; une variable vide
+compte comme absente, une valeur illisible arrête le démarrage en nommant la variable. Avec
+`SERREIA_ENV=prod`, l'API refuse de démarrer sans `SERREIA_UI_PASSWORD`, sur la base du compose
+ou avec son mot de passe connu (`serreia`), ou, avec `--mqtt broker`, sans compte MQTT `api` ;
+l'ingestion, sur la même base ou sans compte `ingestion`. En `dev`, rien ne change : tout reste
+facultatif.
+
 Écarts assumés par rapport à la conception : plan de serre en grille CSS + glisser-déposer natif (React Flow seulement pour l'arbre) ; schémas Zod écrits à la main ; pas de `sse-starlette` (la réponse en flux de FastAPI suffit) ; le dépôt d'images `POST /api/images` s'ajoute aux routes prévues pour recevoir l'`Uploader` du service caméra.
 
 Reste à faire : Alembic ; édition de `regles.yaml` depuis l'UI ; liste des capteurs couverts éditable dans la fiche capteur ; Grad-CAM produit côté service caméra ; dépôt d'images authentifié par un jeton propre au Pi.

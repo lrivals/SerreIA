@@ -10,7 +10,10 @@ python -m backend.api --historique data/scenarios/mildiou       # frozen history
 python -m backend.api --agent none           # without the conversational agent (docs/11)
 python -m backend.api --openapi frontend/src/api/openapi.json   # schema for the front
 
-The UI is served on the same port once built (`make front-build`). `SERREIA_UI_PASSWORD`
+Settings come from `backend.settings` (docs/18 A4), logged once at startup with the
+secrets masked; with `SERREIA_ENV=prod` the API refuses to start without `SERREIA_UI_PASSWORD`,
+with the compose database and its known password, or (`--mqtt broker`) without its MQTT
+account. The UI is served on the same port once built (`make front-build`). `SERREIA_UI_PASSWORD`
 protects the whole API and the WS (docs/12 §1, docs/18 A2) but `GET /healthz` (systemd,
 deployment) and `GET /metrics` from the machine itself (docs/18 A5); `SERREIA_UPLOAD_TOKEN` the
 upload of the captures by the Pi, `SERREIA_IMAGES_QUOTA_MO` caps their disk space (5 Go by
@@ -33,6 +36,7 @@ from pathlib import Path
 import uvicorn
 
 from ..db.session import init_db, make_engine, make_sessions
+from ..settings import ReglagesInvalides, reglages, secret_value
 from .app import Settings, create_app
 
 NODE = "backend-api"
@@ -42,8 +46,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--db", help="URL SQLAlchemy (défaut : $SERREIA_DB)")
     parser.add_argument("--mqtt", choices=["broker", "sim", "none"], default="broker")
-    parser.add_argument("--host", default="localhost", help="broker MQTT")
-    parser.add_argument("--port", type=int, default=1883)
+    parser.add_argument("--host", help="broker MQTT (défaut : $SERREIA_MQTT_HOST, localhost)")
+    parser.add_argument("--port", type=int, help="défaut : $SERREIA_MQTT_PORT, 1883")
     parser.add_argument("--http-host", default="127.0.0.1")
     parser.add_argument("--http-port", type=int, default=8000)
     parser.add_argument("--agent", choices=["claude", "none"], default="claude")
@@ -73,13 +77,11 @@ def main() -> None:
         parser.error("--sim-fatal ne sert qu'avec --mqtt sim")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
-    settings = Settings(password=os.environ.get("SERREIA_UI_PASSWORD") or None,
-                        upload_token=os.environ.get("SERREIA_UPLOAD_TOKEN") or None,
-                        config_install=args.install, config_rsync=args.rsync)  # fmt: skip
-    if quota := os.environ.get("SERREIA_IMAGES_QUOTA_MO"):
-        settings.images_quota = int(quota) * 1024**2 or None
-    if args.images:
-        settings.images = args.images
+    try:
+        reg = reglages()
+    except ReglagesInvalides as e:
+        sys.exit(f"backend.api : {e}")
+    settings = settings_of(reg, args)
     if args.config_out:
         settings.config_out = args.config_out
     if args.openapi:
@@ -96,6 +98,11 @@ def main() -> None:
         end = end_of(args.historique)
         clock = lambda: end  # noqa: E731
         logging.info("historique figé %s, horloge arrêtée à %s", args.historique, end)
+    try:
+        reg.verifier(db=args.db, mqtt_role="api" if args.mqtt == "broker" else None, ui=True)
+    except ReglagesInvalides as e:
+        sys.exit(f"backend.api : {e}")
+    logging.info("réglages : %s", reg.resume(db=args.db))
     engine = make_engine(args.db)
     init_db(engine)
     sessions = make_sessions(engine)
@@ -103,7 +110,8 @@ def main() -> None:
     if args.mqtt == "broker":
         from edge.publisher import MqttPublisher
 
-        pub = MqttPublisher(NODE, args.host, args.port, role="api")
+        pub = MqttPublisher(NODE, args.host or reg.mqtt_host, args.port or reg.mqtt_port,
+                            role="api", env=reg.mqtt_env("api"))  # fmt: skip
     elif args.mqtt == "sim":
         runner = _simulation(sessions, args)
         pub, clock = runner.publisher, runner.clock
@@ -118,6 +126,14 @@ def main() -> None:
             pub.close()
     if runner is not None and runner.erreur is not None and args.sim_fatal:
         sys.exit(1)  # systemd (Restart=on-failure) sees a failure
+
+
+def settings_of(reg, args) -> Settings:
+    """Settings of the app from `backend.settings` and the command line (which wins)."""
+    return Settings(password=secret_value(reg.ui_password), secret=reg.ui_secret,
+                    upload_token=secret_value(reg.upload_token), images=args.images or reg.images,
+                    images_quota=reg.images_quota(), config_install=args.install,
+                    config_rsync=args.rsync)  # fmt: skip
 
 
 def fatal_on_stop(runner, kill=None) -> None:

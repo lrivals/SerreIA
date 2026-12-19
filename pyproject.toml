@@ -68,6 +68,7 @@ backend = [  # server (docs/09, 11, 12): database, MQTT ingestion, API, agent
     "uvicorn",
     "websockets",  # WS /ws/live (docs/12)
     "anthropic>=1.15",
+    "pydantic-settings>=2.3",  # backend/settings.py (docs/18 A4)
 ]
 
 [dependency-groups]

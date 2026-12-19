@@ -12,13 +12,13 @@ Tokens come as the `fin` event gives them (`entree`, `sortie`, `cache_lus`, `cac
 A model not listed has no cost (None); its tokens still count in the token budgets.
 """
 
-import os
 from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import models as m
+from ..settings import Reglages, reglages
 
 # Price in USD per million tokens: (input, output, cache read, cache write 5 min), list
 # prices of the Claude API as known on 2026-11-03 — À VÉRIFIER on the pricing page before
@@ -29,11 +29,11 @@ PRIX_USD_MTOK = {
     "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125),
 }
 TOKEN_KEYS = ("entree", "sortie", "cache_lus", "cache_ecrits")
-TAUX_USD_EUR_DEFAUT = 0.86  # 1 USD in EUR, to update by hand (SERREIA_USD_EUR)
+TAUX_USD_EUR_DEFAUT = Reglages.model_fields["usd_eur"].default  # 0.86, see backend/settings.py
 
 
 def taux_usd_eur() -> float:
-    return float(os.environ.get("SERREIA_USD_EUR", TAUX_USD_EUR_DEFAUT))
+    return reglages().usd_eur  # SERREIA_USD_EUR, TAUX_USD_EUR_DEFAUT when unset
 
 
 def prix(modele: str | None) -> tuple[float, float, float, float] | None:
