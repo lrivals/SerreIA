@@ -30,7 +30,12 @@ export function MiniCourbe({
   return (
     <div className="h-10" aria-hidden>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 2, right: 0, bottom: 2, left: 0 }}>
+        {/* Décoratif (aria-hidden) : pas de calque clavier de recharts, qui rendrait le SVG focusable. */}
+        <LineChart
+          data={data}
+          margin={{ top: 2, right: 0, bottom: 2, left: 0 }}
+          accessibilityLayer={false}
+        >
           <XAxis dataKey="t" type="number" domain={["dataMin", "dataMax"]} hide />
           <YAxis hide domain={["auto", "auto"]} />
           {plage && (

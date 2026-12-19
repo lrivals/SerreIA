@@ -1,10 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { verifierAccessibilite } from "./axe";
 
 // Create a zone → add an emplacement → drop a plant → publish the configuration →
 // see a simulated decision → validate a proposal (docs/12 §6).
 test("parcours constructeur puis validation d'une proposition", async ({ page, request }) => {
   await page.goto("/constructeur?zone=z1");
   await expect(page.getByTestId("emplacement-z1-A1")).toContainText("tomate");
+  await verifierAccessibilite(page, "le constructeur");
 
   await page.getByRole("button", { name: "Zone", exact: true }).click();
   await page.getByLabel("Nom").fill("Semis e2e");
@@ -19,6 +21,7 @@ test("parcours constructeur puis validation d'une proposition", async ({ page, r
   await page.getByTestId("palette-tomate").dragTo(cell);
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Nouvelle plante sur z3-A1");
+  await verifierAccessibilite(page, "la boîte « Nouvelle plante »");
   await dialog.getByRole("button", { name: "Planter" }).click();
   await expect(cell).toContainText("tomate");
   await expect(page.getByRole("complementary", { name: "Emplacement z3-A1" })).toBeVisible();
@@ -37,6 +40,7 @@ test("parcours constructeur puis validation d'une proposition", async ({ page, r
     .toBeGreaterThan(0);
   await page.goto("/tableau?zone=z1");
   await expect(page.getByTestId("tuile").first()).toBeVisible();
+  await verifierAccessibilite(page, "le tableau de bord");
   const card = page.getByTestId("proposition").first();
   const id = (await card.getByRole("link").first().textContent())!;
   await card.getByRole("button", { name: "Valider" }).click();
@@ -44,4 +48,23 @@ test("parcours constructeur puis validation d'une proposition", async ({ page, r
   await page.goto(`/decisions/${id}`);
   await expect(page.getByText(/validée|exécutée|terminée/).first()).toBeVisible();
   await expect(page.getByText("[validée par ui:ui]", { exact: false })).toBeVisible();
+  await verifierAccessibilite(page, "la fiche d'une décision");
 });
+
+// Les autres pages principales, telles qu'ouvertes depuis le menu (docs/18 U4).
+const PAGES: [string, string, RegExp][] = [
+  ["/decisions", "le journal des décisions", /Journal des décisions/],
+  ["/equipements", "les équipements", /Équipements/],
+  ["/consommation", "la consommation", /Consommation/],
+  ["/arbre", "l'arbre des actions", /Arbre/],
+  ["/systeme", "l'écran Système", /Système/],
+];
+
+for (const [url, nom, titre] of PAGES) {
+  test(`accessibilité : ${nom}`, async ({ page }) => {
+    await page.goto(url);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(titre);
+    await page.waitForLoadState("networkidle");
+    await verifierAccessibilite(page, nom);
+  });
+}

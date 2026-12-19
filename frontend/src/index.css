@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-/* Tokens (shadcn/ui convention), light then dark. */
+/* Tokens (shadcn/ui convention), light then dark. primary et ok assez sombres pour un contraste
+   AA du texte sur fond clair ou teinté (axe, docs/18 U4). */
 :root {
   --background: oklch(0.985 0.004 145);
   --foreground: oklch(0.22 0.02 150);
@@ -8,13 +9,13 @@
   --muted: oklch(0.955 0.008 145);
   --muted-foreground: oklch(0.5 0.02 150);
   --border: oklch(0.9 0.01 145);
-  --primary: oklch(0.55 0.15 150);
+  --primary: oklch(0.47 0.13 150);
   --primary-foreground: oklch(0.99 0 0);
-  --ok: oklch(0.62 0.16 150);
-  --warn: oklch(0.75 0.16 70);
-  --bad: oklch(0.6 0.2 27);
-  --info: oklch(0.6 0.13 245);
-  --ring: oklch(0.55 0.15 150);
+  --ok: oklch(0.48 0.14 150);
+  --warn: oklch(0.55 0.13 65);
+  --bad: oklch(0.52 0.19 27);
+  --info: oklch(0.45 0.13 245);
+  --ring: oklch(0.47 0.13 150);
   /* Categorical series (dataviz reference palette, validated light / dark). */
   --series-1: #2a78d6;
   --series-2: #eb6834;

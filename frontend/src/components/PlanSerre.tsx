@@ -36,24 +36,30 @@ export function PlanSerre({
           role="grid"
           aria-label="Plan de la zone"
         >
-          {Array.from({ length: rows * cols }, (_, i) => {
-            const r = Math.floor(i / cols) + 1;
-            const c = (i % cols) + 1;
-            const e = at.get(`${r}:${c}`);
-            return e ? (
-              <Cellule key={e.id} e={e} selected={selected === e.id} {...actions} />
-            ) : (
-              <button
-                key={`${r}:${c}`}
-                onClick={() => actions.onCreateAt(gridCode(r, c), r, c)}
-                className="flex min-h-[84px] cursor-pointer items-center justify-center rounded-md border border-dashed text-muted-foreground/60 hover:border-primary hover:text-primary"
-                title={`Créer l'emplacement ${gridCode(r, c)}`}
-                aria-label={`Créer l'emplacement ${gridCode(r, c)}`}
-              >
-                <Plus className="h-4 w-4" />
-              </button>
-            );
-          })}
+          {/* Une ligne ARIA par rangée (`contents` : la grille CSS reste à plat). */}
+          {Array.from({ length: rows }, (_, ri) => (
+            <div key={ri} role="row" className="contents">
+              {Array.from({ length: cols }, (_, ci) => {
+                const r = ri + 1;
+                const c = ci + 1;
+                const e = at.get(`${r}:${c}`);
+                return e ? (
+                  <Cellule key={e.id} e={e} selected={selected === e.id} {...actions} />
+                ) : (
+                  <div key={`${r}:${c}`} role="gridcell" className="flex">
+                    <button
+                      onClick={() => actions.onCreateAt(gridCode(r, c), r, c)}
+                      className="flex min-h-[84px] flex-1 cursor-pointer items-center justify-center rounded-md border border-dashed text-muted-foreground/60 hover:border-primary hover:text-primary"
+                      title={`Créer l'emplacement ${gridCode(r, c)}`}
+                      aria-label={`Créer l'emplacement ${gridCode(r, c)}`}
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
         </div>
       </div>
       {others.length > 0 && (
