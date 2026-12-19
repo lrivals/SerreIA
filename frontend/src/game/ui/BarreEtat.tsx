@@ -27,7 +27,10 @@ export function BarreEtat({
   const n = donnees.propositions.length;
   const critiques = donnees.alertes.filter((a) => !a.acquittee && a.niveau === "critique").length;
   return (
-    <div className="px-bar px-font flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-[9px]" role="status">
+    <div
+      className="px-bar px-font flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-[9px]"
+      role="status"
+    >
       <span className="text-[10px]">Serre « {donnees.serre?.nom ?? "—"} »</span>
       <span title={rejeu ? "heure du rejeu" : "heure locale de la serre"}>
         {rejeu ? `⏪ ${rejeu}` : `🕑 ${heure}`}
@@ -40,14 +43,16 @@ export function BarreEtat({
         if (!temp && !hr) return null;
         return (
           <span key={z.id}>
-            {z.id} {t?.jour === false ? "☾" : "☀"} {temp ? `${fmtNum(temp.valeur)} °C` : ""} {hr ? `HR ${fmtNum(hr.valeur, 0)} %` : ""}
+            {z.id} {t?.jour === false ? "☾" : "☀"} {temp ? `${fmtNum(temp.valeur)} °C` : ""}{" "}
+            {hr ? `HR ${fmtNum(hr.valeur, 0)} %` : ""}
             {hr?.statut === "alerte" || temp?.statut === "alerte" ? " ⚠" : ""}
           </span>
         );
       })}
       {conso && (
         <span title={conso.note}>
-          ⚡ {fmtNum(conso.totaux.kwh, 2)} kWh · 💧 {fmtNum(conso.totaux.litres)} L{conso.estime ? " (estimé)" : ""}
+          ⚡ {fmtNum(conso.totaux.kwh, 2)} kWh · 💧 {fmtNum(conso.totaux.litres)} L
+          {conso.estime ? " (estimé)" : ""}
         </span>
       )}
       {tache && (
@@ -57,7 +62,11 @@ export function BarreEtat({
         </span>
       )}
       <span className="ml-auto flex items-center gap-2">
-        {critiques > 0 && <span className="animate-pulse text-[var(--px-red)] motion-reduce:animate-none">! {critiques} alerte(s)</span>}
+        {critiques > 0 && (
+          <span className="animate-pulse text-[var(--px-red)] motion-reduce:animate-none">
+            ! {critiques} alerte(s)
+          </span>
+        )}
         {n > 0 && (
           <button className="px-btn" onClick={onPropositions}>
             ⚠ {n} décision{n > 1 ? "s" : ""} à valider
@@ -82,4 +91,5 @@ const VERBES: Record<Tache["action"], string> = {
   attendre: "surveille",
 };
 
-export const libelleTache = (t: Tache) => `${VERBES[t.action]}${t.cible ? ` ${t.cible.id}` : t.zone ? ` ${t.zone}` : ""}`;
+export const libelleTache = (t: Tache) =>
+  `${VERBES[t.action]}${t.cible ? ` ${t.cible.id}` : t.zone ? ` ${t.zone}` : ""}`;

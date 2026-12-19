@@ -29,7 +29,10 @@ export function FicheEmplacement({ e, onClose }: { e: EmplacementPlan; onClose: 
   const retirer = useDeplacerPlante();
 
   return (
-    <aside className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-sm" aria-label={`Emplacement ${e.id}`}>
+    <aside
+      className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-sm"
+      aria-label={`Emplacement ${e.id}`}
+    >
       <div className="flex items-center justify-between">
         <h2 className="font-semibold">Emplacement {e.id}</h2>
         <Button variant="ghost" size="icon" onClick={onClose} aria-label="Fermer la fiche">
@@ -37,13 +40,21 @@ export function FicheEmplacement({ e, onClose }: { e: EmplacementPlan; onClose: 
         </Button>
       </div>
 
-      {p ? <FichePlante key={p.id} e={e} /> : <p className="text-muted-foreground">Vide : déposer une espèce de la palette sur la case.</p>}
+      {p ? (
+        <FichePlante key={p.id} e={e} />
+      ) : (
+        <p className="text-muted-foreground">
+          Vide : déposer une espèce de la palette sur la case.
+        </p>
+      )}
 
       <div className="grid grid-cols-2 gap-2 border-t pt-3">
         <Field label="Culture">
           <Select
             value={e.mode_culture}
-            onChange={(ev) => updateEmp.mutate({ id: e.id, mode_culture: ev.target.value as never })}
+            onChange={(ev) =>
+              updateEmp.mutate({ id: e.id, mode_culture: ev.target.value as never })
+            }
           >
             {MODES_CULTURE.map((m) => (
               <option key={m}>{m}</option>
@@ -53,7 +64,13 @@ export function FicheEmplacement({ e, onClose }: { e: EmplacementPlan; onClose: 
         <Field label="Contenant">
           <span className="py-1.5 text-foreground">
             {e.contenant
-              ? [e.contenant.type, e.contenant.volume_l && `${e.contenant.volume_l} L`, e.contenant.materiau].filter(Boolean).join(" ")
+              ? [
+                  e.contenant.type,
+                  e.contenant.volume_l && `${e.contenant.volume_l} L`,
+                  e.contenant.materiau,
+                ]
+                  .filter(Boolean)
+                  .join(" ")
               : "—"}
           </span>
         </Field>
@@ -69,7 +86,8 @@ export function FicheEmplacement({ e, onClose }: { e: EmplacementPlan; onClose: 
           {e.cameras.length
             ? e.cameras.map((c) => (
                 <span key={c.id} className="flex items-center gap-1">
-                  <CameraIcon className="h-3.5 w-3.5" /> {c.id} {c.region ? "(région ✓)" : "(sans région)"}
+                  <CameraIcon className="h-3.5 w-3.5" /> {c.id}{" "}
+                  {c.region ? "(région ✓)" : "(sans région)"}
                 </span>
               ))
             : "aucune"}
@@ -96,12 +114,21 @@ export function FicheEmplacement({ e, onClose }: { e: EmplacementPlan; onClose: 
       </div>
       <div className="flex flex-wrap gap-2">
         {p && (
-          <Button size="sm" variant="ghost" onClick={() => retirer.mutate({ id: p.id, emplacement: null })}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => retirer.mutate({ id: p.id, emplacement: null })}
+          >
             Retirer la plante
           </Button>
         )}
         {!p && (
-          <Button size="sm" variant="ghost" className="text-bad" onClick={() => deleteEmp.mutate(e.id, { onSuccess: onClose })}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-bad"
+            onClick={() => deleteEmp.mutate(e.id, { onSuccess: onClose })}
+          >
             <Trash2 className="h-3.5 w-3.5" /> Supprimer l'emplacement
           </Button>
         )}
@@ -109,12 +136,22 @@ export function FicheEmplacement({ e, onClose }: { e: EmplacementPlan; onClose: 
       {(deleteEmp.error || retirer.error) && <ErrorBox error={deleteEmp.error ?? retirer.error} />}
 
       {dialog === "historique" && p && (
-        <Dialog open onOpenChange={() => setDialog(null)} title={`Historique de ${p.id}`} className="w-[min(720px,calc(100vw-32px))]">
+        <Dialog
+          open
+          onOpenChange={() => setDialog(null)}
+          title={`Historique de ${p.id}`}
+          className="w-[min(720px,calc(100vw-32px))]"
+        >
           <HistoriquePlante plante={p.id} />
         </Dialog>
       )}
       {dialog === "photos" && (
-        <Dialog open onOpenChange={() => setDialog(null)} title={`Photos de ${e.id}`} className="w-[min(900px,calc(100vw-32px))]">
+        <Dialog
+          open
+          onOpenChange={() => setDialog(null)}
+          title={`Photos de ${e.id}`}
+          className="w-[min(900px,calc(100vw-32px))]"
+        >
           <Photos emplacement={e.id} />
         </Dialog>
       )}
@@ -126,9 +163,21 @@ function FichePlante({ e }: { e: EmplacementPlan }) {
   const p = e.plante!;
   const { data: recettes } = useRecettes();
   const update = useUpdatePlante();
-  const [form, setForm] = useState({ stade: p.stade, recette_id: p.recette_id ?? "", etat_sante: p.etat_sante, notes: p.notes ?? "", prioritaire: p.prioritaire });
+  const [form, setForm] = useState({
+    stade: p.stade,
+    recette_id: p.recette_id ?? "",
+    etat_sante: p.etat_sante,
+    notes: p.notes ?? "",
+    prioritaire: p.prioritaire,
+  });
   useEffect(() => {
-    setForm({ stade: p.stade, recette_id: p.recette_id ?? "", etat_sante: p.etat_sante, notes: p.notes ?? "", prioritaire: p.prioritaire });
+    setForm({
+      stade: p.stade,
+      recette_id: p.recette_id ?? "",
+      etat_sante: p.etat_sante,
+      notes: p.notes ?? "",
+      prioritaire: p.prioritaire,
+    });
   }, [p]);
   const recette = recettes?.find((r) => r.id === form.recette_id);
   const dirty =
@@ -154,34 +203,53 @@ function FichePlante({ e }: { e: EmplacementPlan }) {
       </div>
       <div className="grid grid-cols-2 gap-2">
         <Field label="Recette">
-          <Select value={form.recette_id} onChange={(ev) => setForm({ ...form, recette_id: ev.target.value })}>
+          <Select
+            value={form.recette_id}
+            onChange={(ev) => setForm({ ...form, recette_id: ev.target.value })}
+          >
             <option value="">—</option>
-            {recettes?.filter((r) => r.espece === p.espece || r.id === form.recette_id).map((r) => (
-              <option key={r.id}>{r.id}</option>
-            ))}
+            {recettes
+              ?.filter((r) => r.espece === p.espece || r.id === form.recette_id)
+              .map((r) => (
+                <option key={r.id}>{r.id}</option>
+              ))}
           </Select>
         </Field>
         <Field label="Stade">
-          <Select value={form.stade} onChange={(ev) => setForm({ ...form, stade: ev.target.value })}>
+          <Select
+            value={form.stade}
+            onChange={(ev) => setForm({ ...form, stade: ev.target.value })}
+          >
             {(recette ? Object.keys(recette.stades) : [form.stade]).map((s) => (
               <option key={s}>{s}</option>
             ))}
           </Select>
         </Field>
         <Field label="État">
-          <Select value={form.etat_sante} onChange={(ev) => setForm({ ...form, etat_sante: ev.target.value })}>
+          <Select
+            value={form.etat_sante}
+            onChange={(ev) => setForm({ ...form, etat_sante: ev.target.value })}
+          >
             {ETATS_SANTE.map((s) => (
               <option key={s}>{s}</option>
             ))}
           </Select>
         </Field>
         <label className="flex items-center gap-2 self-end pb-1.5 text-xs">
-          <input type="checkbox" checked={form.prioritaire} onChange={(ev) => setForm({ ...form, prioritaire: ev.target.checked })} />
+          <input
+            type="checkbox"
+            checked={form.prioritaire}
+            onChange={(ev) => setForm({ ...form, prioritaire: ev.target.checked })}
+          />
           prioritaire (consignes de la zone)
         </label>
       </div>
       <Field label="Notes">
-        <Textarea rows={2} value={form.notes} onChange={(ev) => setForm({ ...form, notes: ev.target.value })} />
+        <Textarea
+          rows={2}
+          value={form.notes}
+          onChange={(ev) => setForm({ ...form, notes: ev.target.value })}
+        />
       </Field>
       {update.error && <ErrorBox error={update.error} />}
       {dirty && (
@@ -219,7 +287,8 @@ function HistoriquePlante({ plante }: { plante: string }) {
         <ul className="space-y-0.5">
           {data.affectations.map((a) => (
             <li key={a.debut}>
-              <span className="font-mono">{a.emplacement}</span> : {fmtDateTime(a.debut)} → {a.fin ? fmtDateTime(a.fin) : "aujourd'hui"}
+              <span className="font-mono">{a.emplacement}</span> : {fmtDateTime(a.debut)} →{" "}
+              {a.fin ? fmtDateTime(a.fin) : "aujourd'hui"}
             </li>
           ))}
         </ul>
@@ -233,7 +302,10 @@ function HistoriquePlante({ plante }: { plante: string }) {
             {data.actions.map((a) => (
               <li key={a.ts + a.label} className="flex flex-wrap items-center gap-2">
                 {fmtDateTime(a.ts)} · {a.label} <StatutBadge statut={a.resultat} />
-                <Link className="font-mono text-xs text-primary hover:underline" to={`/decisions/${a.decision_id}`}>
+                <Link
+                  className="font-mono text-xs text-primary hover:underline"
+                  to={`/decisions/${a.decision_id}`}
+                >
                   {a.decision_id}
                 </Link>
               </li>
@@ -264,7 +336,8 @@ function Photos({ emplacement }: { emplacement: string }) {
   return (
     <>
       <label className="mb-2 flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={gradcam} onChange={(ev) => setGradcam(ev.target.checked)} /> Grad-CAM
+        <input type="checkbox" checked={gradcam} onChange={(ev) => setGradcam(ev.target.checked)} />{" "}
+        Grad-CAM
       </label>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
         {data.map((v) => (
@@ -274,7 +347,9 @@ function Photos({ emplacement }: { emplacement: string }) {
               gradcam={gradcam}
               annotations={[{ bbox: v.bbox, label: visionLabel(v), sain: v.sante === "sain" }]}
             />
-            <figcaption className="mt-1 text-xs text-muted-foreground">{fmtDateTime(v.ts)}</figcaption>
+            <figcaption className="mt-1 text-xs text-muted-foreground">
+              {fmtDateTime(v.ts)}
+            </figcaption>
           </figure>
         ))}
       </div>

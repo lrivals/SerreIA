@@ -33,7 +33,12 @@ export function ImageAnnotee({
           <span className="font-mono">{imageId}</span>
         </div>
       ) : (
-        <img src={src} alt={`capture ${imageId}`} className="block w-full" onError={() => setFailed(src)} />
+        <img
+          src={src}
+          alt={`capture ${imageId}`}
+          className="block w-full"
+          onError={() => setFailed(src)}
+        />
       )}
       {failed !== src &&
         annotations
@@ -44,7 +49,12 @@ export function ImageAnnotee({
               <div
                 key={i}
                 className={cn("absolute border-2", a.sain ? "border-ok" : "border-bad")}
-                style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` }}
+                style={{
+                  left: `${x * 100}%`,
+                  top: `${y * 100}%`,
+                  width: `${w * 100}%`,
+                  height: `${h * 100}%`,
+                }}
               >
                 <span
                   className={cn(
@@ -61,5 +71,9 @@ export function ImageAnnotee({
   );
 }
 
-export const visionLabel = (v: { emplacement?: string | null; classe: string; classe_conf: number }) =>
+export const visionLabel = (v: {
+  emplacement?: string | null;
+  classe: string;
+  classe_conf: number;
+}) =>
   `${v.emplacement ? `${v.emplacement} · ` : ""}${v.classe.split("/").slice(1).join("/") || v.classe} ${fmtNum(v.classe_conf, 2)}`;

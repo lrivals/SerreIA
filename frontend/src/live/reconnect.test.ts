@@ -17,7 +17,10 @@ test("the backoff doubles, is capped and jittered", () => {
 
 test("unreadable messages are dropped, not thrown", () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  expect(parseJsonObject('{"kind":"capteur","zone":"z1"}')).toEqual({ kind: "capteur", zone: "z1" });
+  expect(parseJsonObject('{"kind":"capteur","zone":"z1"}')).toEqual({
+    kind: "capteur",
+    zone: "z1",
+  });
   for (const bad of ["{not json", "", "42", "null", "[1,2]", new ArrayBuffer(2)])
     expect(parseJsonObject(bad)).toBeNull();
   expect(warn).toHaveBeenCalled();
@@ -25,6 +28,10 @@ test("unreadable messages are dropped, not thrown", () => {
 });
 
 test("the token goes in the WebSocket URL", () => {
-  expect(liveUrl({ protocol: "http:", host: "pi.local:8000" }, null)).toBe("ws://pi.local:8000/ws/live");
-  expect(liveUrl({ protocol: "https:", host: "serre" }, "a.b+c")).toBe("wss://serre/ws/live?jeton=a.b%2Bc");
+  expect(liveUrl({ protocol: "http:", host: "pi.local:8000" }, null)).toBe(
+    "ws://pi.local:8000/ws/live",
+  );
+  expect(liveUrl({ protocol: "https:", host: "serre" }, "a.b+c")).toBe(
+    "wss://serre/ws/live?jeton=a.b%2Bc",
+  );
 });

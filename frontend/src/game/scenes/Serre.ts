@@ -19,7 +19,8 @@ const ZOOM_MAX = 8; // screen pixels per game pixel
 
 /** Depth of an object, or of its container (click targets live in containers). */
 const depth = (g: Phaser.GameObjects.GameObject) =>
-  (g as Phaser.GameObjects.Components.Depth & Phaser.GameObjects.GameObject).parentContainer?.depth ??
+  (g as Phaser.GameObjects.Components.Depth & Phaser.GameObjects.GameObject).parentContainer
+    ?.depth ??
   (g as unknown as Phaser.GameObjects.Components.Depth).depth ??
   0;
 
@@ -42,7 +43,14 @@ export class Serre extends Phaser.Scene {
   private reduire = false;
   private heure = 12;
   private zoomAjuste = false;
-  private pan: { x: number; y: number; sx: number; sy: number; bouge: boolean; pris: boolean } | null = null;
+  private pan: {
+    x: number;
+    y: number;
+    sx: number;
+    sy: number;
+    bouge: boolean;
+    pris: boolean;
+  } | null = null;
 
   constructor() {
     super("Serre");
@@ -60,7 +68,13 @@ export class Serre extends Phaser.Scene {
     this.halo = this.add.graphics().setDepth(86_000).setBlendMode(Phaser.BlendModes.ADD);
     this.surbrillance = this.add.graphics().setDepth(89_000);
     this.infobulle = this.add
-      .text(0, 0, "", { fontFamily: '"Press Start 2P"', fontSize: "8px", color: "#F3E5C8", backgroundColor: "#49352Bdd", padding: { x: 3, y: 3 } })
+      .text(0, 0, "", {
+        fontFamily: '"Press Start 2P"',
+        fontSize: "8px",
+        color: "#F3E5C8",
+        backgroundColor: "#49352Bdd",
+        padding: { x: 3, y: 3 },
+      })
       .setResolution(4)
       .setDepth(100_002)
       .setVisible(false);
@@ -102,7 +116,11 @@ export class Serre extends Phaser.Scene {
 
   private appliquer = (m: Monde) => {
     this.monde = m;
-    const geo = JSON.stringify([m.largeur, m.hauteur, m.zones.map((z) => [z.x, z.y, z.largeur, z.hauteur, z.sol, z.nom])]);
+    const geo = JSON.stringify([
+      m.largeur,
+      m.hauteur,
+      m.zones.map((z) => [z.x, z.y, z.largeur, z.hauteur, z.sol, z.nom]),
+    ]);
     if (geo !== this.geometrie) {
       this.geometrie = geo;
       this.dessinerDecor(m);
@@ -122,7 +140,16 @@ export class Serre extends Phaser.Scene {
         this.objets.delete(k);
       }
     // stronger sway in the zones whose fan runs
-    const vent = new Set(m.entites.filter((e) => e.ref.genre === "actionneur" && e.anim?.actif && e.anim.frames[0]?.startsWith("devices/fan")).map((e) => e.zone));
+    const vent = new Set(
+      m.entites
+        .filter(
+          (e) =>
+            e.ref.genre === "actionneur" &&
+            e.anim?.actif &&
+            e.anim.frames[0]?.startsWith("devices/fan"),
+        )
+        .map((e) => e.zone),
+    );
     for (const o of this.objets.values()) o.vent(vent.has(o.entite.zone));
     this.jardinier.setMonde(m);
     this.dessinerAmbiance();
@@ -134,11 +161,16 @@ export class Serre extends Phaser.Scene {
     this.decor.forEach((d) => d.destroy());
     this.decor = [];
     this.sol?.destroy();
-    this.sol = this.add.renderTexture(0, 0, m.largeur * T, m.hauteur * T).setOrigin(0).setDepth(0);
+    this.sol = this.add
+      .renderTexture(0, 0, m.largeur * T, m.hauteur * T)
+      .setOrigin(0)
+      .setDepth(0);
     const dehors = CATALOGUE.tuiles.stone_floor?.frame ?? CATALOGUE.tuiles.wooden_path?.frame;
     for (let y = 0; y < m.hauteur; y++)
       for (let x = 0; x < m.largeur; x++) {
-        const z = m.zones.find((z) => x >= z.x && x < z.x + z.largeur && y >= z.y && y < z.y + z.hauteur);
+        const z = m.zones.find(
+          (z) => x >= z.x && x < z.x + z.largeur && y >= z.y && y < z.y + z.hauteur,
+        );
         const frame = z?.sol ?? dehors;
         if (frame) this.sol.drawFrame(ATLAS, frame, x * T, y * T);
       }
@@ -154,7 +186,13 @@ export class Serre extends Phaser.Scene {
       const ep = Math.round(T * 0.4);
       if (vitre)
         for (let x = z.x + 1; x + 2 <= z.x + z.largeur - 1; x += 2)
-          this.decor.push(this.add.image(x * T, y0 + T, ATLAS, vitre).setOrigin(0, 1).setDepth(2).setAlpha(0.85));
+          this.decor.push(
+            this.add
+              .image(x * T, y0 + T, ATLAS, vitre)
+              .setOrigin(0, 1)
+              .setDepth(2)
+              .setAlpha(0.85),
+          );
       const rects: [number, number, number, number][] = [
         [x0, y0 + T - ep, w, ep], // top
         [x0, y0 + h - T, (z.porte.x - z.x) * T, ep], // bottom, left of the door
@@ -167,12 +205,33 @@ export class Serre extends Phaser.Scene {
       if (brique && briqueV) {
         // tileable wall sprites (sprites-src/PROMPTS.md, planche 08): one per border tile
         for (let x = z.x; x < z.x + z.largeur; x++) {
-          this.decor.push(this.add.image(x * T, y0, ATLAS, brique).setOrigin(0).setDepth(2));
-          if (x !== z.porte.x) this.decor.push(this.add.image(x * T, y0 + h - T, ATLAS, brique).setOrigin(0).setDepth((z.y + z.hauteur) * T * 10));
+          this.decor.push(
+            this.add
+              .image(x * T, y0, ATLAS, brique)
+              .setOrigin(0)
+              .setDepth(2),
+          );
+          if (x !== z.porte.x)
+            this.decor.push(
+              this.add
+                .image(x * T, y0 + h - T, ATLAS, brique)
+                .setOrigin(0)
+                .setDepth((z.y + z.hauteur) * T * 10),
+            );
         }
         for (let y = z.y + 1; y < z.y + z.hauteur - 1; y++) {
-          this.decor.push(this.add.image(x0, y * T, ATLAS, briqueV).setOrigin(0).setDepth(2));
-          this.decor.push(this.add.image(x0 + w - T, y * T, ATLAS, briqueV).setOrigin(0).setDepth(2));
+          this.decor.push(
+            this.add
+              .image(x0, y * T, ATLAS, briqueV)
+              .setOrigin(0)
+              .setDepth(2),
+          );
+          this.decor.push(
+            this.add
+              .image(x0 + w - T, y * T, ATLAS, briqueV)
+              .setOrigin(0)
+              .setDepth(2),
+          );
         }
         rects.length = 0;
       }
@@ -214,11 +273,16 @@ export class Serre extends Phaser.Scene {
     this.halo.clear();
     for (const z of m.zones) {
       const [x, y, w, h] = [(z.x + 1) * T, (z.y + 1) * T, (z.largeur - 2) * T, (z.hauteur - 2) * T];
-      if (z.teinte) this.ambiance.fillStyle(z.teinte === "chaud" ? 0xff9a3c : 0x5fa8ff, 0.12).fillRect(x, y, w, h);
+      if (z.teinte)
+        this.ambiance
+          .fillStyle(z.teinte === "chaud" ? 0xff9a3c : 0x5fa8ff, 0.12)
+          .fillRect(x, y, w, h);
       if (z.buee) {
         // fog on the glass: a veil, thicker along the front panes
         this.ambiance.fillStyle(0xeef5f7, 0.16).fillRect(x, y, w, h);
-        this.ambiance.fillStyle(0xffffff, 0.35).fillRect(z.x * T, (z.y - 1) * T, z.largeur * T, T * 2);
+        this.ambiance
+          .fillStyle(0xffffff, 0.35)
+          .fillRect(z.x * T, (z.y - 1) * T, z.largeur * T, T * 2);
       }
       if (z.halo) this.halo.fillStyle(0xd45be8, 0.07).fillRect(x, y, w, h);
     }
@@ -236,7 +300,8 @@ export class Serre extends Phaser.Scene {
   };
 
   private surLive = ({ evenement }: { evenement: { kind: string; subject: string | null } }) => {
-    if (evenement.kind === "vision" && evenement.subject) this.objets.get(`camera:${evenement.subject}`)?.flash();
+    if (evenement.kind === "vision" && evenement.subject)
+      this.objets.get(`camera:${evenement.subject}`)?.flash();
   };
 
   private surReduire = (r: boolean) => {
@@ -270,7 +335,9 @@ export class Serre extends Phaser.Scene {
     if (recentrer || !this.zoomAjuste) {
       // largest whole number of screen pixels per game pixel that shows the whole greenhouse
       const g = CATALOGUE.tuile;
-      const k = Math.floor(Math.min(this.scale.width / (m.largeur * g), this.scale.height / (m.hauteur * g)));
+      const k = Math.floor(
+        Math.min(this.scale.width / (m.largeur * g), this.scale.height / (m.hauteur * g)),
+      );
       cam.setZoom(Phaser.Math.Clamp(k, 1, ZOOM_MAX) / CATALOGUE.facteur);
       cam.centerOn((m.largeur * T) / 2, (m.hauteur * T) / 2);
       this.zoomAjuste = true;
@@ -294,17 +361,30 @@ export class Serre extends Phaser.Scene {
   }
 
   private entrees() {
-    this.input.on("pointerdown", (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      const pris = this.construction.down(p, this.objetSous(over));
-      this.pan = { x: p.x, y: p.y, sx: this.cameras.main.scrollX, sy: this.cameras.main.scrollY, bouge: false, pris };
-    });
+    this.input.on(
+      "pointerdown",
+      (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+        const pris = this.construction.down(p, this.objetSous(over));
+        this.pan = {
+          x: p.x,
+          y: p.y,
+          sx: this.cameras.main.scrollX,
+          sy: this.cameras.main.scrollY,
+          bouge: false,
+          pris,
+        };
+      },
+    );
     this.input.on("pointermove", (p: Phaser.Input.Pointer) => {
       this.construction.move(p);
       if (!this.pan || !p.isDown) return;
       if (Math.abs(p.x - this.pan.x) + Math.abs(p.y - this.pan.y) > 4) this.pan.bouge = true;
       if (this.pan.bouge && !this.pan.pris) {
         const z = this.cameras.main.zoom;
-        this.cameras.main.setScroll(this.pan.sx - (p.x - this.pan.x) / z, this.pan.sy - (p.y - this.pan.y) / z);
+        this.cameras.main.setScroll(
+          this.pan.sx - (p.x - this.pan.x) / z,
+          this.pan.sy - (p.y - this.pan.y) / z,
+        );
       }
     });
     this.input.on("pointerup", (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
@@ -318,11 +398,16 @@ export class Serre extends Phaser.Scene {
       const o = this.objetSous(dessus ? [dessus] : []);
       if (o) this.bus.emit("objet:clic", o.entite.ref);
     });
-    this.input.on("wheel", (_p: unknown, _o: unknown, _dx: number, dy: number) => this.surZoom(-dy));
-    this.input.on("gameobjectover", (_p: Phaser.Input.Pointer, g: Phaser.GameObjects.GameObject) => {
-      const o = g.getData?.("objet") as Objet | undefined;
-      if (o) this.survol(o);
-    });
+    this.input.on("wheel", (_p: unknown, _o: unknown, _dx: number, dy: number) =>
+      this.surZoom(-dy),
+    );
+    this.input.on(
+      "gameobjectover",
+      (_p: Phaser.Input.Pointer, g: Phaser.GameObjects.GameObject) => {
+        const o = g.getData?.("objet") as Objet | undefined;
+        if (o) this.survol(o);
+      },
+    );
     this.input.on("gameobjectout", () => {
       this.surbrillance.clear();
       this.infobulle.setVisible(false);
@@ -343,7 +428,11 @@ export class Serre extends Phaser.Scene {
         }
     }
     this.surbrillance.lineStyle(2, 0xf3e5c8, 0.9).strokeRect(e.x * T, e.y * T, T, T);
-    if (e.info) this.infobulle.setText(e.info).setPosition(e.x * T, (e.y + 1) * T + 4).setVisible(true);
+    if (e.info)
+      this.infobulle
+        .setText(e.info)
+        .setPosition(e.x * T, (e.y + 1) * T + 4)
+        .setVisible(true);
   }
 
   /** Builder: tile under a screen point (React inventory drop). */
@@ -356,7 +445,10 @@ export class Serre extends Phaser.Scene {
     const T = tilePx();
     const cam = this.cameras.main;
     const r = this.game.canvas.getBoundingClientRect();
-    return { x: r.left + ((x + 0.5) * T - cam.worldView.x) * cam.zoom, y: r.top + ((y + 0.5) * T - cam.worldView.y) * cam.zoom };
+    return {
+      x: r.left + ((x + 0.5) * T - cam.worldView.x) * cam.zoom,
+      y: r.top + ((y + 0.5) * T - cam.worldView.y) * cam.zoom,
+    };
   }
 
   libre(x: number, y: number) {

@@ -26,7 +26,9 @@ export class Chargement extends Phaser.Scene {
   preload() {
     const base = import.meta.env.BASE_URL ?? "/";
     this.load.atlas(ATLAS, `${base}sprites/atlas.png`, `${base}sprites/atlas.json`);
-    const barre = this.add.rectangle(this.scale.width / 2, this.scale.height / 2, 0, 6, 0x5d8c45).setOrigin(0.5);
+    const barre = this.add
+      .rectangle(this.scale.width / 2, this.scale.height / 2, 0, 6, 0x5d8c45)
+      .setOrigin(0.5);
     this.load.on("progress", (p: number) => (barre.width = (this.scale.width / 2) * p));
   }
 

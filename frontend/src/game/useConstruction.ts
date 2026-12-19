@@ -19,12 +19,34 @@ import type { Disposition, Schemas } from "@/api/types";
 import { gridCode } from "@/lib/especes";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Article } from "./ui/Inventaire";
-import { caseLibre, entiteA, groupeCapteurs, type Donnees, type Monde, type Ref, type ZoneMonde } from "./monde";
+import {
+  caseLibre,
+  entiteA,
+  groupeCapteurs,
+  type Donnees,
+  type Monde,
+  type Ref,
+  type ZoneMonde,
+} from "./monde";
 
 export type Dialogue =
-  | { kind: "emplacement"; zone: string; code: string; rangee: number; colonne: number; contenant: string; mode: string; disposition: Disposition }
+  | {
+      kind: "emplacement";
+      zone: string;
+      code: string;
+      rangee: number;
+      colonne: number;
+      contenant: string;
+      mode: string;
+      disposition: Disposition;
+    }
   | { kind: "plante"; emplacement: string; espece: string }
-  | { kind: "equipement"; article: Extract<Article, { famille: "capteur" | "actionneur" | "camera" }>; zone: string; disposition: Disposition }
+  | {
+      kind: "equipement";
+      article: Extract<Article, { famille: "capteur" | "actionneur" | "camera" }>;
+      zone: string;
+      disposition: Disposition;
+    }
   | { kind: "zone"; disposition: Disposition }
   | { kind: "confirmer"; texte: string; executer: () => Promise<void> }
   | null;
@@ -66,7 +88,17 @@ export function useConstruction(monde: Monde | null, donnees: Donnees | null) {
   }, []);
 
   const tout = () => {
-    for (const k of ["plan", "plantes", "capteurs", "actionneurs", "cameras", "cuves", "zones", "config"]) qc.invalidateQueries({ queryKey: [k] });
+    for (const k of [
+      "plan",
+      "plantes",
+      "capteurs",
+      "actionneurs",
+      "cameras",
+      "cuves",
+      "zones",
+      "config",
+    ])
+      qc.invalidateQueries({ queryKey: [k] });
   };
 
   const annuler = async () => {
@@ -98,7 +130,8 @@ export function useConstruction(monde: Monde | null, donnees: Donnees | null) {
     setMessage(null);
     const cible = entiteA(monde, x, y);
     if (article.famille === "plante") {
-      if (cible?.ref.genre !== "emplacement") return setMessage("Posez d'abord un contenant, puis la plante dessus.");
+      if (cible?.ref.genre !== "emplacement")
+        return setMessage("Posez d'abord un contenant, puis la plante dessus.");
       const e = donnees?.plans.flatMap((p) => p.emplacements).find((x) => x.id === cible.ref.id);
       if (e?.plante) return setMessage(`${e.id} a déjà une plante (${e.plante.espece}).`);
       return setDialogue({ kind: "plante", emplacement: cible.ref.id, espece: article.espece });
@@ -108,7 +141,14 @@ export function useConstruction(monde: Monde | null, donnees: Donnees | null) {
     const disposition = { x, y };
     if (article.famille === "contenant") {
       const c = codeCase(libre.zone, x, y);
-      return setDialogue({ kind: "emplacement", zone: libre.zone.id, ...c, contenant: article.type, mode: article.mode, disposition });
+      return setDialogue({
+        kind: "emplacement",
+        zone: libre.zone.id,
+        ...c,
+        contenant: article.type,
+        mode: article.mode,
+        disposition,
+      });
     }
     setDialogue({ kind: "equipement", article, zone: libre.zone.id, disposition });
   };
@@ -138,12 +178,18 @@ export function useConstruction(monde: Monde | null, donnees: Donnees | null) {
     const libre = caseLibre(monde, x, y, ref);
     if (!libre.ok) return setMessage(`Case interdite : ${libre.raison}.`);
     if (libre.zone?.id !== source.zone && ref.genre !== "capteur")
-      return setMessage("Un objet ne change pas de zone ici : supprimez-le et reposez-le dans l'autre zone.");
+      return setMessage(
+        "Un objet ne change pas de zone ici : supprimez-le et reposez-le dans l'autre zone.",
+      );
     const avant = ancienneDisposition(donnees, ref);
     const apres: Disposition = { ...(avant ?? {}), x, y };
     const poser = (d: Disposition | null) => patchDisposition(ref, d);
     await poser(apres);
-    enregistrer({ libelle: `déplacer ${ref.id}`, defaire: () => poser(avant ?? null), refaire: () => poser(apres) });
+    enregistrer({
+      libelle: `déplacer ${ref.id}`,
+      defaire: () => poser(avant ?? null),
+      refaire: () => poser(apres),
+    });
   };
 
   const patchDisposition = async (ref: Ref, disposition: Disposition | null) => {
@@ -184,7 +230,14 @@ export function useConstruction(monde: Monde | null, donnees: Donnees | null) {
         mode_culture: e.mode_culture as Schemas["EmplacementIn"]["mode_culture"],
         rangee: e.rangee,
         colonne: e.colonne,
-        contenant: e.contenant ? { type: e.contenant.type, volume_l: e.contenant.volume_l, materiau: e.contenant.materiau, drainage: e.contenant.drainage } : null,
+        contenant: e.contenant
+          ? {
+              type: e.contenant.type,
+              volume_l: e.contenant.volume_l,
+              materiau: e.contenant.materiau,
+              drainage: e.contenant.drainage,
+            }
+          : null,
         disposition: e.disposition ?? null,
       };
       return setDialogue({
@@ -192,7 +245,10 @@ export function useConstruction(monde: Monde | null, donnees: Donnees | null) {
         texte: `Supprimer l'emplacement ${e.id} ?`,
         executer: async () => {
           await supEmp.mutateAsync(e.id);
-          enregistrer({ libelle: `supprimer ${e.id}`, defaire: () => api("/emplacements", { body: corps }) });
+          enregistrer({
+            libelle: `supprimer ${e.id}`,
+            defaire: () => api("/emplacements", { body: corps }),
+          });
         },
       });
     }
@@ -217,7 +273,10 @@ export function useConstruction(monde: Monde | null, donnees: Donnees | null) {
         texte: `Supprimer l'actionneur ${a.id} (${a.type}) ? Le contrôleur le garde jusqu'à la prochaine publication.`,
         executer: async () => {
           await supAct.mutateAsync(a.id);
-          enregistrer({ libelle: `supprimer ${a.id}`, defaire: () => api("/actionneurs", { body: corps }) });
+          enregistrer({
+            libelle: `supprimer ${a.id}`,
+            defaire: () => api("/actionneurs", { body: corps }),
+          });
         },
       });
     }
@@ -263,7 +322,10 @@ export function useConstruction(monde: Monde | null, donnees: Donnees | null) {
           await supCam.mutateAsync(c.id);
           enregistrer({
             libelle: `supprimer ${c.id} (sans ses régions)`,
-            defaire: () => api("/cameras", { body: { id: c.id, zone_id: c.zone_id, disposition: c.disposition ?? null } }),
+            defaire: () =>
+              api("/cameras", {
+                body: { id: c.id, zone_id: c.zone_id, disposition: c.disposition ?? null },
+              }),
           });
         },
       });
@@ -273,9 +335,14 @@ export function useConstruction(monde: Monde | null, donnees: Donnees | null) {
 
   /** A zone created from the game: its rectangle is kept as its disposition. */
   const zoneCreee = (id: string, d: Disposition) =>
-    enregistrer({ libelle: `créer la zone ${id}`, defaire: () => api(`/zones/${id}`, { method: "DELETE" }), refaire: () => api("/zones", { body: { id, disposition: d } }) });
+    enregistrer({
+      libelle: `créer la zone ${id}`,
+      defaire: () => api(`/zones/${id}`, { method: "DELETE" }),
+      refaire: () => api("/zones", { body: { id, disposition: d } }),
+    });
 
-  const cree = (libelle: string, chemin: string) => enregistrer({ libelle, defaire: () => api(chemin, { method: "DELETE" }) });
+  const cree = (libelle: string, chemin: string) =>
+    enregistrer({ libelle, defaire: () => api(chemin, { method: "DELETE" }) });
   const planteCreee = (id: string, emplacement: string) =>
     enregistrer({
       libelle: `planter ${id}`,
@@ -289,7 +356,8 @@ export function useConstruction(monde: Monde | null, donnees: Donnees | null) {
     message,
     setMessage,
     depot,
-    deplace: (ref: Ref, x: number, y: number) => deplace(ref, x, y).catch((e) => setMessage(String((e as Error).message ?? e))),
+    deplace: (ref: Ref, x: number, y: number) =>
+      deplace(ref, x, y).catch((e) => setMessage(String((e as Error).message ?? e))),
     gomme,
     zoneCreee,
     cree,

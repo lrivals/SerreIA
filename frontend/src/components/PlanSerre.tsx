@@ -79,9 +79,10 @@ function Cellule({
 }: { e: EmplacementPlan; selected: boolean } & PlanActions) {
   const [over, setOver] = useState(false);
   const p = e.plante;
-  const health = p ? HEALTH_MARK[p.etat_sante] ?? HEALTH_MARK.sain : null;
+  const health = p ? (HEALTH_MARK[p.etat_sante] ?? HEALTH_MARK.sain) : null;
   const accepts = (ev: DragEvent) =>
-    !p && (ev.dataTransfer.types.includes(DND_ESPECE) || ev.dataTransfer.types.includes(DND_PLANTE));
+    !p &&
+    (ev.dataTransfer.types.includes(DND_ESPECE) || ev.dataTransfer.types.includes(DND_PLANTE));
 
   return (
     <div

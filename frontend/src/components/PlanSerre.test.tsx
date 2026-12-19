@@ -37,7 +37,12 @@ function dataTransfer(type: string, value: string) {
 }
 
 test("grid, creation cells, drop of a species and move of a plant", () => {
-  const actions = { onSelect: vi.fn(), onDropEspece: vi.fn(), onMovePlante: vi.fn(), onCreateAt: vi.fn() };
+  const actions = {
+    onSelect: vi.fn(),
+    onDropEspece: vi.fn(),
+    onMovePlante: vi.fn(),
+    onCreateAt: vi.fn(),
+  };
   render(<PlanSerre emplacements={[emp("A1", 1, 1, true), emp("A2", 1, 2)]} {...actions} />);
 
   expect(screen.getByText("tomate")).toBeInTheDocument();

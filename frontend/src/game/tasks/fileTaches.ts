@@ -6,14 +6,7 @@ import type { Bulle } from "../mapping";
 import type { Ref } from "../monde";
 
 export type ActionJardinier =
-  | "courir"
-  | "ventiler"
-  | "doser"
-  | "arroser"
-  | "inspecter"
-  | "noter"
-  | "tapoter"
-  | "attendre";
+  "courir" | "ventiler" | "doser" | "arroser" | "inspecter" | "noter" | "tapoter" | "attendre";
 
 export interface Tache {
   cle: string; // same key = same task, counted "×n"
@@ -67,9 +60,34 @@ export function tachesDe(e: LiveEvent, ctx: Contexte, now: number): Tache[] {
   switch (e.kind) {
     case "alerte": {
       if (p.niveau === "critique")
-        return [tache({ priorite: 1, action: "courir", zone, cible: null, bulle: "alert", texte: String(p.message ?? ""), persistante: true }, now)];
+        return [
+          tache(
+            {
+              priorite: 1,
+              action: "courir",
+              zone,
+              cible: null,
+              bulle: "alert",
+              texte: String(p.message ?? ""),
+              persistante: true,
+            },
+            now,
+          ),
+        ];
       if (p.niveau === "warning")
-        return [tache({ priorite: 3, action: "noter", zone, cible: null, bulle: "alert", texte: String(p.message ?? "") }, now)];
+        return [
+          tache(
+            {
+              priorite: 3,
+              action: "noter",
+              zone,
+              cible: null,
+              bulle: "alert",
+              texte: String(p.message ?? ""),
+            },
+            now,
+          ),
+        ];
       return [];
     }
     case "decision": {
@@ -81,10 +99,22 @@ export function tachesDe(e: LiveEvent, ctx: Contexte, now: number): Tache[] {
       if (statut === "proposee") {
         const act = ordres.map((o) => o.cible.split(":")).find(([g]) => g === "actionneur");
         const id = act && zone ? ctx.actionneur(zone, act[1]) : null;
-        const cible: Ref | null = id ? { genre: "actionneur", id } : emps[0] ? { genre: "emplacement", id: emps[0] } : null;
+        const cible: Ref | null = id
+          ? { genre: "actionneur", id }
+          : emps[0]
+            ? { genre: "emplacement", id: emps[0] }
+            : null;
         return [
           tache(
-            { priorite: 3, action: "noter", zone, cible, bulle: "thinking", texte: `à valider : ${String(p.explication ?? regle ?? "")}`, persistante: true },
+            {
+              priorite: 3,
+              action: "noter",
+              zone,
+              cible,
+              bulle: "thinking",
+              texte: `à valider : ${String(p.explication ?? regle ?? "")}`,
+              persistante: true,
+            },
             now,
           ),
         ];
@@ -97,19 +127,52 @@ export function tachesDe(e: LiveEvent, ctx: Contexte, now: number): Tache[] {
           const id = ctx.actionneur(zone, sujet);
           out.push(
             tache(
-              { priorite: 2, action: ACTION_ACTIONNEUR[sujet] ?? "ventiler", zone, cible: id ? { genre: "actionneur", id } : null, bulle: "alert", texte: regle ?? "" },
+              {
+                priorite: 2,
+                action: ACTION_ACTIONNEUR[sujet] ?? "ventiler",
+                zone,
+                cible: id ? { genre: "actionneur", id } : null,
+                bulle: "alert",
+                texte: regle ?? "",
+              },
               now,
             ),
           );
         } else if (genre === "plante")
-          out.push(tache({ priorite: 2, action: "inspecter", zone, cible: { genre: "emplacement", id: sujet }, bulle: "question", texte: regle ?? "" }, now));
+          out.push(
+            tache(
+              {
+                priorite: 2,
+                action: "inspecter",
+                zone,
+                cible: { genre: "emplacement", id: sujet },
+                bulle: "question",
+                texte: regle ?? "",
+              },
+              now,
+            ),
+          );
       }
       if (out.length === 0 && emps[0])
-        out.push(tache({ priorite: 2, action: "inspecter", zone, cible: { genre: "emplacement", id: emps[0] }, bulle: "question", texte: regle ?? "" }, now));
+        out.push(
+          tache(
+            {
+              priorite: 2,
+              action: "inspecter",
+              zone,
+              cible: { genre: "emplacement", id: emps[0] },
+              bulle: "question",
+              texte: regle ?? "",
+            },
+            now,
+          ),
+        );
       return out;
     }
     case "vision": {
-      const dets = (p.detections as { sante: string; classe: string; classe_conf: number }[] | undefined) ?? [];
+      const dets =
+        (p.detections as { sante: string; classe: string; classe_conf: number }[] | undefined) ??
+        [];
       const anormales = dets.filter((d) => d.sante === "anormal");
       if (anormales.length === 0 || !e.subject) return [];
       const camera = String(p.camera ?? e.subject);
@@ -117,7 +180,19 @@ export function tachesDe(e: LiveEvent, ctx: Contexte, now: number): Tache[] {
       return ctx
         .emplacementsCamera(camera)
         .slice(0, 3)
-        .map((id) => tache({ priorite: 2, action: "inspecter", zone, cible: { genre: "emplacement", id }, bulle: "question", texte }, now));
+        .map((id) =>
+          tache(
+            {
+              priorite: 2,
+              action: "inspecter",
+              zone,
+              cible: { genre: "emplacement", id },
+              bulle: "question",
+              texte,
+            },
+            now,
+          ),
+        );
     }
     case "etat": {
       const on = p.action === "on" || (p.action === "pwm" && Number(p.valeur ?? 0) > 0);
@@ -125,13 +200,34 @@ export function tachesDe(e: LiveEvent, ctx: Contexte, now: number): Tache[] {
       const id = ctx.actionneur(zone, e.subject);
       if (!id) return [];
       const action = e.subject === "pompe_nutri" ? "arroser" : "attendre";
-      return [tache({ priorite: 4, action, zone, cible: { genre: "actionneur", id }, texte: `${e.subject} en marche` }, now)];
+      return [
+        tache(
+          {
+            priorite: 4,
+            action,
+            zone,
+            cible: { genre: "actionneur", id },
+            texte: `${e.subject} en marche`,
+          },
+          now,
+        ),
+      ];
     }
     case "status": {
       if (e.payload !== "offline" || !e.subject) return [];
       const id = ctx.capteurNoeud(e.subject);
       return [
-        tache({ priorite: 3, action: "tapoter", zone: null, cible: id ? { genre: "capteur", id } : null, bulle: "alert", texte: `nœud ${e.subject} hors ligne` }, now),
+        tache(
+          {
+            priorite: 3,
+            action: "tapoter",
+            zone: null,
+            cible: id ? { genre: "capteur", id } : null,
+            bulle: "alert",
+            texte: `nœud ${e.subject} hors ligne`,
+          },
+          now,
+        ),
       ];
     }
     default:
@@ -157,7 +253,9 @@ export class FileTaches {
   suivante(now: number): Tache | null {
     this.purger(now);
     if (this.taches.length === 0) return null;
-    const best = this.taches.reduce((a, b) => (b.priorite < a.priorite || (b.priorite === a.priorite && b.cree < a.cree) ? b : a));
+    const best = this.taches.reduce((a, b) =>
+      b.priorite < a.priorite || (b.priorite === a.priorite && b.cree < a.cree) ? b : a,
+    );
     this.taches = this.taches.filter((x) => x !== best);
     return best;
   }

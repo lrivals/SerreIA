@@ -1,4 +1,9 @@
-import { forwardRef, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import {
+  forwardRef,
+  type InputHTMLAttributes,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from "react";
 import { cn } from "@/lib/utils";
 
 const field =
@@ -9,13 +14,18 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
 );
 Input.displayName = "Input";
 
-export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(
-  ({ className, ...props }, ref) => <textarea ref={ref} className={cn(field, className)} {...props} />,
-);
+export const Textarea = forwardRef<
+  HTMLTextAreaElement,
+  TextareaHTMLAttributes<HTMLTextAreaElement>
+>(({ className, ...props }, ref) => (
+  <textarea ref={ref} className={cn(field, className)} {...props} />
+));
 Textarea.displayName = "Textarea";
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(
-  ({ className, ...props }, ref) => <select ref={ref} className={cn(field, "pr-7", className)} {...props} />,
+  ({ className, ...props }, ref) => (
+    <select ref={ref} className={cn(field, "pr-7", className)} {...props} />
+  ),
 );
 Select.displayName = "Select";
 
@@ -31,7 +41,9 @@ export function Field({
   className?: string;
 }) {
   return (
-    <label className={cn("flex flex-col gap-1 text-xs font-medium text-muted-foreground", className)}>
+    <label
+      className={cn("flex flex-col gap-1 text-xs font-medium text-muted-foreground", className)}
+    >
       {label}
       {children}
       {error && <span className="text-bad">{error}</span>}

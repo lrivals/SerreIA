@@ -44,10 +44,15 @@ export function Constructeur() {
   const { data: cameras } = useCameras(zone);
   const { data: recettes } = useRecettes();
   const deplacer = useDeplacerPlante();
-  const [pending, setPending] = useState<Pending>(() => (params.get("regions") ? { kind: "regions", camera: params.get("regions")! } : null));
+  const [pending, setPending] = useState<Pending>(() =>
+    params.get("regions") ? { kind: "regions", camera: params.get("regions")! } : null,
+  );
   const [autre, setAutre] = useState("");
 
-  const especes = useMemo(() => [...new Set((recettes ?? []).map((r) => r.espece))].sort(), [recettes]);
+  const especes = useMemo(
+    () => [...new Set((recettes ?? []).map((r) => r.espece))].sort(),
+    [recettes],
+  );
   const select = (emplacement: string | null) => {
     const next: Record<string, string> = zone ? { zone } : {};
     if (emplacement) next.emplacement = emplacement;
@@ -84,14 +89,26 @@ export function Constructeur() {
                   emplacements={plan.emplacements}
                   selected={selected}
                   onSelect={select}
-                  onDropEspece={(emplacement, espece) => setPending({ kind: "plante", emplacement, espece })}
-                  onMovePlante={(plante, emplacement) => deplacer.mutate({ id: plante, emplacement })}
-                  onCreateAt={(code, rangee, colonne) => setPending({ kind: "emplacement", code, rangee, colonne })}
+                  onDropEspece={(emplacement, espece) =>
+                    setPending({ kind: "plante", emplacement, espece })
+                  }
+                  onMovePlante={(plante, emplacement) =>
+                    deplacer.mutate({ id: plante, emplacement })
+                  }
+                  onCreateAt={(code, rangee, colonne) =>
+                    setPending({ kind: "emplacement", code, rangee, colonne })
+                  }
                 />
                 <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted-foreground">
-                  <span><span className="text-ok">●</span> sain</span>
-                  <span><span className="text-warn">▲</span> à surveiller</span>
-                  <span><span className="text-bad">✖</span> malade / isolée</span>
+                  <span>
+                    <span className="text-ok">●</span> sain
+                  </span>
+                  <span>
+                    <span className="text-warn">▲</span> à surveiller
+                  </span>
+                  <span>
+                    <span className="text-bad">✖</span> malade / isolée
+                  </span>
                 </div>
               </CardBody>
             </Card>
@@ -126,16 +143,26 @@ export function Constructeur() {
                     </span>
                   )}
                 </span>
-                <span className="text-xs text-muted-foreground">Glisser une espèce sur un emplacement vide ; glisser une plante pour la déplacer.</span>
+                <span className="text-xs text-muted-foreground">
+                  Glisser une espèce sur un emplacement vide ; glisser une plante pour la déplacer.
+                </span>
               </CardBody>
             </Card>
             <Card>
               <CardHeader title="Caméras de la zone" />
               <CardBody className="flex flex-wrap gap-2">
-                {cameras?.length === 0 && <span className="text-sm text-muted-foreground">Aucune caméra.</span>}
+                {cameras?.length === 0 && (
+                  <span className="text-sm text-muted-foreground">Aucune caméra.</span>
+                )}
                 {cameras?.map((c) => (
-                  <Button key={c.id} variant="outline" size="sm" onClick={() => setPending({ kind: "regions", camera: c.id })}>
-                    <CameraIcon className="h-3.5 w-3.5" /> {c.id} · {c.regions.filter((r) => r.bbox).length}/{c.regions.length} régions
+                  <Button
+                    key={c.id}
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPending({ kind: "regions", camera: c.id })}
+                  >
+                    <CameraIcon className="h-3.5 w-3.5" /> {c.id} ·{" "}
+                    {c.regions.filter((r) => r.bbox).length}/{c.regions.length} régions
                   </Button>
                 ))}
               </CardBody>
@@ -144,15 +171,23 @@ export function Constructeur() {
           {current ? (
             <FicheEmplacement key={current.id} e={current} onClose={() => select(null)} />
           ) : (
-            <p className="text-sm text-muted-foreground">Cliquer sur un emplacement pour ouvrir sa fiche.</p>
+            <p className="text-sm text-muted-foreground">
+              Cliquer sur un emplacement pour ouvrir sa fiche.
+            </p>
           )}
         </div>
       )}
 
       {pending?.kind === "plante" && (
-        <NouvellePlante {...pending} onClose={() => setPending(null)} onCreated={() => select(pending.emplacement)} />
+        <NouvellePlante
+          {...pending}
+          onClose={() => setPending(null)}
+          onCreated={() => select(pending.emplacement)}
+        />
       )}
-      {pending?.kind === "emplacement" && zone && <NouvelEmplacement {...pending} zone={zone} onClose={() => setPending(null)} />}
+      {pending?.kind === "emplacement" && zone && (
+        <NouvelEmplacement {...pending} zone={zone} onClose={() => setPending(null)} />
+      )}
       {pending?.kind === "zone" && (
         <NouvelleZone
           onClose={() => setPending(null)}
@@ -312,7 +347,13 @@ export function NouvelEmplacement({
   const create = useCreateEmplacement();
   const { register, handleSubmit, formState } = useForm<EmplacementForm>({
     resolver: zodResolver(emplacementSchema),
-    defaultValues: { code, mode_culture: modeCulture, contenant_type: contenant, volume_l: "", materiau: "" },
+    defaultValues: {
+      code,
+      mode_culture: modeCulture,
+      contenant_type: contenant,
+      volume_l: "",
+      materiau: "",
+    },
   });
   const submit = (raw: EmplacementForm) => {
     const f = emplacementSchema.parse(raw);
@@ -324,7 +365,11 @@ export function NouvelEmplacement({
         rangee: rangee ?? null,
         colonne: colonne ?? null,
         contenant: f.contenant_type
-          ? { type: f.contenant_type, volume_l: f.volume_l === "" ? null : (f.volume_l ?? null), materiau: f.materiau || null }
+          ? {
+              type: f.contenant_type,
+              volume_l: f.volume_l === "" ? null : (f.volume_l ?? null),
+              materiau: f.materiau || null,
+            }
           : null,
         disposition: disposition ?? null,
       },
@@ -393,7 +438,12 @@ export function NouvelleZone({
   return (
     <Dialog open onOpenChange={onClose} title="Nouvelle zone">
       <form
-        onSubmit={handleSubmit((f) => create.mutate({ ...f, disposition: disposition ?? null }, { onSuccess: (z) => onCreated(z.id) }))}
+        onSubmit={handleSubmit((f) =>
+          create.mutate(
+            { ...f, disposition: disposition ?? null },
+            { onSuccess: (z) => onCreated(z.id) },
+          ),
+        )}
         className="flex flex-col gap-3"
       >
         <Field label="Nom">

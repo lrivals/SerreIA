@@ -24,7 +24,11 @@ export function SerrePhone({
   onJardinier: () => void;
 }) {
   return (
-    <div role="dialog" aria-label="SerrePhone" className="px-panel px-font px-pop w-[260px] p-2 text-[9px]">
+    <div
+      role="dialog"
+      aria-label="SerrePhone"
+      className="px-panel px-font px-pop w-[260px] p-2 text-[9px]"
+    >
       <div className="mb-2 flex items-center justify-between text-[10px]">
         <span>📱 SerrePhone</span>
         <button className="px-btn" onClick={onFermer} aria-label="Fermer le SerrePhone">

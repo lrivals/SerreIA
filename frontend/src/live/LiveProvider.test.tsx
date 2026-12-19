@@ -35,7 +35,8 @@ function Probe() {
   const { connected, received, reconnect, unauthorized } = useLive();
   return (
     <p>
-      {connected ? "connecté" : "déconnecté"} {received} essai={reconnect?.attempt ?? 0} {unauthorized ? "refusé" : ""}
+      {connected ? "connecté" : "déconnecté"} {received} essai={reconnect?.attempt ?? 0}{" "}
+      {unauthorized ? "refusé" : ""}
     </p>
   );
 }
@@ -116,7 +117,9 @@ test("a dead simulation shows a banner until a connection without it", () => {
       '{"kind":"sim_arrete","zone":null,"subject":null,"payload":{"erreur":"RuntimeError: modèle divergent"}}',
     ),
   );
-  expect(screen.getByRole("alert")).toHaveTextContent("Simulation arrêtée : RuntimeError: modèle divergent");
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Simulation arrêtée : RuntimeError: modèle divergent",
+  );
   act(() => last().message('{"kind":"capteur","zone":"z1","subject":"temperature","payload":{}}'));
   expect(screen.getByRole("alert")).toBeInTheDocument(); // other events do not clear it
   act(() => last().drop());

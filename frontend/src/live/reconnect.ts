@@ -8,7 +8,11 @@ export const BACKOFF = { baseMs: 1000, maxMs: 30_000 };
 
 /** Delay before the attempt `attempt` (1, 2, …): exponential, capped, with "full jitter"
  * (uniform between half and all of it) so that the tabs do not come back all together. */
-export function backoffDelay(attempt: number, random: () => number = Math.random, cfg = BACKOFF): number {
+export function backoffDelay(
+  attempt: number,
+  random: () => number = Math.random,
+  cfg = BACKOFF,
+): number {
   const ceiling = Math.min(cfg.maxMs, cfg.baseMs * 2 ** Math.max(0, attempt - 1));
   return Math.round(ceiling / 2 + (random() * ceiling) / 2);
 }
@@ -27,7 +31,10 @@ export function parseJsonObject<T>(data: unknown): T | null {
 }
 
 /** URL of `WS /ws/live`, with the session token when there is one. */
-export function liveUrl(location: Pick<Location, "protocol" | "host">, token: string | null): string {
+export function liveUrl(
+  location: Pick<Location, "protocol" | "host">,
+  token: string | null,
+): string {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const query = token ? `?jeton=${encodeURIComponent(token)}` : "";
   return `${proto}://${location.host}/ws/live${query}`;

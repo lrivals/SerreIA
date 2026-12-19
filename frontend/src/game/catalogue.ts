@@ -17,13 +17,27 @@ export interface Catalogue {
   plantes: {
     generique: string | null;
     especes: Record<string, string>;
-    sprites: Record<string, { taille: [number, number]; stades: Record<string, Record<string, string>> }>;
+    sprites: Record<
+      string,
+      { taille: [number, number]; stades: Record<string, Record<string, string>> }
+    >;
   };
-  contenants: { cle: string; type: string | null; materiau: string | null; frame: string; taille: [number, number] }[];
+  contenants: {
+    cle: string;
+    type: string | null;
+    materiau: string | null;
+    frame: string;
+    taille: [number, number];
+  }[];
   tuiles: Record<string, { frame: string; taille: [number, number] }>;
   actionneurs: Record<
     string,
-    { cle: string; taille: [number, number]; etats: Record<string, string[]>; effets: Record<string, string> }
+    {
+      cle: string;
+      taille: [number, number];
+      etats: Record<string, string[]>;
+      effets: Record<string, string>;
+    }
   >;
   capteurs: {
     cle: string;
@@ -33,7 +47,10 @@ export interface Catalogue {
     etats: Record<string, string[]> | null;
     taille: [number, number];
   }[];
-  ui: Record<string, { taille: [number, number]; frame?: string; etats?: Record<string, string[]>; fichier?: string }>;
+  ui: Record<
+    string,
+    { taille: [number, number]; frame?: string; etats?: Record<string, string[]>; fichier?: string }
+  >;
 }
 
 export const CATALOGUE = brut as unknown as Catalogue;

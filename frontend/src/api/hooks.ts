@@ -35,11 +35,14 @@ import type {
 
 type Params = Record<string, unknown>;
 
-export const useSerres = () => useQuery({ queryKey: ["serres"], queryFn: () => api<Serre[]>("/serres") });
-export const useZones = () => useQuery({ queryKey: ["zones"], queryFn: () => api<Zone[]>("/zones") });
+export const useSerres = () =>
+  useQuery({ queryKey: ["serres"], queryFn: () => api<Serre[]>("/serres") });
+export const useZones = () =>
+  useQuery({ queryKey: ["zones"], queryFn: () => api<Zone[]>("/zones") });
 export const useRecettes = () =>
   useQuery({ queryKey: ["recettes"], queryFn: () => api<Recette[]>("/recettes") });
-export const useCuves = () => useQuery({ queryKey: ["cuves"], queryFn: () => api<Cuve[]>("/cuves") });
+export const useCuves = () =>
+  useQuery({ queryKey: ["cuves"], queryFn: () => api<Cuve[]>("/cuves") });
 export const useContenants = () =>
   useQuery({ queryKey: ["contenants"], queryFn: () => api<Contenant[]>("/contenants") });
 
@@ -61,15 +64,22 @@ export const useHistorique = (plante?: string) =>
   });
 
 export const useCapteurs = (zone?: string) =>
-  useQuery({ queryKey: ["capteurs", zone], queryFn: () => api<Capteur[]>("/capteurs", { params: { zone } }) });
+  useQuery({
+    queryKey: ["capteurs", zone],
+    queryFn: () => api<Capteur[]>("/capteurs", { params: { zone } }),
+  });
 export const useActionneurs = (zone?: string) =>
   useQuery({
     queryKey: ["actionneurs", zone],
     queryFn: () => api<Actionneur[]>("/actionneurs", { params: { zone } }),
   });
 export const useCameras = (zone?: string) =>
-  useQuery({ queryKey: ["cameras", zone], queryFn: () => api<Camera[]>("/cameras", { params: { zone } }) });
-export const useNoeuds = () => useQuery({ queryKey: ["noeuds"], queryFn: () => api<Noeud[]>("/noeuds") });
+  useQuery({
+    queryKey: ["cameras", zone],
+    queryFn: () => api<Camera[]>("/cameras", { params: { zone } }),
+  });
+export const useNoeuds = () =>
+  useQuery({ queryKey: ["noeuds"], queryFn: () => api<Noeud[]>("/noeuds") });
 
 /** Health of the server (docs/18 A5, screen « Système »): its 503 (database down) still
  * carries the report. Refreshed every 10 s. */
@@ -81,9 +91,16 @@ export const useHealth = () =>
   });
 
 export const useCoherence = () =>
-  useQuery({ queryKey: ["config", "coherence"], queryFn: () => api<Coherence>("/config/coherence") });
+  useQuery({
+    queryKey: ["config", "coherence"],
+    queryFn: () => api<Coherence>("/config/coherence"),
+  });
 export const useConfigDiff = (enabled: boolean) =>
-  useQuery({ queryKey: ["config", "diff"], queryFn: () => api<ConfigDiff>("/config/diff"), enabled });
+  useQuery({
+    queryKey: ["config", "diff"],
+    queryFn: () => api<ConfigDiff>("/config/diff"),
+    enabled,
+  });
 
 export const useTableau = (zone?: string) =>
   useQuery({
@@ -101,16 +118,27 @@ export const useMesures = (params: Params, enabled = true) =>
   });
 
 export const useVision = (params: Params, enabled = true) =>
-  useQuery({ queryKey: ["vision", params], queryFn: () => api<VisionDetail[]>("/vision", { params }), enabled });
+  useQuery({
+    queryKey: ["vision", params],
+    queryFn: () => api<VisionDetail[]>("/vision", { params }),
+    enabled,
+  });
 
 export const useConsommation = (params: Params) =>
-  useQuery({ queryKey: ["consommation", params], queryFn: () => api<Consommation>("/consommation", { params }) });
+  useQuery({
+    queryKey: ["consommation", params],
+    queryFn: () => api<Consommation>("/consommation", { params }),
+  });
 
 export const useAlertes = (params: Params = {}) =>
   useQuery({ queryKey: ["alertes", params], queryFn: () => api<Alerte[]>("/alertes", { params }) });
 
 export const useDecisions = (params: Params, enabled = true) =>
-  useQuery({ queryKey: ["decisions", params], queryFn: () => api<DecisionSummary[]>("/decisions", { params }), enabled });
+  useQuery({
+    queryKey: ["decisions", params],
+    queryFn: () => api<DecisionSummary[]>("/decisions", { params }),
+    enabled,
+  });
 
 /** Time of the greenhouse (ms), read once when the page opens or `cle` changes: a scenario or a
  * frozen history does not run on the clock of the browser. `undefined` while loading. */
@@ -135,7 +163,11 @@ export const useDecision = (id?: string) =>
   });
 
 export const useArbre = (params: Params, enabled = true) =>
-  useQuery({ queryKey: ["arbre", params], queryFn: () => api<TreeNode>("/actions/arbre", { params }), enabled });
+  useQuery({
+    queryKey: ["arbre", params],
+    queryFn: () => api<TreeNode>("/actions/arbre", { params }),
+    enabled,
+  });
 
 export const useConversations = () =>
   useQuery({
@@ -191,7 +223,10 @@ export const useDeleteZone = () =>
   useApiMutation((id: string) => api(`/zones/${id}`, { method: "DELETE" }), STRUCTURE);
 
 export const useCreateEmplacement = () =>
-  useApiMutation((body: Schemas["EmplacementIn"]) => api<Emplacement>("/emplacements", { body }), STRUCTURE);
+  useApiMutation(
+    (body: Schemas["EmplacementIn"]) => api<Emplacement>("/emplacements", { body }),
+    STRUCTURE,
+  );
 export const useUpdateEmplacement = () =>
   useApiMutation(
     ({ id, ...body }: Schemas["EmplacementPatch"] & { id: string }) =>
@@ -217,7 +252,10 @@ export const useDeplacerPlante = () =>
   );
 
 export const usePublier = () =>
-  useApiMutation(() => api<Publication>("/config/publier", { method: "POST" }), [["config"], ["serres"]]);
+  useApiMutation(
+    () => api<Publication>("/config/publier", { method: "POST" }),
+    [["config"], ["serres"]],
+  );
 
 export const useUpdateCapteur = () =>
   useApiMutation(
@@ -232,19 +270,30 @@ export const useUpdateActionneur = () =>
     [["actionneurs"], ["config"]],
   );
 export const useCreateCapteur = () =>
-  useApiMutation((body: Schemas["CapteurIn"]) => api<Capteur>("/capteurs", { body }), [["capteurs"], ["config"], ["plan"]]);
+  useApiMutation(
+    (body: Schemas["CapteurIn"]) => api<Capteur>("/capteurs", { body }),
+    [["capteurs"], ["config"], ["plan"]],
+  );
 export const useDeleteCapteur = () =>
-  useApiMutation((id: string) => api(`/capteurs/${encodeURIComponent(id)}`, { method: "DELETE" }), [
-    ["capteurs"],
-    ["config"],
-    ["plan"],
-  ]);
+  useApiMutation(
+    (id: string) => api(`/capteurs/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    [["capteurs"], ["config"], ["plan"]],
+  );
 export const useCreateActionneur = () =>
-  useApiMutation((body: Schemas["ActionneurIn"]) => api<Actionneur>("/actionneurs", { body }), [["actionneurs"], ["config"]]);
+  useApiMutation(
+    (body: Schemas["ActionneurIn"]) => api<Actionneur>("/actionneurs", { body }),
+    [["actionneurs"], ["config"]],
+  );
 export const useDeleteActionneur = () =>
-  useApiMutation((id: string) => api(`/actionneurs/${id}`, { method: "DELETE" }), [["actionneurs"], ["config"]]);
+  useApiMutation(
+    (id: string) => api(`/actionneurs/${id}`, { method: "DELETE" }),
+    [["actionneurs"], ["config"]],
+  );
 export const useCreateCamera = () =>
-  useApiMutation((body: Schemas["CameraIn"]) => api<Camera>("/cameras", { body }), [["cameras"], ["config"], ["plan"]]);
+  useApiMutation(
+    (body: Schemas["CameraIn"]) => api<Camera>("/cameras", { body }),
+    [["cameras"], ["config"], ["plan"]],
+  );
 export const useUpdateCamera = () =>
   useApiMutation(
     ({ id, ...body }: Schemas["CameraPatch"] & { id: string }) =>
@@ -252,10 +301,14 @@ export const useUpdateCamera = () =>
     [["cameras"], ["plan"]],
   );
 export const useDeleteCamera = () =>
-  useApiMutation((id: string) => api(`/cameras/${id}`, { method: "DELETE" }), [["cameras"], ["config"], ["plan"]]);
+  useApiMutation(
+    (id: string) => api(`/cameras/${id}`, { method: "DELETE" }),
+    [["cameras"], ["config"], ["plan"]],
+  );
 export const useUpdateCuve = () =>
   useApiMutation(
-    ({ id, ...body }: Schemas["CuvePatch"] & { id: string }) => api<Cuve>(`/cuves/${id}`, { method: "PATCH", body }),
+    ({ id, ...body }: Schemas["CuvePatch"] & { id: string }) =>
+      api<Cuve>(`/cuves/${id}`, { method: "PATCH", body }),
     [["cuves"]],
   );
 
@@ -267,22 +320,32 @@ export const useSetRegions = () =>
   );
 
 export const useAcquitter = () =>
-  useApiMutation((id: string) => api<Alerte>(`/alertes/${id}/acquitter`, { method: "POST" }), [
-    ["alertes"],
-    ["tableau"],
-  ]);
+  useApiMutation(
+    (id: string) => api<Alerte>(`/alertes/${id}/acquitter`, { method: "POST" }),
+    [["alertes"], ["tableau"]],
+  );
 
 const DECISIONS: QueryKey[] = [["decisions"], ["tableau"], ["arbre"], ["conversations"]];
 
 export const useRepondre = () =>
   useApiMutation(
-    ({ id, verbe, commentaire }: { id: string; verbe: "valider" | "rejeter"; commentaire?: string }) =>
-      api<DecisionSummary>(`/decisions/${id}/${verbe}`, { body: { commentaire: commentaire || null } }),
+    ({
+      id,
+      verbe,
+      commentaire,
+    }: {
+      id: string;
+      verbe: "valider" | "rejeter";
+      commentaire?: string;
+    }) =>
+      api<DecisionSummary>(`/decisions/${id}/${verbe}`, {
+        body: { commentaire: commentaire || null },
+      }),
     DECISIONS,
   );
 
 export const useActionManuelle = () =>
-  useApiMutation((body: Schemas["Manuelle"]) => api("/actions/manuelle", { body }), [
-    ...DECISIONS,
-    ["actionneurs"],
-  ]);
+  useApiMutation(
+    (body: Schemas["Manuelle"]) => api("/actions/manuelle", { body }),
+    [...DECISIONS, ["actionneurs"]],
+  );

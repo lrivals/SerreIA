@@ -1,9 +1,20 @@
 import { CATALOGUE, type Catalogue } from "./catalogue";
-import { animActionneur, animJardinier, coeurs, portraitJardinier, spriteContenant, spriteCuve, spritePlante, STADES } from "./mapping";
+import {
+  animActionneur,
+  animJardinier,
+  coeurs,
+  portraitJardinier,
+  spriteContenant,
+  spriteCuve,
+  spritePlante,
+  STADES,
+} from "./mapping";
 
 const SANTES = ["sain", "a_surveiller", "malade", "isolee"];
 const frames = new Set<string>([
-  ...Object.values(CATALOGUE.plantes.sprites).flatMap((s) => Object.values(s.stades).flatMap((x) => Object.values(x))),
+  ...Object.values(CATALOGUE.plantes.sprites).flatMap((s) =>
+    Object.values(s.stades).flatMap((x) => Object.values(x)),
+  ),
   ...(CATALOGUE.plantes.generique ? [CATALOGUE.plantes.generique] : []),
 ]);
 
@@ -19,39 +30,67 @@ describe("spritePlante", () => {
   });
 
   it("uses the species sprite, generic otherwise", () => {
-    expect(spritePlante({ espece: "Tomate", stade: "floraison", etat_sante: "sain" })).toMatchObject({
+    expect(
+      spritePlante({ espece: "Tomate", stade: "floraison", etat_sante: "sain" }),
+    ).toMatchObject({
       frame: "plants/tomato/flowering/healthy",
       generique: false,
     });
-    expect(spritePlante({ espece: "concombre", stade: "floraison", etat_sante: "sain" }).frame).toBe("plants/cucumber/flowering/healthy");
-    expect(spritePlante({ espece: "radis", stade: "floraison", etat_sante: "sain" })).toMatchObject({
-      frame: CATALOGUE.plantes.generique,
-      generique: true,
-    });
+    expect(
+      spritePlante({ espece: "concombre", stade: "floraison", etat_sante: "sain" }).frame,
+    ).toBe("plants/cucumber/flowering/healthy");
+    expect(spritePlante({ espece: "radis", stade: "floraison", etat_sante: "sain" })).toMatchObject(
+      {
+        frame: CATALOGUE.plantes.generique,
+        generique: true,
+      },
+    );
   });
 
   it("maps health and the states without sprites to overlays", () => {
-    expect(spritePlante({ espece: "tomate", stade: "semis", etat_sante: "a_surveiller" }).frame).toBe("plants/tomato/seedling/yellowing");
-    expect(spritePlante({ espece: "tomate", stade: "semis", etat_sante: "malade" })).toMatchObject({ frame: "plants/tomato/seedling/sick", overlay: "spores" });
-    expect(spritePlante({ espece: "tomate", stade: "semis", etat_sante: "isolee" })).toMatchObject({ frame: "plants/tomato/seedling/sick", overlay: "cloche" });
-    expect(spritePlante({ espece: "tomate", stade: "semis", etat_sante: "retiree" }).frame).toBeNull();
+    expect(
+      spritePlante({ espece: "tomate", stade: "semis", etat_sante: "a_surveiller" }).frame,
+    ).toBe("plants/tomato/seedling/yellowing");
+    expect(spritePlante({ espece: "tomate", stade: "semis", etat_sante: "malade" })).toMatchObject({
+      frame: "plants/tomato/seedling/sick",
+      overlay: "spores",
+    });
+    expect(spritePlante({ espece: "tomate", stade: "semis", etat_sante: "isolee" })).toMatchObject({
+      frame: "plants/tomato/seedling/sick",
+      overlay: "cloche",
+    });
+    expect(
+      spritePlante({ espece: "tomate", stade: "semis", etat_sante: "retiree" }).frame,
+    ).toBeNull();
   });
 
   it("falls back on the closest stage when a species lacks one", () => {
     const c: Catalogue = structuredClone(CATALOGUE);
     c.plantes.sprites.tomato.stades = { semis: { sain: "a" }, fructification: { sain: "b" } };
-    expect(spritePlante({ espece: "tomate", stade: "croissance", etat_sante: "sain" }, c).frame).toBe("a");
-    expect(spritePlante({ espece: "tomate", stade: "recolte", etat_sante: "sain" }, c).frame).toBe("b");
+    expect(
+      spritePlante({ espece: "tomate", stade: "croissance", etat_sante: "sain" }, c).frame,
+    ).toBe("a");
+    expect(spritePlante({ espece: "tomate", stade: "recolte", etat_sante: "sain" }, c).frame).toBe(
+      "b",
+    );
   });
 });
 
 describe("objects", () => {
   it("containers by type, material, then growing mode", () => {
-    expect(spriteContenant({ type: "pot", materiau: "terre cuite" }, "substrat")).toBe("containers/terracotta_pot");
-    expect(spriteContenant({ type: "pot", materiau: null }, "substrat")).toBe("containers/plastic_pot");
-    expect(spriteContenant({ type: "canal_NFT", materiau: null }, "hydro_nft")).toBe("containers/hydroponic_nft_channel");
+    expect(spriteContenant({ type: "pot", materiau: "terre cuite" }, "substrat")).toBe(
+      "containers/terracotta_pot",
+    );
+    expect(spriteContenant({ type: "pot", materiau: null }, "substrat")).toBe(
+      "containers/plastic_pot",
+    );
+    expect(spriteContenant({ type: "canal_NFT", materiau: null }, "hydro_nft")).toBe(
+      "containers/hydroponic_nft_channel",
+    );
     expect(spriteContenant(null, "hydro_dwc")).toBe("containers/dwc_tub");
-    expect(spriteContenant({ type: "inconnu", materiau: null }, "substrat")).toBe("containers/plastic_pot");
+    expect(spriteContenant({ type: "inconnu", materiau: null }, "substrat")).toBe(
+      "containers/plastic_pot",
+    );
   });
 
   it("actuators: off is still, on animates, pwm speed follows the value", () => {
@@ -60,7 +99,11 @@ describe("objects", () => {
     expect(off.frames).toHaveLength(1);
     const on = animActionneur({ type: "ventilo", etat: { action: "on", valeur: null } })!;
     expect(on.actif && on.frames.length > 1 && on.vitesse === 1).toBe(true);
-    expect(animActionneur({ type: "led", etat: { action: "pwm", valeur: 50 } })).toMatchObject({ actif: true, vitesse: 0.5, effet: "pink_purple_glow" });
+    expect(animActionneur({ type: "led", etat: { action: "pwm", valeur: 50 } })).toMatchObject({
+      actif: true,
+      vitesse: 0.5,
+      effet: "pink_purple_glow",
+    });
     expect(animActionneur({ type: "pompe_nutri_a", etat: null })).not.toBeNull(); // closest pump
     expect(animActionneur({ type: "inconnu", etat: null })).toBeNull();
   });

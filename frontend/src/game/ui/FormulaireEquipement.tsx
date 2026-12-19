@@ -36,7 +36,10 @@ export function FormulaireEquipement({
   const camera = useCreateCamera();
   const type = article.famille === "camera" ? "camera" : article.type;
   const [f, setF] = useState({
-    id: article.famille === "camera" ? `cam-${zone}-${Math.random().toString(36).slice(2, 4)}` : `${type.replace(/_/g, "-")}-${zone}`,
+    id:
+      article.famille === "camera"
+        ? `cam-${zone}-${Math.random().toString(36).slice(2, 4)}`
+        : `${type.replace(/_/g, "-")}-${zone}`,
     noeud: noeuds.data?.find((n) => n.zones.includes(zone))?.id ?? `esp32-${zone}`,
     materiel: "",
     modele: "",
@@ -46,7 +49,8 @@ export function FormulaireEquipement({
   });
   const erreur = capteur.error ?? actionneur.error ?? camera.error;
   const enCours = capteur.isPending || actionneur.isPending || camera.isPending;
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) =>
+    setF({ ...f, [k]: e.target.value });
 
   const valider = () => {
     if (article.famille === "capteur")
@@ -75,7 +79,11 @@ export function FormulaireEquipement({
         },
         { onSuccess: (a) => (onCreated({ genre: "actionneur", id: a.id }), onClose()) },
       );
-    else camera.mutate({ id: f.id, zone_id: zone, disposition }, { onSuccess: (c) => (onCreated({ genre: "camera", id: c.id }), onClose()) });
+    else
+      camera.mutate(
+        { id: f.id, zone_id: zone, disposition },
+        { onSuccess: (c) => (onCreated({ genre: "camera", id: c.id }), onClose()) },
+      );
   };
 
   const titre =
@@ -86,7 +94,12 @@ export function FormulaireEquipement({
         : "Nouvelle caméra";
 
   return (
-    <Dialog open onOpenChange={onClose} title={`${titre} · ${zone}`} description={`case (${disposition.x}, ${disposition.y})`}>
+    <Dialog
+      open
+      onOpenChange={onClose}
+      title={`${titre} · ${zone}`}
+      description={`case (${disposition.x}, ${disposition.y})`}
+    >
       <form
         className="grid grid-cols-2 gap-3"
         onSubmit={(e) => {

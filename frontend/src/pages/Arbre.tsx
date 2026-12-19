@@ -4,7 +4,16 @@
 // an action shows its command and confirmed state.
 import "@xyflow/react/dist/style.css";
 import dagre from "@dagrejs/dagre";
-import { Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from "@xyflow/react";
+import {
+  Background,
+  Controls,
+  Handle,
+  Position,
+  ReactFlow,
+  type Edge,
+  type Node,
+  type NodeProps,
+} from "@xyflow/react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useArbre, useMaintenant } from "@/api/hooks";
@@ -73,7 +82,9 @@ function TreeCard({ data }: NodeProps<Node<Data>>) {
     sub = `${fmtTime(n.ts)} · ${n.regle}`;
   } else if (n.type === "action") {
     title = `${icon(n.cible)} ${n.label}`;
-    sub = n.cible?.startsWith("actionneur:") ? ACTUATOR_LABELS[n.cible.slice(11)] ?? n.cible : n.cible ?? "";
+    sub = n.cible?.startsWith("actionneur:")
+      ? (ACTUATOR_LABELS[n.cible.slice(11)] ?? n.cible)
+      : (n.cible ?? "");
   } else if (n.type === "routine") {
     title = `${n.label}`;
     sub = `×${n.cycles} cycles · ${fmtDuration(n.duree_on_s as number)} en marche${(n.echecs as number) ? ` · ${n.echecs} échec(s)` : ""}`;
@@ -82,8 +93,9 @@ function TreeCard({ data }: NodeProps<Node<Data>>) {
     <div
       className={cn(
         "rounded-md border-2 bg-card px-2.5 py-1.5 text-xs shadow-sm",
-        status ? STATUS_BORDER[status] ?? "border-border" : "border-border",
-        (n.type === "serre" || n.type === "zone" || n.type === "groupe") && "bg-muted font-semibold",
+        status ? (STATUS_BORDER[status] ?? "border-border") : "border-border",
+        (n.type === "serre" || n.type === "zone" || n.type === "groupe") &&
+          "bg-muted font-semibold",
       )}
       style={{ width: W, minHeight: H - 8 }}
     >
@@ -109,15 +121,27 @@ export function flatten(root: TreeNode, expanded: Set<string>, collapsed: Set<st
     const kids: TreeNode[] =
       n.type === "routine"
         ? expanded.has(n.id)
-          ? ((n.decisions as string[]) ?? []).map((id) => ({ id, type: "decision", resume: id, regle: n.regle as string }))
+          ? ((n.decisions as string[]) ?? []).map((id) => ({
+              id,
+              type: "decision",
+              resume: id,
+              regle: n.regle as string,
+            }))
           : []
         : collapsed.has(n.id)
           ? []
-          : n.children ?? [];
-    const expandable = n.type === "routine" || ((n.children?.length ?? 0) > 0 && n.type !== "serre");
+          : (n.children ?? []);
+    const expandable =
+      n.type === "routine" || ((n.children?.length ?? 0) > 0 && n.type !== "serre");
     const isOpen = n.type === "routine" ? expanded.has(n.id) : !collapsed.has(n.id);
-    nodes.push({ id: n.id, type: "card", position: { x: 0, y: 0 }, data: { node: n, parent, expandable, expanded: isOpen } });
-    if (parent) edges.push({ id: `${parent}->${n.id}`, source: parent, target: n.id, type: "smoothstep" });
+    nodes.push({
+      id: n.id,
+      type: "card",
+      position: { x: 0, y: 0 },
+      data: { node: n, parent, expandable, expanded: isOpen },
+    });
+    if (parent)
+      edges.push({ id: `${parent}->${n.id}`, source: parent, target: n.id, type: "smoothstep" });
     kids.forEach((k) => visit(k, n.id));
   };
   visit(root);
@@ -151,7 +175,10 @@ export default function Arbre() {
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const [action, setAction] = useState<{ node: TreeNode; decision?: string } | null>(null);
   const navigate = useNavigate();
-  const graph = useMemo(() => (data ? flatten(data, expanded, collapsed) : null), [data, expanded, collapsed]);
+  const graph = useMemo(
+    () => (data ? flatten(data, expanded, collapsed) : null),
+    [data, expanded, collapsed],
+  );
 
   const toggle = (set: Set<string>, id: string) => {
     const next = new Set(set);
@@ -172,7 +199,12 @@ export default function Arbre() {
         <ZoneTabs all value={zone} onChange={(z) => set("zone", z)} />
         <div className="inline-flex gap-1 rounded-lg bg-muted p-1">
           {Object.keys(PERIODS).map((p) => (
-            <Button key={p} size="sm" variant={periode === p ? "outline" : "ghost"} onClick={() => set("periode", p)}>
+            <Button
+              key={p}
+              size="sm"
+              variant={periode === p ? "outline" : "ghost"}
+              onClick={() => set("periode", p)}
+            >
               {p}
             </Button>
           ))}
@@ -196,11 +228,14 @@ export default function Arbre() {
                 const t = n.data.node;
                 if (t.type === "routine") setExpanded((s) => toggle(s, t.id));
                 else if (t.type === "action") setAction({ node: t, decision: n.data.parent });
-                else if (t.type === "decision" && !t.children?.length) navigate(`/decisions/${t.id}`);
+                else if (t.type === "decision" && !t.children?.length)
+                  navigate(`/decisions/${t.id}`);
                 else if (t.type === "decision") setCollapsed((s) => toggle(s, t.id));
                 else if (t.type !== "serre") setCollapsed((s) => toggle(s, t.id));
               }}
-              onNodeDoubleClick={(_, n) => n.data.node.type === "decision" && navigate(`/decisions/${n.id}`)}
+              onNodeDoubleClick={(_, n) =>
+                n.data.node.type === "decision" && navigate(`/decisions/${n.id}`)
+              }
             >
               <Background gap={16} color="var(--border)" />
               <Controls showInteractive={false} />
@@ -219,21 +254,37 @@ export default function Arbre() {
                   {action.node.ts_fin && ` → ${fmtDateTime(action.node.ts_fin)}`}
                 </p>
                 {action.decision && (
-                  <Link className="text-primary hover:underline" to={`/decisions/${action.decision}`}>
+                  <Link
+                    className="text-primary hover:underline"
+                    to={`/decisions/${action.decision}`}
+                  >
                     Commande MQTT et confirmation dans la fiche décision
                   </Link>
                 )}
               </div>
             ) : (
               <p className="text-muted-foreground">
-                Clic sur une routine : afficher ses cycles. Clic (ou double-clic) sur une décision : sa fiche. Clic sur une action : son détail.
+                Clic sur une routine : afficher ses cycles. Clic (ou double-clic) sur une décision :
+                sa fiche. Clic sur une action : son détail.
               </p>
             )}
             <div className="mt-4 flex flex-col gap-1 border-t pt-3 text-xs text-muted-foreground">
-              <span><span className="mr-1 inline-block h-2 w-3 rounded-sm border-2 border-ok" /> exécutée / confirmée</span>
-              <span><span className="mr-1 inline-block h-2 w-3 rounded-sm border-2 border-info" /> proposée / validée</span>
-              <span><span className="mr-1 inline-block h-2 w-3 rounded-sm border-2 border-muted-foreground" /> rejetée / expirée</span>
-              <span><span className="mr-1 inline-block h-2 w-3 rounded-sm border-2 border-bad" /> bloquée / échec</span>
+              <span>
+                <span className="mr-1 inline-block h-2 w-3 rounded-sm border-2 border-ok" />{" "}
+                exécutée / confirmée
+              </span>
+              <span>
+                <span className="mr-1 inline-block h-2 w-3 rounded-sm border-2 border-info" />{" "}
+                proposée / validée
+              </span>
+              <span>
+                <span className="mr-1 inline-block h-2 w-3 rounded-sm border-2 border-muted-foreground" />{" "}
+                rejetée / expirée
+              </span>
+              <span>
+                <span className="mr-1 inline-block h-2 w-3 rounded-sm border-2 border-bad" />{" "}
+                bloquée / échec
+              </span>
             </div>
           </Card>
         </div>

@@ -67,9 +67,15 @@ function telecharger(nom: string, contenu: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-const toggle = <T,>(liste: T[], v: T) => (liste.includes(v) ? liste.filter((x) => x !== v) : [...liste, v]);
+const toggle = <T,>(liste: T[], v: T) =>
+  liste.includes(v) ? liste.filter((x) => x !== v) : [...liste, v];
 
-const PRIO_TONES: Record<Priorite, Tone> = { P0: "bad", P1: "warn", P2: "info", Evolution: "neutral" };
+const PRIO_TONES: Record<Priorite, Tone> = {
+  P0: "bad",
+  P1: "warn",
+  P2: "info",
+  Evolution: "neutral",
+};
 const ALERTE_TONES: Record<Alerte["niveau"], string> = {
   erreur: "border-bad/40 bg-bad/10 text-bad",
   avertissement: "border-warn/40 bg-warn/10",
@@ -92,17 +98,27 @@ export default function Impression() {
     }
   }, [etat]);
 
-  const setC = (patch: Partial<Contraintes>) => setEtat((e) => ({ ...e, contraintes: { ...e.contraintes, ...patch } }));
+  const setC = (patch: Partial<Contraintes>) =>
+    setEtat((e) => ({ ...e, contraintes: { ...e.contraintes, ...patch } }));
   const setCote = (cle: string, v: string) =>
-    setEtat((e) => ({ ...e, cotes: { ...e.cotes, [cle]: v.trim() === "" ? null : Number(v.replace(",", ".")) } }));
+    setEtat((e) => ({
+      ...e,
+      cotes: { ...e.cotes, [cle]: v.trim() === "" ? null : Number(v.replace(",", ".")) },
+    }));
 
-  const requises = new Set(plan.lignes.flatMap((l) => [...l.piece.cotes, ...(l.piece.serre ? ["jeu"] : [])]));
+  const requises = new Set(
+    plan.lignes.flatMap((l) => [...l.piece.cotes, ...(l.piece.serre ? ["jeu"] : [])]),
+  );
   const affichees = COTES.filter((k) => toutes || requises.has(k.cle));
 
   return (
     <>
       <PageTitle title="Impression 3D">
-        <Button variant="outline" size="sm" onClick={() => setEtat({ contraintes: CONTRAINTES_DEFAUT, cotes: {} })}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setEtat({ contraintes: CONTRAINTES_DEFAUT, cotes: {} })}
+        >
           <RotateCcw className="h-3.5 w-3.5" /> Réinitialiser
         </Button>
       </PageTitle>
@@ -114,8 +130,16 @@ export default function Impression() {
               <Field label="Échelle de la serre">
                 <div className="flex flex-col gap-1">
                   {(Object.keys(ECHELLES) as Echelle[]).map((e) => (
-                    <label key={e} className="flex items-center gap-2 text-sm font-normal text-foreground">
-                      <input type="radio" name="echelle" checked={c.echelle === e} onChange={() => setC({ echelle: e })} />
+                    <label
+                      key={e}
+                      className="flex items-center gap-2 text-sm font-normal text-foreground"
+                    >
+                      <input
+                        type="radio"
+                        name="echelle"
+                        checked={c.echelle === e}
+                        onChange={() => setC({ echelle: e })}
+                      />
                       {ECHELLES[e]}
                     </label>
                   ))}
@@ -124,7 +148,10 @@ export default function Impression() {
               <Field label="Familles">
                 <div className="flex flex-col gap-1">
                   {(Object.keys(FAMILLES) as Famille[]).map((f) => (
-                    <label key={f} className="flex items-center gap-2 text-sm font-normal text-foreground">
+                    <label
+                      key={f}
+                      className="flex items-center gap-2 text-sm font-normal text-foreground"
+                    >
                       <input
                         type="checkbox"
                         checked={c.familles.includes(f)}
@@ -136,7 +163,10 @@ export default function Impression() {
                 </div>
               </Field>
               <Field label="Priorité maximale">
-                <Select value={c.prioriteMax} onChange={(e) => setC({ prioriteMax: e.target.value as Priorite })}>
+                <Select
+                  value={c.prioriteMax}
+                  onChange={(e) => setC({ prioriteMax: e.target.value as Priorite })}
+                >
                   {PRIORITES.map((p) => (
                     <option key={p} value={p}>
                       {p === "Evolution" ? "Évolution (tout)" : p}
@@ -160,7 +190,11 @@ export default function Impression() {
               <Field label="Filaments disponibles">
                 <div className="flex flex-wrap gap-x-3 gap-y-1">
                   {FILAMENTS.map((m: Materiau) => (
-                    <Coche key={m} checked={c.filaments.includes(m)} onChange={() => setC({ filaments: toggle(c.filaments, m) })}>
+                    <Coche
+                      key={m}
+                      checked={c.filaments.includes(m)}
+                      onChange={() => setC({ filaments: toggle(c.filaments, m) })}
+                    >
                       {m}
                     </Coche>
                   ))}
@@ -178,7 +212,9 @@ export default function Impression() {
               }
             />
             <CardBody className="flex flex-col gap-2.5">
-              {affichees.length === 0 && <p className="text-sm text-muted-foreground">Aucune cote pour cette sélection.</p>}
+              {affichees.length === 0 && (
+                <p className="text-sm text-muted-foreground">Aucune cote pour cette sélection.</p>
+              )}
               {affichees.map((k) => {
                 const v = cotes[k.cle];
                 const msgs = plan.controles.filter((x) => x.cle === k.cle);
@@ -201,10 +237,15 @@ export default function Impression() {
                       />
                       <span className="text-muted-foreground">{k.unite}</span>
                       <code className="ml-auto text-[11px] text-muted-foreground">{k.cle}</code>
-                      {typeof v !== "number" && requises.has(k.cle) && <Badge tone="warn">à mesurer</Badge>}
+                      {typeof v !== "number" && requises.has(k.cle) && (
+                        <Badge tone="warn">à mesurer</Badge>
+                      )}
                     </div>
                     {msgs.map((m) => (
-                      <span key={m.message} className={m.niveau === "erreur" ? "text-bad" : "text-warn"}>
+                      <span
+                        key={m.message}
+                        className={m.niveau === "erreur" ? "text-bad" : "text-warn"}
+                      >
                         {m.message}
                       </span>
                     ))}
@@ -230,7 +271,9 @@ export default function Impression() {
           <TabsContent value="pieces">
             <Card>
               {plan.lignes.length === 0 ? (
-                <p className="p-4 text-sm text-muted-foreground">Aucune pièce : cocher au moins une famille.</p>
+                <p className="p-4 text-sm text-muted-foreground">
+                  Aucune pièce : cocher au moins une famille.
+                </p>
               ) : (
                 <Table>
                   <thead>
@@ -259,17 +302,25 @@ export default function Impression() {
                             {pertinence === "partiel" && (
                               <div className="text-xs text-warn">partiel : {piece.partiel}</div>
                             )}
-                            {piece.note && <div className="text-xs text-muted-foreground">{piece.note}</div>}
+                            {piece.note && (
+                              <div className="text-xs text-muted-foreground">{piece.note}</div>
+                            )}
                             {piece.id === "E4" && (
                               <div className="text-xs text-muted-foreground">
-                                {c.canvas ? "relief bicolore (CANVAS)" : "relief simple monochrome (pas de CANVAS)"}
+                                {c.canvas
+                                  ? "relief bicolore (CANVAS)"
+                                  : "relief simple monochrome (pas de CANVAS)"}
                               </div>
                             )}
                             {piece.nePasImprimer && (
-                              <div className="text-xs text-bad">ne pas imprimer : {piece.nePasImprimer}</div>
+                              <div className="text-xs text-bad">
+                                ne pas imprimer : {piece.nePasImprimer}
+                              </div>
                             )}
                             {piece.logiciel && (
-                              <div className="text-xs text-muted-foreground">logiciel : {piece.logiciel}</div>
+                              <div className="text-xs text-muted-foreground">
+                                logiciel : {piece.logiciel}
+                              </div>
                             )}
                             {piece.modeles.length > 0 && (
                               <ul className="mt-1 flex flex-col gap-0.5 text-xs">
@@ -299,7 +350,9 @@ export default function Impression() {
                           <Td className="text-xs">
                             <div>parois {r.parois}</div>
                             <div>{r.remplissage}</div>
-                            {r.remarque && <div className="text-muted-foreground">{r.remarque}</div>}
+                            {r.remarque && (
+                              <div className="text-muted-foreground">{r.remarque}</div>
+                            )}
                           </Td>
                           <Td className="text-xs">
                             {piece.cotes.map((k) => (
@@ -324,7 +377,9 @@ export default function Impression() {
                   </tbody>
                 </Table>
               )}
-              <p className="px-4 py-2 text-xs text-muted-foreground">* calculée avec au moins une valeur nominale.</p>
+              <p className="px-4 py-2 text-xs text-muted-foreground">
+                * calculée avec au moins une valeur nominale.
+              </p>
             </Card>
           </TabsContent>
 
@@ -333,7 +388,9 @@ export default function Impression() {
               <CardHeader title="Cotes à mesurer" />
               <CardBody>
                 {plan.mesures.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Toutes les cotes utiles sont saisies.</p>
+                  <p className="text-sm text-muted-foreground">
+                    Toutes les cotes utiles sont saisies.
+                  </p>
                 ) : (
                   <ul className="flex flex-col gap-1.5 text-sm">
                     {plan.mesures.map((m) => (
@@ -383,20 +440,35 @@ export default function Impression() {
                 title="hardware/mesures.toml"
                 action={
                   <div className="flex flex-wrap gap-2">
-                    <Button size="sm" onClick={() => telecharger("mesures.toml", toml, "application/toml")}>
+                    <Button
+                      size="sm"
+                      onClick={() => telecharger("mesures.toml", toml, "application/toml")}
+                    >
                       <Download className="h-3.5 w-3.5" /> mesures.toml
                     </Button>
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => telecharger(`plan-impression-${date}.md`, versMarkdown(plan, date), "text/markdown")}
+                      onClick={() =>
+                        telecharger(
+                          `plan-impression-${date}.md`,
+                          versMarkdown(plan, date),
+                          "text/markdown",
+                        )
+                      }
                     >
                       <Download className="h-3.5 w-3.5" /> .md
                     </Button>
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => telecharger(`plan-impression-${date}.json`, versJson(plan, date), "application/json")}
+                      onClick={() =>
+                        telecharger(
+                          `plan-impression-${date}.json`,
+                          versJson(plan, date),
+                          "application/json",
+                        )
+                      }
                     >
                       <Download className="h-3.5 w-3.5" /> .json
                     </Button>
@@ -405,10 +477,12 @@ export default function Impression() {
               />
               <CardBody>
                 <p className="mb-2 text-xs text-muted-foreground">
-                  Remplace hardware/mesures.toml du dépôt ; les cotes non mesurées restent en commentaire et gardent leur
-                  valeur nominale de hardware/params.py.
+                  Remplace hardware/mesures.toml du dépôt ; les cotes non mesurées restent en
+                  commentaire et gardent leur valeur nominale de hardware/params.py.
                 </p>
-                <pre className="max-h-[32rem] overflow-auto rounded-md bg-muted p-3 text-xs">{toml}</pre>
+                <pre className="max-h-[32rem] overflow-auto rounded-md bg-muted p-3 text-xs">
+                  {toml}
+                </pre>
               </CardBody>
             </Card>
           </TabsContent>
@@ -438,7 +512,10 @@ function Coche({
 function Bandeau({ niveau, children }: { niveau: Alerte["niveau"]; children: React.ReactNode }) {
   const Icon = niveau === "info" ? Info : AlertTriangle;
   return (
-    <div role={niveau === "erreur" ? "alert" : undefined} className={cn("flex items-start gap-2 rounded-md border p-3 text-sm", ALERTE_TONES[niveau])}>
+    <div
+      role={niveau === "erreur" ? "alert" : undefined}
+      className={cn("flex items-start gap-2 rounded-md border p-3 text-sm", ALERTE_TONES[niveau])}
+    >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" />
       <div>{children}</div>
     </div>

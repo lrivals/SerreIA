@@ -9,7 +9,10 @@ export function FicheDecisionPage() {
   const { data, error, isLoading } = useDecision(id);
   return (
     <>
-      <Link to="/decisions" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link
+        to="/decisions"
+        className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      >
         <ArrowLeft className="h-4 w-4" /> Journal des décisions
       </Link>
       {isLoading && <Loading />}

@@ -11,7 +11,16 @@ import { getToken } from "@/api/client";
 import { UNAUTHORIZED, backoffDelay, liveUrl, parseJsonObject } from "./reconnect";
 
 export interface LiveEvent {
-  kind: "capteur" | "vision" | "alerte" | "cmd" | "etat" | "status" | "decision" | "info" | "sim_arrete";
+  kind:
+    | "capteur"
+    | "vision"
+    | "alerte"
+    | "cmd"
+    | "etat"
+    | "status"
+    | "decision"
+    | "info"
+    | "sim_arrete";
   zone: string | null;
   subject: string | null;
   payload: unknown;
@@ -92,7 +101,13 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       ws = socket;
       socket.onopen = () => {
         attempt = 0;
-        setState((s) => ({ ...s, connected: true, reconnect: null, unauthorized: false, simArrete: null }));
+        setState((s) => ({
+          ...s,
+          connected: true,
+          reconnect: null,
+          unauthorized: false,
+          simArrete: null,
+        }));
       };
       socket.onclose = (ev) => {
         if (ws !== socket) return; // replaced by restart()
@@ -106,13 +121,22 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         attempt += 1;
         const delay = backoffDelay(attempt);
         retry = window.setTimeout(connect, delay);
-        setState((s) => ({ ...s, connected: false, reconnect: { attempt, at: Date.now() + delay } }));
+        setState((s) => ({
+          ...s,
+          connected: false,
+          reconnect: { attempt, at: Date.now() + delay },
+        }));
       };
       socket.onmessage = (msg) => {
         const e = parseJsonObject<LiveEvent>(msg.data);
         if (e === null || typeof e.kind !== "string") return;
         const simArrete = e.kind === "sim_arrete" ? { erreur: simError(e.payload) } : undefined;
-        setState((s) => ({ ...s, last: e, received: s.received + 1, simArrete: simArrete ?? s.simArrete }));
+        setState((s) => ({
+          ...s,
+          last: e,
+          received: s.received + 1,
+          simArrete: simArrete ?? s.simArrete,
+        }));
         listeners.forEach((fn) => fn(e));
         for (const key of STALE[e.kind] ?? []) pending.current.add(JSON.stringify(key));
         if (timer.current === null) timer.current = window.setTimeout(flush, THROTTLE_MS);

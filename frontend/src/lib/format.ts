@@ -46,10 +46,21 @@ export const ACTUATOR_LABELS: Record<string, string> = {
 };
 
 // Fixed order: an actuator type keeps its series color whatever the filter (color follows the entity).
-const ACTUATOR_ORDER = ["led", "chauffage", "ventilo", "pompe_nutri", "brumisateur", "pompe_ph_down", "pompe_nutri_a", "pompe_nutri_b"];
-export const actuatorColor = (type: string) => `var(--series-${(ACTUATOR_ORDER.indexOf(type) % 8) + 1})`;
+const ACTUATOR_ORDER = [
+  "led",
+  "chauffage",
+  "ventilo",
+  "pompe_nutri",
+  "brumisateur",
+  "pompe_ph_down",
+  "pompe_nutri_a",
+  "pompe_nutri_b",
+];
+export const actuatorColor = (type: string) =>
+  `var(--series-${(ACTUATOR_ORDER.indexOf(type) % 8) + 1})`;
 /** Known actuator types among `present`, in the fixed color order. */
-export const orderedActuatorTypes = (present: Set<string>) => ACTUATOR_ORDER.filter((t) => present.has(t));
+export const orderedActuatorTypes = (present: Set<string>) =>
+  ACTUATOR_ORDER.filter((t) => present.has(t));
 
 export const MODES_CULTURE = [
   "terre",

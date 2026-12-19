@@ -15,7 +15,16 @@ const tree: TreeNode = {
           id: "z1/routine",
           type: "groupe",
           label: "Routines",
-          children: [{ id: "z1/routine/r", type: "routine", regle: "r", label: "r", cycles: 14, decisions: ["d1", "d2"] }],
+          children: [
+            {
+              id: "z1/routine/r",
+              type: "routine",
+              regle: "r",
+              label: "r",
+              cycles: 14,
+              decisions: ["d1", "d2"],
+            },
+          ],
         },
         {
           id: "z1/exceptionnelle",
@@ -26,7 +35,15 @@ const tree: TreeNode = {
               id: "dec-x",
               type: "decision",
               statut: "executee",
-              children: [{ id: "act-x-01", type: "action", cible: "actionneur:ventilo", label: "ventilo on", resultat: "confirmee" }],
+              children: [
+                {
+                  id: "act-x-01",
+                  type: "action",
+                  cible: "actionneur:ventilo",
+                  label: "ventilo on",
+                  resultat: "confirmee",
+                },
+              ],
             },
           ],
         },
@@ -42,5 +59,7 @@ test("routines collapsed, exceptional decisions open", () => {
   const open = flatten(tree, new Set(["z1/routine/r"]), new Set(["dec-x"]));
   expect(open.nodes.map((n) => n.id)).toEqual(expect.arrayContaining(["d1", "d2"]));
   expect(open.nodes.map((n) => n.id)).not.toContain("act-x-01");
-  expect(open.edges).toContainEqual(expect.objectContaining({ source: "z1/routine/r", target: "d1" }));
+  expect(open.edges).toContainEqual(
+    expect.objectContaining({ source: "z1/routine/r", target: "d1" }),
+  );
 });

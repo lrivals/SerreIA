@@ -4,7 +4,7 @@ import { defineConfig } from "@playwright/test";
 // `python -m backend.api --mqtt sim` serves the built front (`npm run build` first).
 const PORT = 8799;
 const RUN = `test-results/e2e-${Date.now()}`;
-const PYTHON = process.env.PYTHON ?? ".venv/bin/python" // relative to the repository root;
+const PYTHON = process.env.PYTHON ?? ".venv/bin/python"; // relative to the repository root;
 
 export default defineConfig({
   testDir: "e2e",

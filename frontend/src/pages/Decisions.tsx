@@ -10,7 +10,16 @@ import { ZoneTabs } from "@/components/ZoneTabs";
 import { fmtDateTime } from "@/lib/format";
 
 const TYPES = ["routine", "exceptionnelle", "securite", "manuelle"];
-const STATUTS = ["proposee", "validee", "executee", "terminee", "rejetee", "expiree", "bloquee_securite", "creee"];
+const STATUTS = [
+  "proposee",
+  "validee",
+  "executee",
+  "terminee",
+  "rejetee",
+  "expiree",
+  "bloquee_securite",
+  "creee",
+];
 const NIVEAUX = ["0", "1", "2", "3", "agent", "manuel"];
 const PERIODES: Record<string, number> = { "24 h": 24, "7 j": 168, "30 j": 720 };
 
@@ -26,16 +35,22 @@ export function Decisions() {
   const periode = get("periode") || "7 j";
   const maintenant = useMaintenant();
   const debut = useMemo(
-    () => (maintenant === undefined ? undefined : new Date(maintenant - PERIODES[periode] * 3600_000).toISOString()),
+    () =>
+      maintenant === undefined
+        ? undefined
+        : new Date(maintenant - PERIODES[periode] * 3600_000).toISOString(),
     [maintenant, periode],
   );
-  const { data, isPending, error } = useDecisions({
-    zone: get("zone") || undefined,
-    type: get("type") || undefined,
-    statut: get("statut") || undefined,
-    debut,
-    limit: 1000,
-  }, debut !== undefined);
+  const { data, isPending, error } = useDecisions(
+    {
+      zone: get("zone") || undefined,
+      type: get("type") || undefined,
+      statut: get("statut") || undefined,
+      debut,
+      limit: 1000,
+    },
+    debut !== undefined,
+  );
   const rows = (data ?? []).filter(
     (d) =>
       (!get("emplacement") || d.emplacements.includes(get("emplacement"))) &&
@@ -49,27 +64,57 @@ export function Decisions() {
         <ZoneTabs all value={get("zone") || undefined} onChange={(z) => set("zone", z)} />
       </PageTitle>
       <div className="mb-3 flex flex-wrap gap-2">
-        <Select className="w-auto" value={get("type")} onChange={(e) => set("type", e.target.value)} aria-label="Type">
+        <Select
+          className="w-auto"
+          value={get("type")}
+          onChange={(e) => set("type", e.target.value)}
+          aria-label="Type"
+        >
           <option value="">tous types</option>
           {TYPES.map((t) => (
             <option key={t}>{t}</option>
           ))}
         </Select>
-        <Select className="w-auto" value={get("niveau")} onChange={(e) => set("niveau", e.target.value)} aria-label="Niveau">
+        <Select
+          className="w-auto"
+          value={get("niveau")}
+          onChange={(e) => set("niveau", e.target.value)}
+          aria-label="Niveau"
+        >
           <option value="">tous niveaux</option>
           {NIVEAUX.map((t) => (
             <option key={t}>{t}</option>
           ))}
         </Select>
-        <Select className="w-auto" value={get("statut")} onChange={(e) => set("statut", e.target.value)} aria-label="Statut">
+        <Select
+          className="w-auto"
+          value={get("statut")}
+          onChange={(e) => set("statut", e.target.value)}
+          aria-label="Statut"
+        >
           <option value="">tous statuts</option>
           {STATUTS.map((t) => (
             <option key={t}>{t}</option>
           ))}
         </Select>
-        <Input className="w-36" placeholder="emplacement" value={get("emplacement")} onChange={(e) => set("emplacement", e.target.value)} />
-        <Input className="w-48" placeholder="règle" value={get("regle")} onChange={(e) => set("regle", e.target.value)} />
-        <Select className="w-auto" value={periode} onChange={(e) => set("periode", e.target.value)} aria-label="Période">
+        <Input
+          className="w-36"
+          placeholder="emplacement"
+          value={get("emplacement")}
+          onChange={(e) => set("emplacement", e.target.value)}
+        />
+        <Input
+          className="w-48"
+          placeholder="règle"
+          value={get("regle")}
+          onChange={(e) => set("regle", e.target.value)}
+        />
+        <Select
+          className="w-auto"
+          value={periode}
+          onChange={(e) => set("periode", e.target.value)}
+          aria-label="Période"
+        >
           {Object.keys(PERIODES).map((p) => (
             <option key={p}>{p}</option>
           ))}

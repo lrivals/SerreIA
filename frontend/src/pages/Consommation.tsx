@@ -13,7 +13,9 @@ import { actuatorColor, fmtDay, fmtNum } from "@/lib/format";
 
 // recharts is fetched on demand, with the charts (docs/18 U2)
 const Empile = lazy(() => import("@/components/GraphesConso").then((m) => ({ default: m.Empile })));
-const Lumiere = lazy(() => import("@/components/GraphesConso").then((m) => ({ default: m.Lumiere })));
+const Lumiere = lazy(() =>
+  import("@/components/GraphesConso").then((m) => ({ default: m.Lumiere })),
+);
 
 function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
@@ -37,7 +39,12 @@ export function Consommation() {
     <>
       <PageTitle title="Consommation">
         <ZoneTabs all value={zone} onChange={setZone} />
-        <Select className="w-32" value={periode} onChange={(e) => setPeriode(e.target.value)} aria-label="Période">
+        <Select
+          className="w-32"
+          value={periode}
+          onChange={(e) => setPeriode(e.target.value)}
+          aria-label="Période"
+        >
           <option value="jour">jour</option>
           <option value="semaine">semaine</option>
           <option value="mois">mois</option>
@@ -54,9 +61,17 @@ export function Consommation() {
           </p>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat label="Énergie" value={fmtNum(data.totaux.kwh, 2)} unit="kWh" />
-            <Stat label="Coût" value={data.totaux.cout !== null ? fmtNum(data.totaux.cout, 2) : "—"} unit={data.totaux.cout !== null ? "€" : undefined} />
             <Stat
-              label={data.totaux.litres_circules > 0 ? `Eau apportée (+ ${fmtNum(data.totaux.litres_circules, 0)} L recirculés)` : "Eau apportée"}
+              label="Coût"
+              value={data.totaux.cout !== null ? fmtNum(data.totaux.cout, 2) : "—"}
+              unit={data.totaux.cout !== null ? "€" : undefined}
+            />
+            <Stat
+              label={
+                data.totaux.litres_circules > 0
+                  ? `Eau apportée (+ ${fmtNum(data.totaux.litres_circules, 0)} L recirculés)`
+                  : "Eau apportée"
+              }
               value={fmtNum(data.totaux.litres, 1)}
               unit="L"
             />
@@ -111,7 +126,10 @@ export function Consommation() {
                 {Object.entries(data.actionneurs).map(([id, a]) => (
                   <tr key={id}>
                     <Td>
-                      <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm" style={{ background: actuatorColor(a.type) }} />
+                      <span
+                        className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm"
+                        style={{ background: actuatorColor(a.type) }}
+                      />
                       {id}
                     </Td>
                     <Td>{a.zone}</Td>

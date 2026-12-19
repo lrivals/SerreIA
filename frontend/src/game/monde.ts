@@ -107,8 +107,16 @@ function tailleParDefaut(plan: ZonePlan | undefined, nAct: number, nCapt: number
   const grille = (plan?.emplacements ?? []).filter((e) => e.rangee && e.colonne);
   const hors = (plan?.emplacements ?? []).length - grille.length;
   const cols = Math.max(0, ...grille.map((e) => e.colonne!));
-  const rows = Math.max(0, ...grille.map((e) => e.rangee!)) + (hors > 0 ? Math.ceil(hors / Math.max(cols, 4)) : 0);
-  const interieur = Math.max(2 * cols + 1, hors > 0 ? 9 : 0, 2 * nAct + 1, 2 * nCapt + (cuve ? 3 : 1), 7);
+  const rows =
+    Math.max(0, ...grille.map((e) => e.rangee!)) +
+    (hors > 0 ? Math.ceil(hors / Math.max(cols, 4)) : 0);
+  const interieur = Math.max(
+    2 * cols + 1,
+    hors > 0 ? 9 : 0,
+    2 * nAct + 1,
+    2 * nCapt + (cuve ? 3 : 1),
+    7,
+  );
   return { largeur: interieur + 2, hauteur: 3 + 3 * Math.max(rows, 1) + 2 + 1 };
 }
 
@@ -118,7 +126,8 @@ export function construireMonde(d: Donnees, c: Catalogue = CATALOGUE): Monde {
   const bloques = new Set<string>();
   const noeuds = Object.fromEntries(d.noeuds.map((n) => [n.id, n.status]));
   const avert = d.avertissements ?? [];
-  const alerteSur = (id: string) => avert.some((w) => new RegExp(`\\b${id.replace(/[-]/g, "\\-")}\\b`).test(w));
+  const alerteSur = (id: string) =>
+    avert.some((w) => new RegExp(`\\b${id.replace(/[-]/g, "\\-")}\\b`).test(w));
 
   // zones: their disposition, else side by side after the placed ones
   let curseur = MARGE;
@@ -126,7 +135,9 @@ export function construireMonde(d: Donnees, c: Catalogue = CATALOGUE): Monde {
     const disp = z.disposition;
     if (disp?.largeur && disp.hauteur) curseur = Math.max(curseur, disp.x + disp.largeur + 1);
   }
-  const zonesTriees = [...d.zones].sort((a, b) => a.id.localeCompare(b.id, "fr", { numeric: true }));
+  const zonesTriees = [...d.zones].sort((a, b) =>
+    a.id.localeCompare(b.id, "fr", { numeric: true }),
+  );
   for (const z of zonesTriees) {
     const plan = d.plans.find((p) => p.zone.id === z.id);
     const acts = d.actionneurs.filter((a) => a.zone_id === z.id);
@@ -148,7 +159,10 @@ export function construireMonde(d: Donnees, c: Catalogue = CATALOGUE): Monde {
       y: zy,
       largeur,
       hauteur,
-      sol: solZone((plan?.emplacements ?? []).map((e) => e.mode_culture), c),
+      sol: solZone(
+        (plan?.emplacements ?? []).map((e) => e.mode_culture),
+        c,
+      ),
       porte: { x: zx + Math.floor(largeur / 2), y: zy + hauteur - 1 },
       jour: tableau?.jour ?? true,
       ...ambiance(tableau, acts),
@@ -197,7 +211,8 @@ export function construireMonde(d: Donnees, c: Catalogue = CATALOGUE): Monde {
         overlay = sp.overlay;
         if (e.plante.stade === "recolte" && e.plante.etat_sante === "sain") bulle = "heart";
       }
-      if (e.plante && (e.plante.etat_sante === "a_surveiller" || e.plante.etat_sante === "malade")) bulle = "question";
+      if (e.plante && (e.plante.etat_sante === "a_surveiller" || e.plante.etat_sante === "malade"))
+        bulle = "question";
       if (e.vision && e.vision.sante === "anormal" && !bulle) bulle = "question";
       if (d.propositions.some((pr) => pr.emplacements.includes(e.id))) bulle = "thinking";
       if (alerteSur(e.id)) bulle = "alert";
@@ -216,7 +231,9 @@ export function construireMonde(d: Donnees, c: Catalogue = CATALOGUE): Monde {
     acts.forEach((a, i) => {
       const anim = animActionneur(a, c);
       const p = poser(a.disposition, { x: 1 + 2 * i, y: 1 });
-      const propose = d.propositions.some((pr) => pr.zone === z.id && pr.actions.some((x) => x.includes(a.type)));
+      const propose = d.propositions.some(
+        (pr) => pr.zone === z.id && pr.actions.some((x) => x.includes(a.type)),
+      );
       entites.push({
         ref: { genre: "actionneur", id: a.id },
         zone: z.id,
@@ -240,7 +257,8 @@ export function construireMonde(d: Donnees, c: Catalogue = CATALOGUE): Monde {
         ...p,
         couches: sp.frame ? [{ frame: sp.frame }] : [],
         grise: sp.grise,
-        bulle: !enLigne || g.canaux.some((x) => alerteSur(x.id)) ? "alert" : retard ? "question" : null,
+        bulle:
+          !enLigne || g.canaux.some((x) => alerteSur(x.id)) ? "alert" : retard ? "question" : null,
         info: `${g.id} · ${g.canaux.map((x) => x.type).join(", ")}${enLigne ? "" : " · hors ligne"}`,
         couvre: [...new Set(g.canaux.flatMap((x) => x.emplacements_couverts))],
       });
@@ -262,7 +280,10 @@ export function construireMonde(d: Donnees, c: Catalogue = CATALOGUE): Monde {
     d.cameras
       .filter((cam) => cam.zone_id === z.id)
       .forEach((cam, i) => {
-        const p = poser(cam.disposition, { x: i % 2 === 0 ? largeur - 2 : 1, y: 1 + Math.floor(i / 2) });
+        const p = poser(cam.disposition, {
+          x: i % 2 === 0 ? largeur - 2 : 1,
+          y: 1 + Math.floor(i / 2),
+        });
         const fr = spriteCamera(false, c);
         entites.push({
           ref: { genre: "camera", id: cam.id },
@@ -278,7 +299,9 @@ export function construireMonde(d: Donnees, c: Catalogue = CATALOGUE): Monde {
   for (const a of d.alertes.filter((x) => !x.acquittee && x.niveau === "critique")) {
     const zone = zones.find((z) => z.id === a.zone);
     if (!zone) continue;
-    const cible = entites.find((e) => e.zone === zone.id && e.ref.genre === "actionneur") ?? entites.find((e) => e.zone === zone.id);
+    const cible =
+      entites.find((e) => e.zone === zone.id && e.ref.genre === "actionneur") ??
+      entites.find((e) => e.zone === zone.id);
     if (cible) cible.bulle = "alert";
   }
 
@@ -300,7 +323,12 @@ export function groupeCapteurs(capteurs: Capteur[]): GroupeCapteurs[] {
   const groupes = new Map<string, GroupeCapteurs>();
   for (const x of capteurs) {
     const id = x.materiel ?? x.id;
-    const g = groupes.get(id) ?? { id, famille: familleCapteur(x.type), canaux: [], disposition: null };
+    const g = groupes.get(id) ?? {
+      id,
+      famille: familleCapteur(x.type),
+      canaux: [],
+      disposition: null,
+    };
     g.canaux.push(x);
     g.disposition ??= x.disposition;
     groupes.set(id, g);
@@ -314,13 +342,22 @@ function libreProche(p: { x: number; y: number }, occupe: Set<string>, z: ZoneMo
     for (let dy = -r; dy <= r; dy++)
       for (let dx = -r; dx <= r; dx++) {
         const q = { x: p.x + dx, y: p.y + dy };
-        if (q.x > z.x && q.x < z.x + z.largeur - 1 && q.y > z.y && q.y < z.y + z.hauteur - 1 && !occupe.has(cleCase(q.x, q.y)))
+        if (
+          q.x > z.x &&
+          q.x < z.x + z.largeur - 1 &&
+          q.y > z.y &&
+          q.y < z.y + z.hauteur - 1 &&
+          !occupe.has(cleCase(q.x, q.y))
+        )
           return q;
       }
   return p;
 }
 
-function ambiance(t: Tableau | undefined, acts: Actionneur[]): Pick<ZoneMonde, "buee" | "halo" | "teinte"> {
+function ambiance(
+  t: Tableau | undefined,
+  acts: Actionneur[],
+): Pick<ZoneMonde, "buee" | "halo" | "teinte"> {
   const tuile = (type: string) => t?.mesures.find((m) => m.type === type && !m.emplacement);
   const hr = tuile("humidite");
   const temp = tuile("temperature");
@@ -330,7 +367,9 @@ function ambiance(t: Tableau | undefined, acts: Actionneur[]): Pick<ZoneMonde, "
     teinte = temp.valeur > temp.plage[1] ? "chaud" : temp.valeur < temp.plage[0] ? "froid" : null;
   return {
     buee: !!(hr?.plage && hr.valeur > hr.plage[1]),
-    halo: !!led && (led.etat?.action === "on" || (led.etat?.action === "pwm" && (led.etat.valeur ?? 0) > 0)),
+    halo:
+      !!led &&
+      (led.etat?.action === "on" || (led.etat?.action === "pwm" && (led.etat.valeur ?? 0) > 0)),
     teinte,
   };
 }
@@ -346,18 +385,34 @@ export function caseDevant(m: Monde, x: number, y: number): { x: number; y: numb
     [-1, 1],
     [0, 2],
   ])
-    if (!m.bloques.has(cleCase(x + dx, y + dy)) && x + dx >= 0 && y + dy >= 0 && x + dx < m.largeur && y + dy < m.hauteur)
+    if (
+      !m.bloques.has(cleCase(x + dx, y + dy)) &&
+      x + dx >= 0 &&
+      y + dy >= 0 &&
+      x + dx < m.largeur &&
+      y + dy < m.hauteur
+    )
       return { x: x + dx, y: y + dy };
   return { x, y: y + 1 };
 }
 
 /** Can an object be dropped here (builder)? Inside a zone, off the walls, free. */
-export function caseLibre(m: Monde, x: number, y: number, ignorer?: Ref): { ok: boolean; zone: ZoneMonde | null; raison?: string } {
-  const zone = m.zones.find((z) => x > z.x && x < z.x + z.largeur - 1 && y > z.y && y < z.y + z.hauteur - 1) ?? null;
+export function caseLibre(
+  m: Monde,
+  x: number,
+  y: number,
+  ignorer?: Ref,
+): { ok: boolean; zone: ZoneMonde | null; raison?: string } {
+  const zone =
+    m.zones.find((z) => x > z.x && x < z.x + z.largeur - 1 && y > z.y && y < z.y + z.hauteur - 1) ??
+    null;
   if (!zone) return { ok: false, zone, raison: "hors zone" };
-  const occupant = m.entites.find((e) => e.x === x && e.y === y && !(ignorer && cleRef(e.ref) === cleRef(ignorer)));
+  const occupant = m.entites.find(
+    (e) => e.x === x && e.y === y && !(ignorer && cleRef(e.ref) === cleRef(ignorer)),
+  );
   if (occupant) return { ok: false, zone, raison: `case occupée (${occupant.ref.id})` };
   return { ok: true, zone };
 }
 
-export const entiteA = (m: Monde, x: number, y: number) => m.entites.find((e) => e.x === x && e.y === y) ?? null;
+export const entiteA = (m: Monde, x: number, y: number) =>
+  m.entites.find((e) => e.x === x && e.y === y) ?? null;

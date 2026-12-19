@@ -31,7 +31,10 @@ const TILE_COLOR: Record<Tuile["statut"], string> = {
 
 export function TuileMesure({ t }: { t: Tuile }) {
   return (
-    <div className={cn("rounded-lg border border-l-4 bg-card p-3", TILE_STYLE[t.statut])} data-testid="tuile">
+    <div
+      className={cn("rounded-lg border border-l-4 bg-card p-3", TILE_STYLE[t.statut])}
+      data-testid="tuile"
+    >
       <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
         <span>
           {SENSOR_LABELS[t.type] ?? t.type}
@@ -44,8 +47,14 @@ export function TuileMesure({ t }: { t: Tuile }) {
         <span className="ml-1 text-sm font-normal text-muted-foreground">{t.unite}</span>
       </div>
       <div className="text-xs text-muted-foreground">
-        {t.plage ? `consigne ${fmtNum(t.plage[0])}–${fmtNum(t.plage[1])} ${t.unite}` : "pas de consigne"}
-        {t.qualite !== "ok" && <Badge tone="warn" className="ml-1">{t.qualite}</Badge>}
+        {t.plage
+          ? `consigne ${fmtNum(t.plage[0])}–${fmtNum(t.plage[1])} ${t.unite}`
+          : "pas de consigne"}
+        {t.qualite !== "ok" && (
+          <Badge tone="warn" className="ml-1">
+            {t.qualite}
+          </Badge>
+        )}
       </div>
       <MiniCourbe points={t.points} plage={t.plage} color={TILE_COLOR[t.statut]} />
     </div>
@@ -77,7 +86,9 @@ export function Dashboard() {
               {data.jour ? <Sun className="h-4 w-4 text-warn" /> : <Moon className="h-4 w-4" />}
               {data.jour ? "Jour (photopériode)" : "Nuit"}
               {data.consignes && (
-                <span>· recettes : {(data.consignes.recettes as string[] | undefined)?.join(", ")}</span>
+                <span>
+                  · recettes : {(data.consignes.recettes as string[] | undefined)?.join(", ")}
+                </span>
               )}
             </div>
             {data.mesures.length === 0 ? (
@@ -97,11 +108,16 @@ export function Dashboard() {
                 {data.actionneurs.map((a) => {
                   const on = a.etat && a.etat.action !== "off";
                   return (
-                    <div key={a.id} className="flex items-center justify-between rounded-md border px-2.5 py-1.5 text-sm">
+                    <div
+                      key={a.id}
+                      className="flex items-center justify-between rounded-md border px-2.5 py-1.5 text-sm"
+                    >
                       <span>{ACTUATOR_LABELS[a.type] ?? a.type}</span>
                       {a.etat ? (
                         <Badge tone={on ? "ok" : "neutral"} title={fmtDateTime(a.etat.ts)}>
-                          {a.etat.action === "pwm" ? `${fmtNum(a.etat.valeur, 0)} %` : a.etat.action}
+                          {a.etat.action === "pwm"
+                            ? `${fmtNum(a.etat.valeur, 0)} %`
+                            : a.etat.action}
                         </Badge>
                       ) : (
                         <Badge>inconnu</Badge>
@@ -114,7 +130,13 @@ export function Dashboard() {
             <Card>
               <CardHeader
                 title="Dernière image"
-                action={data.image && <span className="text-xs text-muted-foreground">{data.image.camera} · {fmtDateTime(data.image.ts)}</span>}
+                action={
+                  data.image && (
+                    <span className="text-xs text-muted-foreground">
+                      {data.image.camera} · {fmtDateTime(data.image.ts)}
+                    </span>
+                  )
+                }
               />
               <CardBody>
                 {data.image ? (
@@ -150,7 +172,11 @@ export function Dashboard() {
                 {data.alertes.map((a) => (
                   <div key={a.id} className="flex items-start justify-between gap-2 text-sm">
                     <div>
-                      <Badge tone={a.niveau === "critique" ? "bad" : a.niveau === "warning" ? "warn" : "info"}>
+                      <Badge
+                        tone={
+                          a.niveau === "critique" ? "bad" : a.niveau === "warning" ? "warn" : "info"
+                        }
+                      >
                         {a.niveau}
                       </Badge>{" "}
                       {a.message}
@@ -158,7 +184,12 @@ export function Dashboard() {
                         {fmtDateTime(a.ts)} · {a.source}
                       </div>
                     </div>
-                    <Button size="icon" variant="ghost" title="Acquitter" onClick={() => acquitter.mutate(a.id)}>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      title="Acquitter"
+                      onClick={() => acquitter.mutate(a.id)}
+                    >
                       <BellOff className="h-4 w-4" />
                     </Button>
                   </div>

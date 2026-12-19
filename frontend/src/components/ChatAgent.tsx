@@ -22,23 +22,35 @@ export type Part =
   | { kind: "tool"; nom: string; resume: string; erreur?: string | null; arguments?: unknown }
   | { kind: "proposition"; decision?: DecisionRecord; id: string };
 
-export type Turn = { role: "user"; text: string } | { role: "assistant"; parts: Part[]; error?: string };
+export type Turn =
+  { role: "user"; text: string } | { role: "assistant"; parts: Part[]; error?: string };
 
 /** Turns of a stored conversation (Claude API format) for the chat view. */
 export function turnsOf(c: ConversationDetail): Turn[] {
   const turns: Turn[] = [];
   const proposals = new Set(c.propositions.map((p) => p.decision_id));
   for (const m of c.messages) {
-    const blocks: ContentBlock[] = typeof m.content === "string" ? [{ type: "text", text: m.content }] : (m.content as ContentBlock[]);
+    const blocks: ContentBlock[] =
+      typeof m.content === "string"
+        ? [{ type: "text", text: m.content }]
+        : (m.content as ContentBlock[]);
     if (m.role === "user") {
-      const text = blocks.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n");
+      const text = blocks
+        .filter((b) => b.type === "text")
+        .map((b) => (b as { text: string }).text)
+        .join("\n");
       if (text) turns.push({ role: "user", text });
       for (const b of blocks)
         if (b.type === "tool_result") {
-          const ids = String((b as { content: unknown }).content).match(/dec-\d{8}-\d{4}-z\d+-\w+/g) ?? [];
+          const ids =
+            String((b as { content: unknown }).content).match(/dec-\d{8}-\d{4}-z\d+-\w+/g) ?? [];
           const last = turns[turns.length - 1];
           for (const id of new Set(ids))
-            if (proposals.has(id) && last?.role === "assistant" && !last.parts.some((p) => p.kind === "proposition" && p.id === id)) {
+            if (
+              proposals.has(id) &&
+              last?.role === "assistant" &&
+              !last.parts.some((p) => p.kind === "proposition" && p.id === id)
+            ) {
               last.parts.push({ kind: "proposition", id });
             }
         }
@@ -65,7 +77,11 @@ function AppelOutil({ p }: { p: Extract<Part, { kind: "tool" }> }) {
       <Collapsible.Trigger className="group flex cursor-pointer items-center gap-1 text-muted-foreground hover:text-foreground">
         <ChevronRight className="h-3 w-3 transition-transform group-data-[state=open]:rotate-90" />
         <Wrench className="h-3 w-3" />
-        {p.erreur ? <span className="text-bad">refusé : {p.erreur}</span> : <>a consulté : {p.resume}</>}
+        {p.erreur ? (
+          <span className="text-bad">refusé : {p.erreur}</span>
+        ) : (
+          <>a consulté : {p.resume}</>
+        )}
       </Collapsible.Trigger>
       <Collapsible.Content>
         <pre className="mt-1 ml-5 overflow-x-auto rounded bg-muted p-2">
@@ -85,7 +101,9 @@ function Bulle({ turn }: { turn: Turn }) {
   if (turn.role === "user")
     return (
       <div className="flex justify-end gap-2">
-        <div className="max-w-[80%] rounded-lg bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground">{turn.text}</div>
+        <div className="max-w-[80%] rounded-lg bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground">
+          {turn.text}
+        </div>
         <User className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
       </div>
     );
@@ -111,7 +129,6 @@ function Bulle({ turn }: { turn: Turn }) {
     </div>
   );
 }
-
 
 export function ChatAgent({
   conversationId,
@@ -173,11 +190,30 @@ export function ChatAgent({
         else if (e.type === "texte")
           update((last) => {
             const prev = last.parts[last.parts.length - 1];
-            if (prev?.kind === "text") last.parts[last.parts.length - 1] = { kind: "text", text: prev.text + e.texte };
+            if (prev?.kind === "text")
+              last.parts[last.parts.length - 1] = { kind: "text", text: prev.text + e.texte };
             else last.parts.push({ kind: "text", text: e.texte });
           });
-        else if (e.type === "outil") update((last) => void last.parts.push({ kind: "tool", nom: e.nom, resume: e.resume, erreur: e.erreur, arguments: e.arguments }));
-        else if (e.type === "proposition") update((last) => void last.parts.push({ kind: "proposition", id: e.decision.id, decision: e.decision }));
+        else if (e.type === "outil")
+          update(
+            (last) =>
+              void last.parts.push({
+                kind: "tool",
+                nom: e.nom,
+                resume: e.resume,
+                erreur: e.erreur,
+                arguments: e.arguments,
+              }),
+          );
+        else if (e.type === "proposition")
+          update(
+            (last) =>
+              void last.parts.push({
+                kind: "proposition",
+                id: e.decision.id,
+                decision: e.decision,
+              }),
+          );
         else if (e.type === "erreur") update((last) => void (last.error = e.message));
       }
     } catch (err) {
@@ -197,7 +233,8 @@ export function ChatAgent({
     <Card className={cn("flex min-h-0 flex-col", className)}>
       {unavailable && (
         <div role="alert" className="border-b border-warn/50 bg-warn/10 px-4 py-2 text-sm">
-          Agent indisponible (pas de client LLM configuré ou API injoignable). Le reste de l'interface reste utilisable.
+          Agent indisponible (pas de client LLM configuré ou API injoignable). Le reste de
+          l'interface reste utilisable.
         </div>
       )}
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
@@ -247,9 +284,9 @@ function Accueil() {
   return (
     <div className="mx-auto mt-10 max-w-md text-center text-sm text-muted-foreground">
       <Bot className="mx-auto mb-2 h-8 w-8 text-primary" />
-      Posez une question sur la serre : « Pourquoi la ventilation a tourné cette nuit ? », « Que faire pour le
-      mildiou sur z1-A1 ? ». L'agent consulte les mesures, images et décisions, et ne fait que <em>proposer</em> :
-      chaque action attend votre validation.
+      Posez une question sur la serre : « Pourquoi la ventilation a tourné cette nuit ? », « Que
+      faire pour le mildiou sur z1-A1 ? ». L'agent consulte les mesures, images et décisions, et ne
+      fait que <em>proposer</em> : chaque action attend votre validation.
     </div>
   );
 }

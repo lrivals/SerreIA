@@ -42,13 +42,25 @@ export function useRejeu(zones: string[], surEvenements: (e: ReturnType<typeof e
   const arbre = useArbre(bornes, pret);
   const mesures = useQueries({
     queries: zones.map((zone) => ({
-      queryKey: ["mesures", { zone, ...bornes, type: ["humidite", "temperature"], agregat: "moy_15min" }],
-      queryFn: () => api<Mesures>("/mesures", { params: { zone, ...bornes, type: ["humidite", "temperature"], agregat: "moy_15min" } }),
+      queryKey: [
+        "mesures",
+        { zone, ...bornes, type: ["humidite", "temperature"], agregat: "moy_15min" },
+      ],
+      queryFn: () =>
+        api<Mesures>("/mesures", {
+          params: { zone, ...bornes, type: ["humidite", "temperature"], agregat: "moy_15min" },
+        }),
       enabled: pret,
     })),
   });
   const chrono = useMemo(
-    () => (arbre.data ? chronologie(arbre.data, mesures.map((m) => m.data).filter((m): m is Mesures => !!m)) : null),
+    () =>
+      arbre.data
+        ? chronologie(
+            arbre.data,
+            mesures.map((m) => m.data).filter((m): m is Mesures => !!m),
+          )
+        : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [arbre.data, ...mesures.map((m) => m.data)],
   );
@@ -96,6 +108,7 @@ export function useRejeu(zones: string[], surEvenements: (e: ReturnType<typeof e
     setLecture,
     aller: setT,
     actifs: chrono && actif ? actifsA(chrono, t) : null,
-    valeur: (zone: string, type: "humidite" | "temperature") => (chrono && actif ? valeurA(chrono.series[zone]?.[type], t) : null),
+    valeur: (zone: string, type: "humidite" | "temperature") =>
+      chrono && actif ? valeurA(chrono.series[zone]?.[type], t) : null,
   };
 }

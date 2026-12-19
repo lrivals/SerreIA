@@ -31,7 +31,9 @@ test("parcours constructeur puis validation d'une proposition", async ({ page, r
 
   // The simulated mildew on z1-A1 gives a proposal (isolate the plant).
   await expect
-    .poll(async () => (await (await request.get("/api/decisions?statut=proposee")).json()).length, { timeout: 90_000 })
+    .poll(async () => (await (await request.get("/api/decisions?statut=proposee")).json()).length, {
+      timeout: 90_000,
+    })
     .toBeGreaterThan(0);
   await page.goto("/tableau?zone=z1");
   await expect(page.getByTestId("tuile").first()).toBeVisible();

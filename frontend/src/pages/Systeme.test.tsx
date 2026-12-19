@@ -18,7 +18,14 @@ const health: Health = {
       age_s: 12,
       zones: ["z1"],
     },
-    { id: "esp32-04", status: "offline", en_ligne: false, dernier_message: null, age_s: null, zones: ["z1"] },
+    {
+      id: "esp32-04",
+      status: "offline",
+      en_ligne: false,
+      dernier_message: null,
+      age_s: null,
+      zones: ["z1"],
+    },
   ],
   controleur: {
     status: "online",
@@ -29,7 +36,16 @@ const health: Health = {
     erreurs: 2,
     duree_tick_s: 0.042,
   },
-  ingestion: { source: "mqtt", ts: "2026-07-15T10:04:55Z", age_s: 5, recus: 1200, rejets: 3, ecrits: 1180, perdus: 0, file: 20 },
+  ingestion: {
+    source: "mqtt",
+    ts: "2026-07-15T10:04:55Z",
+    age_s: 5,
+    recus: 1200,
+    rejets: 3,
+    ecrits: 1180,
+    perdus: 0,
+    file: 20,
+  },
   simulation: null,
   agent: {
     disponible: true,
@@ -60,10 +76,16 @@ test("shows the server, the controller, the ingestion, the agent and the nodes",
   expect(screen.getByText("il y a 8 s")).toBeInTheDocument();
   expect(screen.getByText("20")).toBeInTheDocument(); // queue of the ingestion
   expect(screen.getByText("par MQTT")).toBeInTheDocument();
-  expect(screen.getByRole("meter", { name: "Budget journalier consommé" })).toHaveAttribute("aria-valuenow", "5");
+  expect(screen.getByRole("meter", { name: "Budget journalier consommé" })).toHaveAttribute(
+    "aria-valuenow",
+    "5",
+  );
   expect(screen.getByText("0,42 €")).toBeInTheDocument(); // cost over 24 h (docs/18 G3)
   expect(screen.getByText("5,00 €")).toBeInTheDocument();
-  expect(screen.getByRole("meter", { name: "Budget en euros consommé" })).toHaveAttribute("aria-valuenow", "8");
+  expect(screen.getByRole("meter", { name: "Budget en euros consommé" })).toHaveAttribute(
+    "aria-valuenow",
+    "8",
+  );
   expect(screen.queryByText(/sans tarif connu/)).not.toBeInTheDocument();
 
   const rows = screen.getAllByRole("row");
@@ -84,7 +106,10 @@ test("a database down (503) still shows the report and its problems", async () =
     controleur: null,
     ingestion: { ...health.ingestion!, perdus: 4 },
   };
-  vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(json(down, 503))));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockImplementation(() => Promise.resolve(json(down, 503))),
+  );
   renderWithProviders(<Systeme />);
 
   expect(await screen.findByText("2 problèmes")).toBeInTheDocument();
@@ -112,7 +137,12 @@ test("refreshed periodically", async () => {
 });
 
 test("an error other than 503 is shown", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(json({ detail: "authentification requise" }, 401))));
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(json({ detail: "authentification requise" }, 401))),
+  );
   renderWithProviders(<Systeme />);
   expect(await screen.findByText("authentification requise")).toBeInTheDocument();
 });
