@@ -3,15 +3,18 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { Loading } from "./components/common";
 import { Layout } from "./components/Layout";
 import { LiveProvider } from "./live/LiveProvider";
-import { Agent } from "./pages/Agent";
-import { Constructeur } from "./pages/Constructeur";
-import { Consommation } from "./pages/Consommation";
-import { Dashboard } from "./pages/Dashboard";
-import { Decisions } from "./pages/Decisions";
-import { Equipements } from "./pages/Equipements";
-import { FicheDecisionPage } from "./pages/FicheDecisionPage";
-import { Systeme } from "./pages/Systeme";
 
+// Every page is its own chunk (docs/18 U2): the entry chunk keeps the shell (layout, router,
+// query client, live feed); recharts only comes with the curves, React Flow with /arbre,
+// Phaser with /jeu.
+const Dashboard = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })));
+const Consommation = lazy(() => import("./pages/Consommation").then((m) => ({ default: m.Consommation })));
+const Constructeur = lazy(() => import("./pages/Constructeur").then((m) => ({ default: m.Constructeur })));
+const Equipements = lazy(() => import("./pages/Equipements").then((m) => ({ default: m.Equipements })));
+const Decisions = lazy(() => import("./pages/Decisions").then((m) => ({ default: m.Decisions })));
+const FicheDecisionPage = lazy(() => import("./pages/FicheDecisionPage").then((m) => ({ default: m.FicheDecisionPage })));
+const Agent = lazy(() => import("./pages/Agent").then((m) => ({ default: m.Agent })));
+const Systeme = lazy(() => import("./pages/Systeme").then((m) => ({ default: m.Systeme })));
 const Arbre = lazy(() => import("./pages/Arbre")); // React Flow: loaded on demand
 const SerreJeu = lazy(() => import("./game/SerreJeu")); // Phaser and the sprites: loaded on demand
 const Impression = lazy(() => import("./pages/Impression")); // printed-parts configurator (docs/21)
@@ -20,7 +23,7 @@ export function App() {
   return (
     <LiveProvider>
       <Layout>
-        <Suspense fallback={<Loading />}>
+        <Suspense fallback={<Loading label="Chargement de la page…" />}>
           <Routes>
             <Route path="/" element={<Navigate to="/tableau" replace />} />
             <Route path="/tableau" element={<Dashboard />} />
