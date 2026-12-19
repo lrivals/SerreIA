@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from backend.db import models as m
-from backend.db.seed import _grid, seed, serre_id
+from backend.db.seed import grid_position, seed, serre_id
 from edge.controller.config import load_greenhouse
 
 from .backend_utils import T0, seeded_db
@@ -83,7 +83,11 @@ def test_one_active_plant_per_emplacement():
 
 def test_helpers():
     assert serre_id("Serre « Maison »") == "serre-maison"
-    assert _grid("A1") == (1, 1) and _grid("B12") == (2, 12) and _grid("etagere-2") == (None, None)
+    assert (
+        grid_position("A1") == (1, 1)
+        and grid_position("B12") == (2, 12)
+        and grid_position("etagere-2") == (None, None)
+    )
 
 
 def test_seed_loads_the_whole_greenhouse_model():

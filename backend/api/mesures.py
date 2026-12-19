@@ -7,7 +7,6 @@ import binascii
 import json
 import re
 import threading
-from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
@@ -22,14 +21,15 @@ from common.mqtt import SensorType, VisionResult
 from edge.controller.config import HYDRO, STADE_AUTO
 from edge.controller.recipes import PlantStage, Recipe, Setpoints, zone_setpoints
 
-from ..agent.tools import AGREGATS, _resample
 from ..db import models as m
 from ..db.session import utc
+from ..series import AGREGATS, source_for
+from ..series import series as agg_series
 from ..traceability import decision_summary
 from .crud import get
 from .deps import Db, Now
 from .equipements import actuator_row
-from .serres import _vision
+from .serres import vision_summary
 
 router = APIRouter(tags=["mesures"])
 
@@ -56,35 +56,21 @@ def series(
     max_points: int,
     emplacement: str | None = None,
 ) -> list[dict]:
-    """One series per (type, emplacement): soil probes give one curve per emplacement."""
-    q = select(m.Mesure.ts, m.Mesure.type, m.Mesure.emplacement, m.Mesure.valeur,
-               m.Mesure.unite).where(
-        m.Mesure.zone == zone, m.Mesure.type.in_(types), m.Mesure.qualite != "erreur",
-        m.Mesure.ts >= debut, m.Mesure.ts < fin,
-    )  # fmt: skip
-    if emplacement:
-        q = q.where(m.Mesure.emplacement == emplacement)
-    groups: dict[tuple[str, str | None], list] = defaultdict(list)
-    units = {}
-    for ts, typ, emp, v, unite in s.execute(q.order_by(m.Mesure.ts)):
-        groups[(typ, emp)].append((utc(ts), v))
-        units[typ] = unite
-    out = []
-    for (typ, emp), pts in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1] or "")):
-        values = [v for _, v in pts]
-        out.append(
-            dict(
-                type=typ,
-                emplacement=emp,
-                unite=units[typ],
-                n_mesures=len(pts),
-                min=min(values),
-                max=max(values),
-                moyenne=round(sum(values) / len(values), 3),
-                points=[[t, round(v, 3)] for t, v in _resample(pts, debut, fin, step, max_points)],
-            )
+    """One series per (type, emplacement): soil probes give one curve per emplacement
+    (computed in SQL, `backend/series.py`)."""
+    return [
+        dict(
+            type=x.type,
+            emplacement=x.emplacement,
+            unite=x.unite,
+            n_mesures=x.n,
+            min=x.min,
+            max=x.max,
+            moyenne=round(x.moyenne, 3),
+            points=[[t, round(v, 3)] for t, v in x.points],
         )
-    return out
+        for x in agg_series(s, zone, types, debut, fin, step, max_points, emplacement)
+    ]
 
 
 @router.get("/mesures")
@@ -100,7 +86,8 @@ def mesures(
     max_points: Annotated[int, Query(ge=10, le=MAX_POINTS)] = 500,
 ) -> dict:
     """Series of a zone over [debut, fin) (default: the last 24 h), averaged per `agregat`
-    and widened so that each series keeps at most `max_points` points."""
+    and widened so that each series keeps at most `max_points` points. `source`: table read
+    (`mesure`, or the continuous aggregate `mesure_1h` / `mesure_1j` past 48 h, D2/D4)."""
     get(s, m.Zone, zone, "zone")
     fin = utc(fin) if fin else now
     debut = utc(debut) if debut else fin - timedelta(hours=24)
@@ -110,6 +97,7 @@ def mesures(
         debut=debut,
         fin=fin,
         agregat=agregat,
+        source=source_for(s.get_bind().dialect.name, debut, fin),
         series=series(s, zone, types, debut, fin, AGREGATS[agregat], max_points, emplacement),
     )
 
@@ -233,7 +221,7 @@ def dashboard(zid: str, s: Db, now: Now) -> dict:
     detections = []
     if image is not None:
         detections = [
-            dict(_vision(v), emplacement=v.emplacement_id)
+            dict(vision_summary(v), emplacement=v.emplacement_id)
             for v in s.scalars(
                 select(m.VisionResultat)
                 .where(m.VisionResultat.image_id == image.image_id)
@@ -299,7 +287,7 @@ def vision(
         q = q.where(m.VisionResultat.zone == zone)
     rows = s.scalars(q.order_by(m.VisionResultat.ts.desc(), m.VisionResultat.idx).limit(limit))
     return [
-        dict(_vision(v), zone=v.zone, emplacement=v.emplacement_id, modele=v.modele,
+        dict(vision_summary(v), zone=v.zone, emplacement=v.emplacement_id, modele=v.modele,
              score_anomalie=v.score_anomalie)
         for v in rows
     ]  # fmt: skip

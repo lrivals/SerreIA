@@ -82,7 +82,7 @@ def seed(session: Session, gh: Greenhouse, now: datetime | None = None) -> str:
         session.flush()
         for e in z.emplacements:
             code = e.id.removeprefix(f"{z.id}-")
-            rangee, colonne = _grid(code)
+            rangee, colonne = grid_position(code)
             existing_emp = session.get(Emplacement, e.id)
             session.merge(
                 Emplacement(
@@ -208,7 +208,7 @@ def _capteur(session: Session, c, zone: ZoneCfg) -> None:
     session.flush()
 
 
-def _grid(code: str) -> tuple[int | None, int | None]:
+def grid_position(code: str) -> tuple[int | None, int | None]:
     """ "A1" -> (1, 1), "B12" -> (2, 12); other codes have no grid position."""
     m = re.fullmatch(r"([A-Z])(\d+)", code)
     return (ord(m[1]) - ord("A") + 1, int(m[2])) if m else (None, None)
