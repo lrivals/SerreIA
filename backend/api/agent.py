@@ -16,8 +16,10 @@ from sqlalchemy import func, select
 from ..db import models as m
 from ..db.session import utc
 from .deps import Db, User
+from .reponses import Route
+from .reponses import agent as rep
 
-router = APIRouter(prefix="/agent", tags=["agent"])
+router = APIRouter(prefix="/agent", tags=["agent"], route_class=Route)
 
 
 class Message(BaseModel):
@@ -38,7 +40,7 @@ def sse(events: Iterator[dict]) -> Iterator[str]:
         yield f"event: {e['type']}\ndata: {json.dumps(e, ensure_ascii=False, default=str)}\n\n"
 
 
-@router.get("/statut")
+@router.get("/statut", response_model=rep.StatutAgent)
 def status(request: Request) -> dict:
     """Whether the chat is available (the UI shows a banner otherwise)."""
     agent = request.app.state.agent
@@ -46,7 +48,11 @@ def status(request: Request) -> dict:
     return dict(disponible=agent is not None, modele=getattr(llm, "modele", None))
 
 
-@router.post("/chat")
+@router.post(
+    "/chat",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}, "description": "événements SSE"}},
+)
 def chat(msg: Message, request: Request, u: User) -> StreamingResponse:
     agent = _agent(request)
     events = agent.chat(msg.message, msg.conversation_id, u or msg.utilisateur)
@@ -54,7 +60,7 @@ def chat(msg: Message, request: Request, u: User) -> StreamingResponse:
                              headers={"Cache-Control": "no-cache"})  # fmt: skip
 
 
-@router.get("/conversations")
+@router.get("/conversations", response_model=list[rep.ConversationResume])
 def conversations(s: Db, limit: int = 50) -> list[dict]:
     tokens = func.sum(
         m.AgentJournal.tokens_entree
@@ -74,7 +80,7 @@ def conversations(s: Db, limit: int = 50) -> list[dict]:
     ]  # fmt: skip
 
 
-@router.get("/conversations/{conversation_id}")
+@router.get("/conversations/{conversation_id}", response_model=rep.ConversationDetail)
 def conversation(conversation_id: str, s: Db) -> dict:
     """The conversation, its full log and its proposals with their current status."""
     c = s.get(m.AgentConversation, conversation_id)

@@ -16,9 +16,11 @@ from ..db import models as m
 from ..db.session import utc
 from .crud import Disposition, absent, disposition, get, patch, row
 from .deps import Db, Now
+from .reponses import Route
+from .reponses import equipements as rep
 from .serres import ZONE_ID
 
-router = APIRouter(tags=["equipements"])
+router = APIRouter(tags=["equipements"], route_class=Route)
 
 # Days between two calibrations before the UI shows a reminder (docs/12 §2.2).
 ETALONNAGE_JOURS = {SensorType.PH: 30, SensorType.EC: 60}
@@ -91,7 +93,7 @@ def _capteur(c: m.Capteur, couverts: list[str], last: tuple | None, today: date)
     )
 
 
-@router.get("/capteurs")
+@router.get("/capteurs", response_model=list[rep.Capteur])
 def list_capteurs(s: Db, now: Now, zone: str | None = None) -> list[dict]:
     q = select(m.Capteur).order_by(m.Capteur.zone, m.Capteur.id)
     if zone:
@@ -120,7 +122,7 @@ def list_capteurs(s: Db, now: Now, zone: str | None = None) -> list[dict]:
     return [_capteur(c, links.get(c.id, []), last.get(c.id), today) for c in rows]
 
 
-@router.post("/capteurs", status_code=201)
+@router.post("/capteurs", status_code=201, response_model=rep.Capteur)
 def create_capteur(body: CapteurIn, s: Db, now: Now) -> dict:
     get(s, m.Zone, body.zone, "zone")
     if body.emplacement is not None:
@@ -149,7 +151,7 @@ def _covered(s, cid: str) -> list[str]:
     )
 
 
-@router.patch("/capteurs/{cid}")
+@router.patch("/capteurs/{cid}", response_model=rep.Capteur)
 def update_capteur(cid: str, body: CapteurPatch, s: Db, now: Now) -> dict:
     c = get(s, m.Capteur, cid, "capteur")
     patch(c, body, skip=("emplacements_couverts", "disposition"))
@@ -214,7 +216,7 @@ def actuator_row(s, a: m.Actionneur) -> dict:
     return dict(row(a), etat=_state(s, a.zone_id, a.type))
 
 
-@router.get("/actionneurs")
+@router.get("/actionneurs", response_model=list[rep.Actionneur])
 def list_actionneurs(s: Db, zone: str | None = None) -> list[dict]:
     q = select(m.Actionneur).order_by(m.Actionneur.zone_id, m.Actionneur.id)
     if zone:
@@ -222,7 +224,7 @@ def list_actionneurs(s: Db, zone: str | None = None) -> list[dict]:
     return [actuator_row(s, a) for a in s.scalars(q)]
 
 
-@router.post("/actionneurs", status_code=201)
+@router.post("/actionneurs", status_code=201, response_model=rep.Actionneur)
 def create_actionneur(body: ActionneurIn, s: Db) -> dict:
     get(s, m.Zone, body.zone_id, "zone")
     absent(s, m.Actionneur, body.id, "actionneur")
@@ -244,12 +246,12 @@ def create_actionneur(body: ActionneurIn, s: Db) -> dict:
     return actuator_row(s, a)
 
 
-@router.get("/actionneurs/{aid}")
+@router.get("/actionneurs/{aid}", response_model=rep.Actionneur)
 def get_actionneur(aid: str, s: Db) -> dict:
     return actuator_row(s, get(s, m.Actionneur, aid, "actionneur"))
 
 
-@router.patch("/actionneurs/{aid}")
+@router.patch("/actionneurs/{aid}", response_model=rep.Actionneur)
 def update_actionneur(aid: str, body: ActionneurPatch, s: Db) -> dict:
     a = get(s, m.Actionneur, aid, "actionneur")
     patch(a, body, skip=("disposition",))
@@ -311,7 +313,7 @@ def _last_image(s, camera: str) -> dict | None:
     return dict(image_id=v.image_id, ts=utc(v.ts)) if v else None
 
 
-@router.get("/cameras")
+@router.get("/cameras", response_model=list[rep.Camera])
 def list_cameras(s: Db, zone: str | None = None) -> list[dict]:
     q = select(m.Camera).order_by(m.Camera.id)
     if zone:
@@ -319,7 +321,7 @@ def list_cameras(s: Db, zone: str | None = None) -> list[dict]:
     return [_camera(s, c) for c in s.scalars(q)]
 
 
-@router.post("/cameras", status_code=201)
+@router.post("/cameras", status_code=201, response_model=rep.Camera)
 def create_camera(body: CameraIn, s: Db) -> dict:
     get(s, m.Zone, body.zone_id, "zone")
     absent(s, m.Camera, body.id, "caméra")
@@ -329,12 +331,12 @@ def create_camera(body: CameraIn, s: Db) -> dict:
     return _camera(s, c)
 
 
-@router.get("/cameras/{cam}")
+@router.get("/cameras/{cam}", response_model=rep.Camera)
 def get_camera(cam: str, s: Db) -> dict:
     return _camera(s, get(s, m.Camera, cam, "caméra"))
 
 
-@router.patch("/cameras/{cam}")
+@router.patch("/cameras/{cam}", response_model=rep.Camera)
 def update_camera(cam: str, body: CameraPatch, s: Db) -> dict:
     c = get(s, m.Camera, cam, "caméra")
     if body.zone_id is not None:
@@ -355,7 +357,7 @@ def delete_camera(cam: str, s: Db) -> None:
     s.delete(c)
 
 
-@router.put("/cameras/{cam}/regions")
+@router.put("/cameras/{cam}/regions", response_model=rep.Camera)
 def set_regions(cam: str, body: Regions, s: Db) -> dict:
     """Emplacements seen by the camera and their rectangle on the image (region editor)."""
     c = get(s, m.Camera, cam, "caméra")
@@ -379,7 +381,7 @@ def set_regions(cam: str, body: Regions, s: Db) -> dict:
     return _camera(s, c)
 
 
-@router.get("/cameras/{cam}/derniere-image")
+@router.get("/cameras/{cam}/derniere-image", response_model=rep.DerniereImage)
 def last_image(cam: str, s: Db) -> dict:
     get(s, m.Camera, cam, "caméra")
     img = _last_image(s, cam)
@@ -391,7 +393,7 @@ def last_image(cam: str, s: Db) -> dict:
 # --- noeuds --------------------------------------------------------------------------
 
 
-@router.get("/noeuds")
+@router.get("/noeuds", response_model=list[rep.Noeud])
 def list_noeuds(s: Db, now: Now) -> list[dict]:
     """Nodes known from their status (`serre/<noeud>/status`) or from the configuration."""
     status: dict[str, tuple[datetime, str]] = {}

@@ -40,6 +40,7 @@ describe("replay", () => {
   const c = chronologie(arbre, [
     {
       zone: "z1",
+      source: "mesure",
       debut: "",
       fin: "",
       agregat: "moy_15min",

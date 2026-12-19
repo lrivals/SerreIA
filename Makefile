@@ -24,6 +24,7 @@ ci:
 	$(PY) -m tools.notebooks.build --check
 	$(PY) -m pytest -q
 	$(MAKE) scenario NOM=sonde_muette_chauffage
+	$(MAKE) openapi && git diff --exit-code frontend/src/api
 	cd frontend && npm run typecheck && npm test && npm run build
 
 # Database tests on a throwaway TimescaleDB (docs/18 D6).

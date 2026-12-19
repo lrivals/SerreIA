@@ -21,9 +21,11 @@ from ..db.seed import _assign
 from ..db.session import utc
 from .crud import absent, get, patch, row
 from .deps import Db, Now
+from .reponses import Route
+from .reponses import structure as rep
 from .serres import vision_summary
 
-router = APIRouter(prefix="/plantes", tags=["plantes"])
+router = APIRouter(prefix="/plantes", tags=["plantes"], route_class=Route)
 
 MAX_VISION = 50
 
@@ -102,7 +104,7 @@ def _place(s, plante_id: str, emplacement: str | None, now) -> None:
         s.flush()
 
 
-@router.get("")
+@router.get("", response_model=list[rep.Plante])
 def list_plantes(s: Db, actives: bool = False, zone: str | None = None) -> list[dict]:
     """`actives`: only the plants on an emplacement; `zone`: those of a zone."""
     places = {
@@ -128,7 +130,7 @@ def _new_id(s, espece: str) -> str:
     return f"{base}-{n}"
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, response_model=rep.Plante)
 def create_plante(body: PlanteIn, s: Db, now: Now) -> dict:
     pid = body.id or _new_id(s, body.espece)
     absent(s, m.Plante, pid, "plante")
@@ -141,12 +143,12 @@ def create_plante(body: PlanteIn, s: Db, now: Now) -> dict:
     return _plant(s, p)
 
 
-@router.get("/{pid}")
+@router.get("/{pid}", response_model=rep.Plante)
 def get_plante(pid: str, s: Db) -> dict:
     return _plant(s, get(s, m.Plante, pid, "plante"))
 
 
-@router.patch("/{pid}")
+@router.patch("/{pid}", response_model=rep.Plante)
 def update_plante(pid: str, body: PlantePatch, s: Db) -> dict:
     p = get(s, m.Plante, pid, "plante")
     fields = body.model_fields_set
@@ -158,14 +160,14 @@ def update_plante(pid: str, body: PlantePatch, s: Db) -> dict:
     return _plant(s, p)
 
 
-@router.post("/{pid}/deplacer")
+@router.post("/{pid}/deplacer", response_model=rep.Plante)
 def move_plante(pid: str, body: Deplacer, s: Db, now: Now) -> dict:
     get(s, m.Plante, pid, "plante")
     _place(s, pid, body.emplacement, now)
     return _plant(s, s.get(m.Plante, pid))
 
 
-@router.get("/{pid}/historique")
+@router.get("/{pid}/historique", response_model=rep.Historique)
 def plante_history(pid: str, s: Db) -> dict:
     """Assignments, health actions (`plante:<emplacement>` targets) and classifications of
     the plant, each restricted to the periods it spent on the emplacement."""

@@ -11,18 +11,21 @@ from ..consumption import summary
 from ..db import models as m
 from .deps import Db, Now
 from .mesures import zone_setpoints_db
+from .reponses import Route
+from .reponses import consommation as rep
+from .reponses.mesures import Horloge
 
-router = APIRouter(tags=["consommation"])
+router = APIRouter(tags=["consommation"], route_class=Route)
 
 
-@router.get("/horloge")
+@router.get("/horloge", response_model=Horloge)
 def horloge(now: Now) -> dict[str, datetime]:
     """Time of the greenhouse. Not the one of the browser with a simulated greenhouse
     (scenario, accelerated) or on a frozen history: "the last 24 h" start from here."""
     return dict(maintenant=now)
 
 
-@router.get("/consommation")
+@router.get("/consommation", response_model=rep.Consommation)
 def consommation(
     s: Db,
     now: Now,

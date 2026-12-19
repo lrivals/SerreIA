@@ -36,6 +36,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from .deps import Now, User, bearer, user
+from .reponses import Route
+from .reponses import auth as rep
 
 log = logging.getLogger(__name__)
 
@@ -45,7 +47,7 @@ UPLOAD = "/api/images"
 # Open without a token: whether the authentication is required, the login, the logout.
 OPEN = ("/api/auth", "/api/auth/login", "/api/auth/logout")
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+router = APIRouter(prefix="/auth", tags=["auth"], route_class=Route)
 
 
 def _b64(data: bytes) -> str:
@@ -179,19 +181,19 @@ class Login(BaseModel):
     utilisateur: str = Field(default="ui", min_length=1, max_length=64)
 
 
-@router.get("")
+@router.get("", response_model=rep.StatutAuth)
 def status(request: Request, u: User) -> dict:
     return dict(requise=request.app.state.auth.required, utilisateur=u)
 
 
-@router.post("/login")
+@router.post("/login", response_model=rep.Jeton)
 def login(body: Login, request: Request, now: Now) -> dict:
     ip = request.client.host if request.client else "?"
     token = request.app.state.auth.login(body.mot_de_passe, body.utilisateur, now, ip)
     return dict(jeton=token, utilisateur=body.utilisateur, expire=now + TOKEN_TTL)
 
 
-@router.post("/logout")
+@router.post("/logout", response_model=rep.Ok)
 def logout(request: Request, now: Now) -> dict:
     token = bearer(request)
     if token:

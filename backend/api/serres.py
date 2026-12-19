@@ -19,8 +19,10 @@ from ..db.seed import grid_position, serre_id
 from ..db.session import utc
 from .crud import Disposition, absent, disposition, get, in_use, patch, row
 from .deps import Db
+from .reponses import Route
+from .reponses import structure as rep
 
-router = APIRouter(tags=["serre"])
+router = APIRouter(tags=["serre"], route_class=Route)
 
 ZONE_ID = r"^z\d+$"
 CODE = r"^[A-Za-z0-9]{1,12}$"
@@ -45,12 +47,12 @@ class SerrePatch(BaseModel):
     parametres: dict | None = None
 
 
-@router.get("/serres")
+@router.get("/serres", response_model=list[rep.Serre])
 def list_serres(s: Db) -> list[dict]:
     return [row(x) for x in s.scalars(select(m.Serre).order_by(m.Serre.id))]
 
 
-@router.post("/serres", status_code=201)
+@router.post("/serres", status_code=201, response_model=rep.Serre)
 def create_serre(body: SerreIn, s: Db) -> dict:
     sid = serre_id(body.nom)
     absent(s, m.Serre, sid, "serre")
@@ -60,12 +62,12 @@ def create_serre(body: SerreIn, s: Db) -> dict:
     return row(x)
 
 
-@router.get("/serres/{sid}")
+@router.get("/serres/{sid}", response_model=rep.Serre)
 def get_serre(sid: str, s: Db) -> dict:
     return row(get(s, m.Serre, sid, "serre"))
 
 
-@router.patch("/serres/{sid}")
+@router.patch("/serres/{sid}", response_model=rep.Serre)
 def update_serre(sid: str, body: SerrePatch, s: Db) -> dict:
     x = get(s, m.Serre, sid, "serre")
     patch(x, body)
@@ -105,12 +107,12 @@ class CuvePatch(BaseModel):
     disposition: Disposition | None = None
 
 
-@router.get("/cuves")
+@router.get("/cuves", response_model=list[rep.Cuve])
 def list_cuves(s: Db) -> list[dict]:
     return [row(x) for x in s.scalars(select(m.Cuve).order_by(m.Cuve.id))]
 
 
-@router.post("/cuves", status_code=201)
+@router.post("/cuves", status_code=201, response_model=rep.Cuve)
 def create_cuve(body: CuveIn, s: Db) -> dict:
     absent(s, m.Cuve, body.id, "cuve")
     x = m.Cuve(
@@ -124,12 +126,12 @@ def create_cuve(body: CuveIn, s: Db) -> dict:
     return row(x)
 
 
-@router.get("/cuves/{cid}")
+@router.get("/cuves/{cid}", response_model=rep.Cuve)
 def get_cuve(cid: str, s: Db) -> dict:
     return row(get(s, m.Cuve, cid, "cuve"))
 
 
-@router.patch("/cuves/{cid}")
+@router.patch("/cuves/{cid}", response_model=rep.Cuve)
 def update_cuve(cid: str, body: CuvePatch, s: Db) -> dict:
     x = get(s, m.Cuve, cid, "cuve")
     patch(x, body, skip=("disposition",))
@@ -173,7 +175,7 @@ class ZonePatch(BaseModel):
     disposition: Disposition | None = None
 
 
-@router.get("/zones")
+@router.get("/zones", response_model=list[rep.ZoneListe])
 def list_zones(s: Db) -> list[dict]:
     counts = dict(
         s.execute(select(m.Emplacement.zone_id, func.count()).group_by(m.Emplacement.zone_id)).all()
@@ -189,7 +191,7 @@ def _next_zone(s) -> str:
     return f"z{max(nums, default=0) + 1}"
 
 
-@router.post("/zones", status_code=201)
+@router.post("/zones", status_code=201, response_model=rep.Zone)
 def create_zone(body: ZoneIn, s: Db) -> dict:
     zid = body.id or _next_zone(s)
     absent(s, m.Zone, zid, "zone")
@@ -209,12 +211,12 @@ def create_zone(body: ZoneIn, s: Db) -> dict:
     return row(z)
 
 
-@router.get("/zones/{zid}")
+@router.get("/zones/{zid}", response_model=rep.Zone)
 def get_zone(zid: str, s: Db) -> dict:
     return row(get(s, m.Zone, zid, "zone"))
 
 
-@router.patch("/zones/{zid}")
+@router.patch("/zones/{zid}", response_model=rep.Zone)
 def update_zone(zid: str, body: ZonePatch, s: Db) -> dict:
     z = get(s, m.Zone, zid, "zone")
     if body.cuve_id is not None:
@@ -241,7 +243,7 @@ def delete_zone(zid: str, s: Db) -> None:
     s.delete(z)
 
 
-@router.get("/zones/{zid}/plan")
+@router.get("/zones/{zid}/plan", response_model=rep.ZonePlan)
 def zone_plan(zid: str, s: Db) -> dict:
     """The builder's grid (docs/12 §2.1): emplacements with their current plant, container,
     sensors, cameras and last classification."""
@@ -349,12 +351,12 @@ class ContenantPatch(BaseModel):
     drainage: bool | None = None
 
 
-@router.get("/contenants")
+@router.get("/contenants", response_model=list[rep.Contenant])
 def list_contenants(s: Db) -> list[dict]:
     return [row(x) for x in s.scalars(select(m.Contenant).order_by(m.Contenant.id))]
 
 
-@router.post("/contenants", status_code=201)
+@router.post("/contenants", status_code=201, response_model=rep.Contenant)
 def create_contenant(body: ContenantIn, s: Db) -> dict:
     x = m.Contenant(**body.model_dump())
     s.add(x)
@@ -362,7 +364,7 @@ def create_contenant(body: ContenantIn, s: Db) -> dict:
     return row(x)
 
 
-@router.patch("/contenants/{cid}")
+@router.patch("/contenants/{cid}", response_model=rep.Contenant)
 def update_contenant(cid: int, body: ContenantPatch, s: Db) -> dict:
     x = get(s, m.Contenant, cid, "contenant")
     patch(x, body)
@@ -417,7 +419,7 @@ def _contenant(s, body) -> int | None:
     return body.contenant_id
 
 
-@router.get("/emplacements")
+@router.get("/emplacements", response_model=list[rep.Emplacement])
 def list_emplacements(s: Db, zone: str | None = None) -> list[dict]:
     q = select(m.Emplacement).order_by(m.Emplacement.id)
     if zone:
@@ -425,7 +427,7 @@ def list_emplacements(s: Db, zone: str | None = None) -> list[dict]:
     return [row(e) for e in s.scalars(q)]
 
 
-@router.post("/emplacements", status_code=201)
+@router.post("/emplacements", status_code=201, response_model=rep.Emplacement)
 def create_emplacement(body: EmplacementIn, s: Db) -> dict:
     get(s, m.Zone, body.zone_id, "zone")
     eid = f"{body.zone_id}-{body.code}"
@@ -446,12 +448,12 @@ def create_emplacement(body: EmplacementIn, s: Db) -> dict:
     return row(e)
 
 
-@router.get("/emplacements/{eid}")
+@router.get("/emplacements/{eid}", response_model=rep.Emplacement)
 def get_emplacement(eid: str, s: Db) -> dict:
     return row(get(s, m.Emplacement, eid, "emplacement"))
 
 
-@router.patch("/emplacements/{eid}")
+@router.patch("/emplacements/{eid}", response_model=rep.Emplacement)
 def update_emplacement(eid: str, body: EmplacementPatch, s: Db) -> dict:
     e = get(s, m.Emplacement, eid, "emplacement")
     patch(e, body, skip=("contenant", "contenant_id", "disposition"))
@@ -498,12 +500,12 @@ def _check_recipe(espece: str, stades: dict) -> dict:
     return r.model_dump(mode="json", exclude_none=True)["stades"]
 
 
-@router.get("/recettes")
+@router.get("/recettes", response_model=list[rep.Recette])
 def list_recettes(s: Db) -> list[dict]:
     return [row(r) for r in s.scalars(select(m.Recette).order_by(m.Recette.id))]
 
 
-@router.post("/recettes", status_code=201)
+@router.post("/recettes", status_code=201, response_model=rep.Recette)
 def create_recette(body: RecetteIn, s: Db) -> dict:
     absent(s, m.Recette, body.id, "recette")
     r = m.Recette(id=body.id, espece=body.espece, stades=_check_recipe(body.espece, body.stades))
@@ -512,12 +514,12 @@ def create_recette(body: RecetteIn, s: Db) -> dict:
     return row(r)
 
 
-@router.get("/recettes/{rid}")
+@router.get("/recettes/{rid}", response_model=rep.Recette)
 def get_recette(rid: str, s: Db) -> dict:
     return row(get(s, m.Recette, rid, "recette"))
 
 
-@router.patch("/recettes/{rid}")
+@router.patch("/recettes/{rid}", response_model=rep.Recette)
 def update_recette(rid: str, body: RecettePatch, s: Db) -> dict:
     r = get(s, m.Recette, rid, "recette")
     espece, stades = body.espece or r.espece, body.stades or r.stades

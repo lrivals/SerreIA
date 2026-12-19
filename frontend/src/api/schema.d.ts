@@ -637,7 +637,8 @@ export interface paths {
         /**
          * Mesures
          * @description Series of a zone over [debut, fin) (default: the last 24 h), averaged per `agregat`
-         *     and widened so that each series keeps at most `max_points` points.
+         *     and widened so that each series keeps at most `max_points` points. `source`: table read
+         *     (`mesure`, or the continuous aggregate `mesure_1h` / `mesure_1j` past 48 h, D2/D4).
          */
         get: operations["mesures_api_mesures_get"];
         put?: never;
@@ -1018,6 +1019,71 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActionDetail */
+        ActionDetail: {
+            /** Id */
+            id: string;
+            /** Cible */
+            cible: string;
+            /** Label */
+            label: string;
+            /** Resultat */
+            resultat: string;
+            /** Commande */
+            commande: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Ts Debut
+             * Format: date-time
+             */
+            ts_debut: string;
+            /** Ts Fin */
+            ts_fin: string | null;
+        };
+        /** ActionPlante */
+        ActionPlante: {
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Label */
+            label: string;
+            /** Resultat */
+            resultat: string;
+            /** Decision Id */
+            decision_id: string;
+        };
+        /** Actionneur */
+        Actionneur: {
+            /** Id */
+            id: string;
+            /** Zone Id */
+            zone_id: string;
+            /** Type */
+            type: string;
+            /** Noeud */
+            noeud: string;
+            /** Commande */
+            commande: string;
+            /** Puissance W */
+            puissance_w: number | null;
+            /** Debit L H */
+            debit_l_h: number | null;
+            /** Debit Ml Min */
+            debit_ml_min: number | null;
+            /** Ppfd Max */
+            ppfd_max: number | null;
+            /** Duree Max S */
+            duree_max_s: number | null;
+            /** Parametres */
+            parametres: {
+                [key: string]: unknown;
+            } | null;
+            disposition: components["schemas"]["Disposition"] | null;
+            etat: components["schemas"]["EtatActionneur"] | null;
+        };
         /** ActionneurIn */
         ActionneurIn: {
             /** Id */
@@ -1075,6 +1141,18 @@ export interface components {
          * @enum {string}
          */
         Actuator: "pompe_nutri" | "pompe_ph_down" | "pompe_nutri_a" | "pompe_nutri_b" | "ventilo" | "led" | "brumisateur" | "chauffage";
+        /** AffectationPlante */
+        AffectationPlante: {
+            /** Emplacement */
+            emplacement: string;
+            /**
+             * Debut
+             * Format: date-time
+             */
+            debut: string;
+            /** Fin */
+            fin: string | null;
+        };
         /** AgentSante */
         AgentSante: {
             /** Disponible */
@@ -1085,6 +1163,48 @@ export interface components {
             tokens_24h?: number | null;
             /** Budget Jour */
             budget_jour?: number | null;
+        };
+        /** Alerte */
+        Alerte: {
+            /** Id */
+            id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * Niveau
+             * @enum {string}
+             */
+            niveau: "info" | "warning" | "critique";
+            /** Message */
+            message: string;
+            /** Source */
+            source: string;
+            /** Zone */
+            zone: string;
+            /** Acquittee */
+            acquittee: boolean;
+        };
+        /** AlerteResume */
+        AlerteResume: {
+            /** Id */
+            id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * Niveau
+             * @enum {string}
+             */
+            niveau: "info" | "warning" | "critique";
+            /** Message */
+            message: string;
+            /** Source */
+            source: string;
         };
         /** BaseSante */
         BaseSante: {
@@ -1103,6 +1223,17 @@ export interface components {
             /** Connecte */
             connecte?: boolean | null;
         };
+        /** Camera */
+        Camera: {
+            /** Id */
+            id: string;
+            /** Zone Id */
+            zone_id: string;
+            disposition: components["schemas"]["Disposition"] | null;
+            /** Regions */
+            regions: components["schemas"]["RegionCamera"][];
+            derniere_image: components["schemas"]["DerniereImage"] | null;
+        };
         /** CameraIn */
         CameraIn: {
             /** Id */
@@ -1116,6 +1247,57 @@ export interface components {
             /** Zone Id */
             zone_id?: string | null;
             disposition?: components["schemas"]["Disposition"] | null;
+        };
+        /** CameraPlan */
+        CameraPlan: {
+            /** Id */
+            id: string;
+            /** Emplacements */
+            emplacements: string[];
+        };
+        /** CameraVue */
+        CameraVue: {
+            /** Id */
+            id: string;
+            /** Region */
+            region: [
+                number,
+                number,
+                number,
+                number
+            ] | null;
+        };
+        /** Capteur */
+        Capteur: {
+            /** Id */
+            id: string;
+            /** Materiel */
+            materiel: string | null;
+            /** Noeud */
+            noeud: string;
+            /** Zone */
+            zone: string;
+            /** Type */
+            type: string;
+            /** Emplacement */
+            emplacement: string | null;
+            /** Modele */
+            modele: string | null;
+            /** Cuve Id */
+            cuve_id: string | null;
+            etalonnage: components["schemas"]["Etalonnage"] | null;
+            /** Plage Min */
+            plage_min: number | null;
+            /** Plage Max */
+            plage_max: number | null;
+            disposition: components["schemas"]["Disposition"] | null;
+            /** Emplacements Couverts */
+            emplacements_couverts: string[];
+            derniere_mesure: components["schemas"]["DerniereMesure"] | null;
+            /** Etalonnage Echeance */
+            etalonnage_echeance: string | null;
+            /** Etalonnage En Retard */
+            etalonnage_en_retard: boolean;
         };
         /** CapteurIn */
         CapteurIn: {
@@ -1164,6 +1346,143 @@ export interface components {
             emplacements_couverts?: string[] | null;
             disposition?: components["schemas"]["Disposition"] | null;
         };
+        /** Coherence */
+        Coherence: {
+            /** Valide */
+            valide: boolean;
+            /** Erreurs */
+            erreurs: string[];
+            /** Avertissements */
+            avertissements: string[];
+        };
+        /** CommandeDecision */
+        CommandeDecision: {
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Actionneur */
+            actionneur: string;
+            /** Action */
+            action: string;
+            /** Valeur */
+            valeur: number | null;
+            /** Duree S */
+            duree_s: number | null;
+            /** Source */
+            source: string;
+            /** Raison */
+            raison: string | null;
+        };
+        /**
+         * ConsoActionneur
+         * @description Over the period: only the quantities the actuator gives.
+         */
+        ConsoActionneur: {
+            /** Zone */
+            zone: string;
+            /** Type */
+            type: string;
+            /** Heures On */
+            heures_on: number;
+            /** Kwh */
+            kwh?: number;
+            /** Litres */
+            litres?: number;
+            /** Litres Circules */
+            litres_circules?: number;
+            /** Ml */
+            ml?: number;
+            /** Cout */
+            cout?: number;
+            /** Dli */
+            dli?: number;
+        };
+        /** ConsoActionneurJour */
+        ConsoActionneurJour: {
+            /** Zone */
+            zone: string;
+            /** Type */
+            type: string;
+            /** Heures On */
+            heures_on: number;
+            /** Kwh */
+            kwh: number | null;
+            /** Litres */
+            litres: number | null;
+            /** Litres Circules */
+            litres_circules: number | null;
+            /** Ml */
+            ml: number | null;
+            /** Cout */
+            cout: number | null;
+        };
+        /** ConsoJour */
+        ConsoJour: {
+            /**
+             * Jour
+             * Format: date
+             */
+            jour: string;
+            totaux: components["schemas"]["Totaux"];
+            /** Actionneurs */
+            actionneurs: {
+                [key: string]: components["schemas"]["ConsoActionneurJour"];
+            };
+        };
+        /** Consommation */
+        Consommation: {
+            /**
+             * Periode
+             * @enum {string}
+             */
+            periode: "jour" | "semaine" | "mois";
+            /**
+             * Du
+             * Format: date
+             */
+            du: string;
+            /**
+             * Au
+             * Format: date
+             */
+            au: string;
+            /** Jour En Cours */
+            jour_en_cours: boolean;
+            totaux: components["schemas"]["Totaux"];
+            /** Tarif Kwh */
+            tarif_kwh: number | null;
+            /** Actionneurs */
+            actionneurs: {
+                [key: string]: components["schemas"]["ConsoActionneur"];
+            };
+            /** Par Jour */
+            par_jour: components["schemas"]["ConsoJour"][];
+            /** Lumiere */
+            lumiere: components["schemas"]["LumiereJour"][];
+            /** Note */
+            note: string;
+            /** Dli Cible */
+            dli_cible: {
+                [key: string]: number | null;
+            };
+            /** Estime */
+            estime: boolean;
+        };
+        /** Contenant */
+        Contenant: {
+            /** Id */
+            id: number;
+            /** Type */
+            type: string;
+            /** Volume L */
+            volume_l: number | null;
+            /** Materiau */
+            materiau: string | null;
+            /** Drainage */
+            drainage: boolean | null;
+        };
         /** ContenantIn */
         ContenantIn: {
             /** Type */
@@ -1203,6 +1522,66 @@ export interface components {
             /** Duree Tick S */
             duree_tick_s?: number | null;
         };
+        /** ConversationDetail */
+        ConversationDetail: {
+            /** Id */
+            id: string;
+            /** Titre */
+            titre: string;
+            /** Utilisateur */
+            utilisateur: string;
+            /** Modele */
+            modele: string;
+            /**
+             * Ts Debut
+             * Format: date-time
+             */
+            ts_debut: string;
+            /**
+             * Ts Maj
+             * Format: date-time
+             */
+            ts_maj: string;
+            /** Messages */
+            messages: components["schemas"]["MessageAgent"][];
+            /** Journal */
+            journal: components["schemas"]["EntreeJournal"][];
+            /** Propositions */
+            propositions: components["schemas"]["PropositionAgent"][];
+        };
+        /** ConversationResume */
+        ConversationResume: {
+            /** Id */
+            id: string;
+            /** Titre */
+            titre: string;
+            /** Utilisateur */
+            utilisateur: string;
+            /** Modele */
+            modele: string;
+            /**
+             * Ts Debut
+             * Format: date-time
+             */
+            ts_debut: string;
+            /**
+             * Ts Maj
+             * Format: date-time
+             */
+            ts_maj: string;
+            /** Tokens */
+            tokens: number;
+        };
+        /** Cuve */
+        Cuve: {
+            /** Id */
+            id: string;
+            /** Serre Id */
+            serre_id: string;
+            /** Volume L */
+            volume_l: number | null;
+            disposition: components["schemas"]["Disposition"] | null;
+        };
         /** CuveIn */
         CuveIn: {
             /** Id */
@@ -1219,10 +1598,188 @@ export interface components {
             volume_l?: number | null;
             disposition?: components["schemas"]["Disposition"] | null;
         };
+        /**
+         * Decision
+         * @description Why a command or an alert was issued (docs/10 §2), published on serre/<zone>/decision.
+         */
+        Decision: {
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Id */
+            id: string;
+            /** Zone */
+            zone: string;
+            /** Emplacements */
+            emplacements?: string[];
+            /**
+             * Niveau
+             * @enum {unknown}
+             */
+            niveau: 0 | 1 | 2 | 3 | "agent" | "manuel";
+            /** Origine */
+            origine: string;
+            regle: components["schemas"]["RegleRef"];
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "routine" | "exceptionnelle" | "securite" | "manuelle";
+            /** Config Version */
+            config_version?: number | null;
+            preuves?: components["schemas"]["Preuves"];
+            /** Explication */
+            explication: string;
+            /** Actions */
+            actions?: string[];
+            /** Ordres */
+            ordres?: components["schemas"]["Ordre"][];
+            /**
+             * Statut
+             * @default creee
+             * @enum {string}
+             */
+            statut?: "proposee" | "validee" | "rejetee" | "expiree" | "creee" | "executee" | "terminee" | "bloquee_securite";
+            /** Expire */
+            expire?: string | null;
+        };
+        /** DecisionFiche */
+        DecisionFiche: {
+            /** Id */
+            id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Zone */
+            zone: string;
+            /** Emplacements */
+            emplacements: string[];
+            /** Niveau */
+            niveau: string;
+            /** Origine */
+            origine: string;
+            regle: components["schemas"]["RegleRef"];
+            /** Type */
+            type: string;
+            /** Statut */
+            statut: string;
+            /** Explication */
+            explication: string;
+            /** Actions */
+            actions: string[];
+            /** Expire */
+            expire: string | null;
+            /** Config Version */
+            config_version: number | null;
+            preuves: components["schemas"]["Preuves"];
+            /** Ordres */
+            ordres: components["schemas"]["Ordre"][];
+            /** Actions Detail */
+            actions_detail: components["schemas"]["ActionDetail"][];
+            /** Commandes */
+            commandes: components["schemas"]["CommandeDecision"][];
+        };
+        /** DecisionResume */
+        DecisionResume: {
+            /** Id */
+            id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Zone */
+            zone: string;
+            /** Emplacements */
+            emplacements: string[];
+            /** Niveau */
+            niveau: string;
+            /** Origine */
+            origine: string;
+            regle: components["schemas"]["RegleRef"];
+            /** Type */
+            type: string;
+            /** Statut */
+            statut: string;
+            /** Explication */
+            explication: string;
+            /** Actions */
+            actions: string[];
+            /** Expire */
+            expire: string | null;
+        };
         /** Deplacer */
         Deplacer: {
             /** Emplacement */
             emplacement: string | null;
+        };
+        /** DerniereImage */
+        DerniereImage: {
+            /** Image Id */
+            image_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+        };
+        /** DerniereMesure */
+        DerniereMesure: {
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Valeur */
+            valeur: number;
+        };
+        /** DetectionTableau */
+        DetectionTableau: {
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Image Id */
+            image_id: string;
+            /** Camera */
+            camera: string;
+            /** Espece */
+            espece: string;
+            /** Espece Conf */
+            espece_conf: number;
+            /** Sante */
+            sante: string;
+            /** Sante Conf */
+            sante_conf: number;
+            /** Classe */
+            classe: string;
+            /** Classe Conf */
+            classe_conf: number;
+            /** Bbox */
+            bbox: [
+                number,
+                number,
+                number,
+                number
+            ] | null;
+            /** Emplacement */
+            emplacement: string | null;
+        };
+        /** DiffConfig */
+        DiffConfig: {
+            /** De */
+            de: string;
+            /** A */
+            a: string;
+            /** Identique */
+            identique: boolean;
+            /** Diff */
+            diff: string;
         };
         /**
          * Disposition
@@ -1242,6 +1799,24 @@ export interface components {
             orientation?: ("nord" | "sud" | "est" | "ouest") | null;
             /** Sprite */
             sprite?: string | null;
+        };
+        /** Emplacement */
+        Emplacement: {
+            /** Id */
+            id: string;
+            /** Zone Id */
+            zone_id: string;
+            /** Code */
+            code: string;
+            /** Mode Culture */
+            mode_culture: string;
+            /** Rangee */
+            rangee: number | null;
+            /** Colonne */
+            colonne: number | null;
+            /** Contenant Id */
+            contenant_id: number | null;
+            disposition: components["schemas"]["Disposition"] | null;
         };
         /** EmplacementIn */
         EmplacementIn: {
@@ -1276,6 +1851,72 @@ export interface components {
             contenant?: components["schemas"]["ContenantIn"] | null;
             disposition?: components["schemas"]["Disposition"] | null;
         };
+        /** EmplacementPlan */
+        EmplacementPlan: {
+            /** Id */
+            id: string;
+            /** Zone Id */
+            zone_id: string;
+            /** Code */
+            code: string;
+            /** Mode Culture */
+            mode_culture: string;
+            /** Rangee */
+            rangee: number | null;
+            /** Colonne */
+            colonne: number | null;
+            /** Contenant Id */
+            contenant_id: number | null;
+            disposition: components["schemas"]["Disposition"] | null;
+            contenant: components["schemas"]["Contenant"] | null;
+            plante: components["schemas"]["PlantePlacee"] | null;
+            /** Capteurs */
+            capteurs: string[];
+            /** Cameras */
+            cameras: components["schemas"]["CameraVue"][];
+            vision: components["schemas"]["VisionResume"] | null;
+        };
+        /** EntreeJournal */
+        EntreeJournal: {
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Type */
+            type: string;
+            /** Contenu */
+            contenu: {
+                [key: string]: unknown;
+            };
+            /** Modele */
+            modele: string | null;
+            tokens: components["schemas"]["TokensJournal"];
+        };
+        /**
+         * Etalonnage
+         * @description {date, methode, coefficients…}: free form, `date` read for the reminder.
+         */
+        Etalonnage: {
+            /** Date */
+            date?: string | null;
+            /** Methode */
+            methode?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** EtatActionneur */
+        EtatActionneur: {
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Action */
+            action: string;
+            /** Valeur */
+            valeur: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1301,6 +1942,45 @@ export interface components {
             simulation: components["schemas"]["SimulationSante"] | null;
             agent: components["schemas"]["AgentSante"];
         };
+        /** Historique */
+        Historique: {
+            plante: components["schemas"]["Plante"];
+            /** Affectations */
+            affectations: components["schemas"]["AffectationPlante"][];
+            /** Actions */
+            actions: components["schemas"]["ActionPlante"][];
+            /** Vision */
+            vision: components["schemas"]["VisionResume"][];
+        };
+        /** Horloge */
+        Horloge: {
+            /**
+             * Maintenant
+             * Format: date-time
+             */
+            maintenant: string;
+        };
+        /** ImageRecue */
+        ImageRecue: {
+            /** Image Id */
+            image_id: string;
+            /** Jpeg */
+            jpeg: boolean;
+        };
+        /** ImageTableau */
+        ImageTableau: {
+            /** Image Id */
+            image_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Camera */
+            camera: string;
+            /** Detections */
+            detections: components["schemas"]["DetectionTableau"][];
+        };
         /** IngestionSante */
         IngestionSante: {
             /**
@@ -1323,6 +2003,18 @@ export interface components {
             /** File */
             file: number;
         };
+        /** Jeton */
+        Jeton: {
+            /** Jeton */
+            jeton: string;
+            /** Utilisateur */
+            utilisateur: string;
+            /**
+             * Expire
+             * Format: date-time
+             */
+            expire: string;
+        };
         /** Login */
         Login: {
             /** Mot De Passe */
@@ -1332,6 +2024,24 @@ export interface components {
              * @default ui
              */
             utilisateur?: string;
+        };
+        /** LumiereJour */
+        LumiereJour: {
+            /**
+             * Jour
+             * Format: date
+             */
+            jour: string;
+            /** Zone */
+            zone: string;
+            /** Dli Total */
+            dli_total: number | null;
+            /** Dli Led */
+            dli_led: number;
+            /** Dli Naturel */
+            dli_naturel: number | null;
+            /** Couverture */
+            couverture: number;
         };
         /** Manuelle */
         Manuelle: {
@@ -1367,6 +2077,126 @@ export interface components {
              */
             utilisateur?: string;
         };
+        /**
+         * MessageAgent
+         * @description A message of the Claude API, its content blocks as returned (thinking included).
+         */
+        MessageAgent: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Content */
+            content: string | {
+                [key: string]: unknown;
+            }[];
+        };
+        /** Mesures */
+        Mesures: {
+            /** Zone */
+            zone: string;
+            /**
+             * Debut
+             * Format: date-time
+             */
+            debut: string;
+            /**
+             * Fin
+             * Format: date-time
+             */
+            fin: string;
+            /** Agregat */
+            agregat: string;
+            /** Source */
+            source: string;
+            /** Series */
+            series: components["schemas"]["Serie"][];
+        };
+        /** Noeud */
+        Noeud: {
+            /** Id */
+            id: string;
+            /** Status */
+            status: ("online" | "offline") | null;
+            /** Status Ts */
+            status_ts: string | null;
+            /** Derniere Mesure */
+            derniere_mesure: string | null;
+            /** Zones */
+            zones: string[];
+        };
+        /**
+         * NoeudArbre
+         * @description A node of the action tree (docs/10 §6). Its keys depend on its `type`: serre (debut,
+         *     fin), zone and groupe (label), decision (ts, niveau, statut, regle, resume), routine
+         *     (regle, cycles, actions, confirmees, echecs, duree_on_s, derniere, decisions), action
+         *     (cible, label, resultat, ts_debut, ts_fin).
+         */
+        NoeudArbre: {
+            /** Id */
+            id: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "serre" | "zone" | "groupe" | "decision" | "routine" | "action";
+            /** Label */
+            label?: string;
+            /** Children */
+            children?: components["schemas"]["NoeudArbre"][];
+            /**
+             * Debut
+             * Format: date-time
+             */
+            debut?: string;
+            /**
+             * Fin
+             * Format: date-time
+             */
+            fin?: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts?: string;
+            /** Niveau */
+            niveau?: string;
+            /** Statut */
+            statut?: string;
+            /** Regle */
+            regle?: string;
+            /** Resume */
+            resume?: string;
+            /** Cible */
+            cible?: string;
+            /** Resultat */
+            resultat?: string;
+            /**
+             * Ts Debut
+             * Format: date-time
+             */
+            ts_debut?: string;
+            /** Ts Fin */
+            ts_fin?: string | null;
+            /** Cycles */
+            cycles?: number;
+            /** Actions */
+            actions?: number;
+            /** Confirmees */
+            confirmees?: number;
+            /** Echecs */
+            echecs?: number;
+            /** Duree On S */
+            duree_on_s?: number;
+            /**
+             * Derniere
+             * Format: date-time
+             */
+            derniere?: string;
+            /** Decisions */
+            decisions?: string[];
+        };
         /** NoeudSante */
         NoeudSante: {
             /** Id */
@@ -1382,12 +2212,74 @@ export interface components {
             /** Zones */
             zones: string[];
         };
+        /** Ok */
+        Ok: {
+            /** Ok */
+            ok: boolean;
+        };
+        /**
+         * Ordre
+         * @description Structured order of a decision (docs/10 §3): what runs once the decision is executed.
+         *
+         *     `cible`: "actionneur:<Actuator>" (action on | off | pwm, the future `Command`),
+         *     "camera:<id>" (action "capture", a `CaptureRequest`) or "plante:<emplacement>"
+         *     (action = new health state of the plant, applied by the server: not an MQTT command).
+         */
+        Ordre: {
+            /** Cible */
+            cible: string;
+            /** Action */
+            action: string;
+            /** Valeur */
+            valeur?: number | null;
+            /** Duree S */
+            duree_s?: number | null;
+            /**
+             * Texte
+             * @default
+             */
+            texte?: string;
+        };
         /** Periode */
         Periode: {
             /** Debut */
             debut: string;
             /** Fin */
             fin: string;
+        };
+        /** PlagePresence */
+        PlagePresence: {
+            /** Debut */
+            debut: string;
+            /** Fin */
+            fin: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** Plante */
+        Plante: {
+            /** Id */
+            id: string;
+            /** Espece */
+            espece: string;
+            /** Variete */
+            variete: string | null;
+            /** Date Semis */
+            date_semis: string | null;
+            /** Date Plantation */
+            date_plantation: string | null;
+            /** Stade */
+            stade: string;
+            /** Recette Id */
+            recette_id: string | null;
+            /** Etat Sante */
+            etat_sante: string;
+            /** Prioritaire */
+            prioritaire: boolean;
+            /** Notes */
+            notes: string | null;
+            /** Emplacement */
+            emplacement: string | null;
         };
         /** PlanteIn */
         PlanteIn: {
@@ -1436,6 +2328,176 @@ export interface components {
             /** Notes */
             notes?: string | null;
         };
+        /** PlantePlacee */
+        PlantePlacee: {
+            /** Id */
+            id: string;
+            /** Espece */
+            espece: string;
+            /** Variete */
+            variete: string | null;
+            /** Date Semis */
+            date_semis: string | null;
+            /** Date Plantation */
+            date_plantation: string | null;
+            /** Stade */
+            stade: string;
+            /** Recette Id */
+            recette_id: string | null;
+            /** Etat Sante */
+            etat_sante: string;
+            /** Prioritaire */
+            prioritaire: boolean;
+            /** Notes */
+            notes: string | null;
+            /**
+             * Depuis
+             * Format: date-time
+             */
+            depuis: string;
+        };
+        /**
+         * PreuveCapteur
+         * @description Raw measurement or aggregate actually used by the rule (docs/10 §2).
+         */
+        PreuveCapteur: {
+            /** Topic */
+            topic: string;
+            /**
+             * Agregat
+             * @default derniere
+             */
+            agregat?: string;
+            /** Valeur */
+            valeur: number;
+            /** Unite */
+            unite: string;
+            /**
+             * Qualite
+             * @default ok
+             * @enum {string}
+             */
+            qualite?: "ok" | "suspect" | "erreur";
+            /** Seuil */
+            seuil?: number | null;
+            /** Emplacement */
+            emplacement?: string | null;
+        };
+        /** PreuvePrevision */
+        PreuvePrevision: {
+            /** Grandeur */
+            grandeur: string;
+            /** Horizon */
+            horizon: string;
+            /** Valeur */
+            valeur: number;
+            /** Modele */
+            modele: string;
+        };
+        /** PreuveVision */
+        PreuveVision: {
+            /** Camera */
+            camera: string;
+            /** Image Id */
+            image_id: string;
+            /** Modele */
+            modele: string;
+            /** Classe */
+            classe: string;
+            /** Classe Conf */
+            classe_conf: number;
+            /**
+             * Sante
+             * @enum {string}
+             */
+            sante: "sain" | "anormal";
+            /** Sante Conf */
+            sante_conf: number;
+            /** Espece */
+            espece?: string | null;
+            /** Espece Conf */
+            espece_conf?: number | null;
+            /** Bbox */
+            bbox?: [
+                number,
+                number,
+                number,
+                number
+            ] | null;
+            /** Score Anomalie */
+            score_anomalie?: number | null;
+            /** Emplacement */
+            emplacement?: string | null;
+            /**
+             * Confirmations
+             * @default 1
+             */
+            confirmations?: number;
+        };
+        /** Preuves */
+        Preuves: {
+            /** Vision */
+            vision?: components["schemas"]["PreuveVision"][];
+            /** Capteurs */
+            capteurs?: components["schemas"]["PreuveCapteur"][];
+            /** Prevision */
+            prevision?: components["schemas"]["PreuvePrevision"][];
+            /** Consignes */
+            consignes?: {
+                [key: string]: unknown;
+            };
+        };
+        /** PropositionAgent */
+        PropositionAgent: {
+            /** Decision Id */
+            decision_id: string;
+            /** Outil */
+            outil: string;
+            /** Statut */
+            statut: string | null;
+            /** Justification */
+            justification: string;
+            /** Preuves Refs */
+            preuves_refs: unknown[];
+            /** Consigne */
+            consigne: {
+                [key: string]: unknown;
+            } | null;
+            /** Appliquee */
+            appliquee: string | null;
+            /** Fin */
+            fin: string | null;
+            /** Restauree */
+            restauree: string | null;
+        };
+        /** Publication */
+        Publication: {
+            /** Config Version */
+            config_version: number;
+            /** Nouvelle */
+            nouvelle: boolean;
+            /** Avertissements */
+            avertissements: string[];
+            /** Fichier */
+            fichier: string;
+            /** Installee */
+            installee: string | null;
+            /** Rsync */
+            rsync: string | null;
+        };
+        /** Recette */
+        Recette: {
+            /** Id */
+            id: string;
+            /** Espece */
+            espece: string;
+            /** Stades */
+            stades: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+        };
         /** RecetteIn */
         RecetteIn: {
             /** Id */
@@ -1468,10 +2530,29 @@ export interface components {
                 number
             ] | null;
         };
+        /** RegionCamera */
+        RegionCamera: {
+            /** Emplacement Id */
+            emplacement_id: string;
+            /** Bbox */
+            bbox: [
+                number,
+                number,
+                number,
+                number
+            ] | null;
+        };
         /** Regions */
         Regions: {
             /** Regions */
             regions: components["schemas"]["Region"][];
+        };
+        /** RegleRef */
+        RegleRef: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
         };
         /** Reponse */
         Reponse: {
@@ -1488,6 +2569,47 @@ export interface components {
          * @enum {string}
          */
         SensorType: "temperature" | "humidite" | "co2" | "lux" | "ph" | "ec" | "ec_drainage" | "temp_eau" | "niveau_cuve" | "pression" | "presence" | "humidite_sol";
+        /** Serie */
+        Serie: {
+            /** Type */
+            type: string;
+            /** Emplacement */
+            emplacement: string | null;
+            /** Unite */
+            unite: string;
+            /** N Mesures */
+            n_mesures: number;
+            /** Min */
+            min: number;
+            /** Max */
+            max: number;
+            /** Moyenne */
+            moyenne: number;
+            /** Points */
+            points: [
+                string,
+                number
+            ][];
+        };
+        /** Serre */
+        Serre: {
+            /** Id */
+            id: string;
+            /** Nom */
+            nom: string;
+            /** Fuseau */
+            fuseau: string;
+            /** Tarif Kwh */
+            tarif_kwh: number | null;
+            /** Lux Vers Ppfd */
+            lux_vers_ppfd: number;
+            /** Config Version */
+            config_version: number;
+            /** Parametres */
+            parametres: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** SerreIn */
         SerreIn: {
             /** Nom */
@@ -1534,6 +2656,96 @@ export interface components {
             /** Erreur */
             erreur?: string | null;
         };
+        /** StatutAgent */
+        StatutAgent: {
+            /** Disponible */
+            disponible: boolean;
+            /** Modele */
+            modele: string | null;
+        };
+        /** StatutAuth */
+        StatutAuth: {
+            /** Requise */
+            requise: boolean;
+            /** Utilisateur */
+            utilisateur: string | null;
+        };
+        /** Tableau */
+        Tableau: {
+            zone: components["schemas"]["ZoneNom"];
+            /** Jour */
+            jour: boolean;
+            /** Consignes */
+            consignes: {
+                [key: string]: unknown;
+            } | null;
+            /** Mesures */
+            mesures: components["schemas"]["Tuile"][];
+            /** Actionneurs */
+            actionneurs: components["schemas"]["Actionneur"][];
+            image: components["schemas"]["ImageTableau"] | null;
+            /** Alertes */
+            alertes: components["schemas"]["AlerteResume"][];
+            /** Propositions */
+            propositions: components["schemas"]["DecisionResume"][];
+        };
+        /** TokensJournal */
+        TokensJournal: {
+            /** Entree */
+            entree: number;
+            /** Sortie */
+            sortie: number;
+            /** Cache Lus */
+            cache_lus: number;
+            /** Cache Ecrits */
+            cache_ecrits: number;
+        };
+        /** Totaux */
+        Totaux: {
+            /** Kwh */
+            kwh: number;
+            /** Litres */
+            litres: number;
+            /** Litres Circules */
+            litres_circules: number;
+            /** Ml */
+            ml: number;
+            /** Cout */
+            cout: number;
+        };
+        /** Tuile */
+        Tuile: {
+            /** Type */
+            type: string;
+            /** Emplacement */
+            emplacement: string | null;
+            /** Valeur */
+            valeur: number;
+            /** Unite */
+            unite: string;
+            /** Qualite */
+            qualite: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Plage */
+            plage: [
+                number,
+                number
+            ] | null;
+            /**
+             * Statut
+             * @enum {string}
+             */
+            statut: "ok" | "attention" | "alerte" | "inconnu";
+            /** Points */
+            points: [
+                string,
+                number
+            ][];
+        };
         /**
          * Upload
          * @description Record sent by `edge.archive.Uploader` (`http_send`).
@@ -1566,6 +2778,110 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** VersionConfig */
+        VersionConfig: {
+            /** Version */
+            version: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Sha256 */
+            sha256: string;
+        };
+        /**
+         * VisionDetail
+         * @description `GET /vision`: one row per detection.
+         */
+        VisionDetail: {
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Image Id */
+            image_id: string;
+            /** Camera */
+            camera: string;
+            /** Espece */
+            espece: string;
+            /** Espece Conf */
+            espece_conf: number;
+            /** Sante */
+            sante: string;
+            /** Sante Conf */
+            sante_conf: number;
+            /** Classe */
+            classe: string;
+            /** Classe Conf */
+            classe_conf: number;
+            /** Bbox */
+            bbox: [
+                number,
+                number,
+                number,
+                number
+            ] | null;
+            /** Zone */
+            zone: string;
+            /** Emplacement */
+            emplacement: string | null;
+            /** Modele */
+            modele: string;
+            /** Score Anomalie */
+            score_anomalie: number;
+        };
+        /**
+         * VisionResume
+         * @description Last classification of an emplacement (`serres.vision_summary`).
+         */
+        VisionResume: {
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Image Id */
+            image_id: string;
+            /** Camera */
+            camera: string;
+            /** Espece */
+            espece: string;
+            /** Espece Conf */
+            espece_conf: number;
+            /** Sante */
+            sante: string;
+            /** Sante Conf */
+            sante_conf: number;
+            /** Classe */
+            classe: string;
+            /** Classe Conf */
+            classe_conf: number;
+            /** Bbox */
+            bbox: [
+                number,
+                number,
+                number,
+                number
+            ] | null;
+        };
+        /** Zone */
+        Zone: {
+            /** Id */
+            id: string;
+            /** Serre Id */
+            serre_id: string;
+            /** Nom */
+            nom: string;
+            /** Cuve Id */
+            cuve_id: string | null;
+            /** Jour Debut */
+            jour_debut: string;
+            /** Presence Autorisee */
+            presence_autorisee: components["schemas"]["PlagePresence"][] | null;
+            disposition: components["schemas"]["Disposition"] | null;
+        };
         /** ZoneIn */
         ZoneIn: {
             /** Id */
@@ -1591,6 +2907,34 @@ export interface components {
             presence_autorisee?: components["schemas"]["Periode"][];
             disposition?: components["schemas"]["Disposition"] | null;
         };
+        /**
+         * ZoneListe
+         * @description `GET /zones`: with the number of emplacements.
+         */
+        ZoneListe: {
+            /** Id */
+            id: string;
+            /** Serre Id */
+            serre_id: string;
+            /** Nom */
+            nom: string;
+            /** Cuve Id */
+            cuve_id: string | null;
+            /** Jour Debut */
+            jour_debut: string;
+            /** Presence Autorisee */
+            presence_autorisee: components["schemas"]["PlagePresence"][] | null;
+            disposition: components["schemas"]["Disposition"] | null;
+            /** N Emplacements */
+            n_emplacements: number;
+        };
+        /** ZoneNom */
+        ZoneNom: {
+            /** Id */
+            id: string;
+            /** Nom */
+            nom: string;
+        };
         /** ZonePatch */
         ZonePatch: {
             /** Nom */
@@ -1602,6 +2946,14 @@ export interface components {
             /** Presence Autorisee */
             presence_autorisee?: components["schemas"]["Periode"][] | null;
             disposition?: components["schemas"]["Disposition"] | null;
+        };
+        /** ZonePlan */
+        ZonePlan: {
+            zone: components["schemas"]["Zone"];
+            /** Emplacements */
+            emplacements: components["schemas"]["EmplacementPlan"][];
+            /** Cameras */
+            cameras: components["schemas"]["CameraPlan"][];
         };
     };
     responses: never;
@@ -1627,9 +2979,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["StatutAuth"];
                 };
             };
         };
@@ -1653,9 +3003,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Jeton"];
                 };
             };
             /** @description Validation Error */
@@ -1684,9 +3032,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Ok"];
                 };
             };
         };
@@ -1706,9 +3052,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["Serre"][];
                 };
             };
         };
@@ -1732,9 +3076,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Serre"];
                 };
             };
             /** @description Validation Error */
@@ -1765,9 +3107,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Serre"];
                 };
             };
             /** @description Validation Error */
@@ -1831,9 +3171,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Serre"];
                 };
             };
             /** @description Validation Error */
@@ -1862,9 +3200,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["Cuve"][];
                 };
             };
         };
@@ -1888,9 +3224,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Cuve"];
                 };
             };
             /** @description Validation Error */
@@ -1921,9 +3255,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Cuve"];
                 };
             };
             /** @description Validation Error */
@@ -1987,9 +3319,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Cuve"];
                 };
             };
             /** @description Validation Error */
@@ -2018,9 +3348,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["ZoneListe"][];
                 };
             };
         };
@@ -2044,9 +3372,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Zone"];
                 };
             };
             /** @description Validation Error */
@@ -2077,9 +3403,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Zone"];
                 };
             };
             /** @description Validation Error */
@@ -2143,9 +3467,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Zone"];
                 };
             };
             /** @description Validation Error */
@@ -2176,9 +3498,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ZonePlan"];
                 };
             };
             /** @description Validation Error */
@@ -2207,9 +3527,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["Contenant"][];
                 };
             };
         };
@@ -2233,9 +3551,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Contenant"];
                 };
             };
             /** @description Validation Error */
@@ -2299,9 +3615,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Contenant"];
                 };
             };
             /** @description Validation Error */
@@ -2332,9 +3646,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["Emplacement"][];
                 };
             };
             /** @description Validation Error */
@@ -2367,9 +3679,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Emplacement"];
                 };
             };
             /** @description Validation Error */
@@ -2400,9 +3710,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Emplacement"];
                 };
             };
             /** @description Validation Error */
@@ -2466,9 +3774,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Emplacement"];
                 };
             };
             /** @description Validation Error */
@@ -2497,9 +3803,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["Recette"][];
                 };
             };
         };
@@ -2523,9 +3827,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Recette"];
                 };
             };
             /** @description Validation Error */
@@ -2556,9 +3858,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Recette"];
                 };
             };
             /** @description Validation Error */
@@ -2622,9 +3922,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Recette"];
                 };
             };
             /** @description Validation Error */
@@ -2656,9 +3954,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["Plante"][];
                 };
             };
             /** @description Validation Error */
@@ -2691,9 +3987,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Plante"];
                 };
             };
             /** @description Validation Error */
@@ -2724,9 +4018,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Plante"];
                 };
             };
             /** @description Validation Error */
@@ -2761,9 +4053,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Plante"];
                 };
             };
             /** @description Validation Error */
@@ -2798,9 +4088,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Plante"];
                 };
             };
             /** @description Validation Error */
@@ -2831,9 +4119,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Historique"];
                 };
             };
             /** @description Validation Error */
@@ -2864,9 +4150,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["Capteur"][];
                 };
             };
             /** @description Validation Error */
@@ -2899,9 +4183,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Capteur"];
                 };
             };
             /** @description Validation Error */
@@ -2965,9 +4247,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Capteur"];
                 };
             };
             /** @description Validation Error */
@@ -2998,9 +4278,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["Actionneur"][];
                 };
             };
             /** @description Validation Error */
@@ -3033,9 +4311,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Actionneur"];
                 };
             };
             /** @description Validation Error */
@@ -3066,9 +4342,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Actionneur"];
                 };
             };
             /** @description Validation Error */
@@ -3132,9 +4406,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Actionneur"];
                 };
             };
             /** @description Validation Error */
@@ -3165,9 +4437,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["Camera"][];
                 };
             };
             /** @description Validation Error */
@@ -3200,9 +4470,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Camera"];
                 };
             };
             /** @description Validation Error */
@@ -3233,9 +4501,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Camera"];
                 };
             };
             /** @description Validation Error */
@@ -3299,9 +4565,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Camera"];
                 };
             };
             /** @description Validation Error */
@@ -3336,9 +4600,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Camera"];
                 };
             };
             /** @description Validation Error */
@@ -3369,9 +4631,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DerniereImage"];
                 };
             };
             /** @description Validation Error */
@@ -3400,9 +4660,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["Noeud"][];
                 };
             };
         };
@@ -3422,9 +4680,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Coherence"];
                 };
             };
         };
@@ -3444,9 +4700,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["VersionConfig"][];
                 };
             };
         };
@@ -3469,9 +4723,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DiffConfig"];
                 };
             };
             /** @description Validation Error */
@@ -3500,9 +4752,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Publication"];
                 };
             };
         };
@@ -3530,9 +4780,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Mesures"];
                 };
             };
             /** @description Validation Error */
@@ -3563,9 +4811,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Tableau"];
                 };
             };
             /** @description Validation Error */
@@ -3600,9 +4846,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["VisionDetail"][];
                 };
             };
             /** @description Validation Error */
@@ -3634,7 +4878,10 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                };
             };
             /** @description Validation Error */
             422: {
@@ -3666,9 +4913,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ImageRecue"];
                 };
             };
             /** @description Validation Error */
@@ -3697,9 +4942,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["Horloge"];
                 };
             };
         };
@@ -3723,9 +4966,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Consommation"];
                 };
             };
             /** @description Validation Error */
@@ -3760,9 +5001,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["Alerte"][];
                 };
             };
             /** @description Validation Error */
@@ -3793,9 +5032,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Alerte"];
                 };
             };
             /** @description Validation Error */
@@ -3831,9 +5068,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["DecisionResume"][];
                 };
             };
             /** @description Validation Error */
@@ -3864,9 +5099,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DecisionFiche"];
                 };
             };
             /** @description Validation Error */
@@ -3901,9 +5134,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DecisionResume"];
                 };
             };
             /** @description Validation Error */
@@ -3938,9 +5169,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DecisionResume"];
                 };
             };
             /** @description Validation Error */
@@ -3973,9 +5202,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["NoeudArbre"];
                 };
             };
             /** @description Validation Error */
@@ -4008,9 +5235,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Decision"];
                 };
             };
             /** @description Validation Error */
@@ -4039,9 +5264,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["StatutAgent"];
                 };
             };
         };
@@ -4059,13 +5282,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description événements SSE */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "text/event-stream": unknown;
                 };
             };
             /** @description Validation Error */
@@ -4096,9 +5319,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["ConversationResume"][];
                 };
             };
             /** @description Validation Error */
@@ -4129,9 +5350,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ConversationDetail"];
                 };
             };
             /** @description Validation Error */

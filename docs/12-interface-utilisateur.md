@@ -39,7 +39,7 @@ Interface web pour **constituer sa serre** (zones, emplacements, plantes, pots, 
 | Formulaires | React Hook Form + Zod (schémas écrits à côté des formulaires, à partir des types générés) |
 | Composants | composants façon shadcn/ui (Radix Dialog / Tabs / Collapsible) copiés dans `src/components/ui/` + Tailwind 4 |
 | Vue jeu pixel art ([13](13-interface-jeu-pixel-art.md)) | Phaser 3, easystarjs, mitt (chargés à la demande) |
-| Types API | `openapi-typescript` à partir de `/openapi.json` (`make openapi`) : corps des requêtes ; les réponses (dicts) sont typées dans `src/api/types.ts` |
+| Types API | `openapi-typescript` à partir de `/openapi.json` (`make openapi`) : corps des requêtes et réponses (modèles Pydantic de `backend/api/reponses/`, docs/18 A1) ; `src/api/types.ts` ne contient que des alias de `components["schemas"]`. La CI régénère et vérifie que `frontend/src/api` est à jour |
 
 ## 2. Écrans
 

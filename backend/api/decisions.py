@@ -21,8 +21,10 @@ from ..traceability import (
     reconcile,
 )
 from .deps import Db, Now, Pub, User
+from .reponses import Route
+from .reponses import decisions as rep
 
-router = APIRouter(prefix="/decisions", tags=["decisions"])
+router = APIRouter(prefix="/decisions", tags=["decisions"], route_class=Route)
 
 
 class Reponse(BaseModel):
@@ -30,7 +32,7 @@ class Reponse(BaseModel):
     commentaire: str | None = None
 
 
-@router.get("")
+@router.get("", response_model=list[rep.DecisionResume])
 def list_decisions(
     s: Db,
     zone: str | None = None,
@@ -54,7 +56,7 @@ def list_decisions(
     return [decision_summary(d) for d in s.scalars(q.order_by(m.Decision.ts.desc()).limit(limit))]
 
 
-@router.get("/{decision_id}")
+@router.get("/{decision_id}", response_model=rep.DecisionFiche)
 def get_decision(decision_id: str, s: Db) -> dict:
     """Record of a decision (docs/12, "fiche décision"): evidence, orders, actions and the
     commands that point to it."""
@@ -90,7 +92,7 @@ def _note(r: Reponse, verbe: str) -> str:
     return note + (f" : {r.commentaire}]" if r.commentaire else "]")
 
 
-@router.post("/{decision_id}/valider")
+@router.post("/{decision_id}/valider", response_model=rep.DecisionResume)
 def validate(decision_id: str, r: Reponse, s: Db, now: Now, pub: Pub, u: User) -> dict:
     """The controller runs the orders of the decision through safety.py, then publishes it
     again (`executee` or `bloquee_securite`) with its commands. A setpoint change of the
@@ -101,7 +103,7 @@ def validate(decision_id: str, r: Reponse, s: Db, now: Now, pub: Pub, u: User) -
     return _commit_then_publish(s, pub, d)
 
 
-@router.post("/{decision_id}/rejeter")
+@router.post("/{decision_id}/rejeter", response_model=rep.DecisionResume)
 def reject(decision_id: str, r: Reponse, s: Db, now: Now, pub: Pub, u: User) -> dict:
     r.utilisateur = u or r.utilisateur
     d = _answer(s, decision_id, "rejetee", _note(r, "rejetée"), now)

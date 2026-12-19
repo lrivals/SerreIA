@@ -143,7 +143,7 @@ export function contenuBulle(cible: Ref, d: Donnees, conso: Consommation | undef
               .join(" · ")
           : `${e.mode_culture} · ${e.contenant?.type ?? "sans contenant"} · vide`,
         icone: p ? <SpriteIcone frame={spritePlante(p).frame} zoom={1} label={p.espece} /> : undefined,
-        coeurs: p ? coeurs(p.etat_sante, e.vision?.score_anomalie, ecarts) : undefined,
+        coeurs: p ? coeurs(p.etat_sante, undefined, ecarts) : undefined,
         corps: (
           <>
             {tuiles.length ? tuiles.map((x) => <Jauge key={`${x.type}${x.emplacement}`} t={x} />) : <p className="opacity-70">pas de mesure récente</p>}

@@ -29,7 +29,7 @@ export function turnsOf(c: ConversationDetail): Turn[] {
   const turns: Turn[] = [];
   const proposals = new Set(c.propositions.map((p) => p.decision_id));
   for (const m of c.messages) {
-    const blocks: ContentBlock[] = typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content;
+    const blocks: ContentBlock[] = typeof m.content === "string" ? [{ type: "text", text: m.content }] : (m.content as ContentBlock[]);
     if (m.role === "user") {
       const text = blocks.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n");
       if (text) turns.push({ role: "user", text });
