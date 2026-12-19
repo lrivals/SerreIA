@@ -4,7 +4,9 @@ Two entry points: `backend.db.session.init_db`, which passes its open connection
 `config.attributes["connection"]`, and the command line (`alembic -c alembic.ini …`), whose
 URL comes from `-x db=<url>`, else from the same source as the application
 (`backend.db.session.db_url`: `SERREIA_DB`, else the PostgreSQL of docker-compose).
-`render_as_batch` lets the revisions alter SQLite tables (copy and move).
+`render_as_batch` lets the revisions alter SQLite tables (copy and move). One transaction per
+revision, on a connection outside any transaction: a revision may need an autocommit block
+(continuous aggregates of 0003, docs/18 D2).
 """
 
 from logging.config import fileConfig
@@ -29,6 +31,7 @@ def run(connection: Connection) -> None:
         render_as_batch=True,
         compare_type=True,
         include_object=include_object,
+        transaction_per_migration=True,
     )
     with context.begin_transaction():
         context.run_migrations()

@@ -38,8 +38,9 @@ def init_db(engine: Engine) -> None:
 
     A database created before Alembic (tables but no `alembic_version`) goes through the
     same path: the initial revision only creates what it lacks (tables, nullable columns,
-    indexes, hypertables) and keeps the data, then the next revisions apply."""
-    with engine.begin() as conn:
+    indexes, hypertables) and keeps the data, then the next revisions apply. The connection
+    is not in a transaction: Alembic opens one per revision (see `env.py`)."""
+    with engine.connect() as conn:
         command.upgrade(alembic_config(conn), "head")
 
 
