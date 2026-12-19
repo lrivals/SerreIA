@@ -13,7 +13,7 @@ from common.mqtt import Actuator, SensorType
 from edge.controller.config import capteur_id
 
 from ..db import models as m
-from ..db.session import utc
+from ..db.session import latest, utc
 from .crud import Disposition, absent, disposition, get, patch, row
 from .deps import Db, Now
 from .reponses import Route
@@ -202,18 +202,35 @@ class ActionneurPatch(BaseModel):
     disposition: Disposition | None = None
 
 
-def _state(s, zone: str, type_: str) -> dict | None:
-    e = s.scalars(
-        select(m.EtatActionneur)
-        .where(m.EtatActionneur.zone == zone, m.EtatActionneur.actionneur == type_)
-        .order_by(m.EtatActionneur.ts.desc())
-        .limit(1)
-    ).first()
+def _state(e: m.EtatActionneur | None) -> dict | None:
     return dict(ts=utc(e.ts), action=e.action, valeur=e.valeur) if e else None
 
 
+def actuator_rows(s, q) -> list[dict]:
+    """The actuators of `q` with their last state, in two queries whatever their number
+    (docs/18 A6)."""
+    return _with_states(s, list(s.scalars(q)))
+
+
 def actuator_row(s, a: m.Actionneur) -> dict:
-    return dict(row(a), etat=_state(s, a.zone_id, a.type))
+    return _with_states(s, [a])[0]
+
+
+def _with_states(s, acts: list[m.Actionneur]) -> list[dict]:
+    if not acts:
+        return []
+    E = m.EtatActionneur
+    states = {
+        (e.zone, e.actionneur): e
+        for e in latest(
+            s,
+            E,
+            [E.zone, E.actionneur],
+            E.zone.in_({a.zone_id for a in acts}),
+            E.actionneur.in_({a.type for a in acts}),
+        )  # fmt: skip
+    }
+    return [dict(row(a), etat=_state(states.get((a.zone_id, a.type)))) for a in acts]
 
 
 @router.get("/actionneurs", response_model=list[rep.Actionneur])
@@ -221,7 +238,7 @@ def list_actionneurs(s: Db, zone: str | None = None) -> list[dict]:
     q = select(m.Actionneur).order_by(m.Actionneur.zone_id, m.Actionneur.id)
     if zone:
         q = q.where(m.Actionneur.zone_id == zone)
-    return [actuator_row(s, a) for a in s.scalars(q)]
+    return actuator_rows(s, q)
 
 
 @router.post("/actionneurs", status_code=201, response_model=rep.Actionneur)

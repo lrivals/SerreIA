@@ -16,7 +16,7 @@ from edge.controller.recipes import Recipe
 
 from ..db import models as m
 from ..db.seed import grid_position, serre_id
-from ..db.session import utc
+from ..db.session import latest, utc
 from .crud import Disposition, absent, disposition, get, in_use, patch, row
 from .deps import Db
 from .reponses import Route
@@ -282,21 +282,29 @@ def zone_plan(zid: str, s: Db) -> dict:
             select(m.CameraRegion).where(m.CameraRegion.camera_id.in_([c.id for c in cameras]))
         )
     )
+    contenants = {
+        c.id: c
+        for c in s.scalars(
+            select(m.Contenant).where(m.Contenant.id.in_({e.contenant_id for e in emps}))
+        )
+    }
+    V = m.VisionResultat
+    visions = {
+        v.emplacement_id: v
+        for v in latest(
+            s, V, [V.emplacement_id], V.emplacement_id.in_(ids), tiebreak=(V.image_id, V.idx)
+        )  # fmt: skip
+    }
     out = []
     for e in emps:
         a = active.get(e.id)
         p = plants.get(a.plante_id) if a else None
-        c = s.get(m.Contenant, e.contenant_id) if e.contenant_id else None
+        c = contenants.get(e.contenant_id)
         devices = sorted(
             {x.materiel or x.id for x in capteurs
              if x.emplacement == e.id or x.id in links.get(e.id, set())}
         )  # fmt: skip
-        v = s.scalars(
-            select(m.VisionResultat)
-            .where(m.VisionResultat.emplacement_id == e.id)
-            .order_by(m.VisionResultat.ts.desc())
-            .limit(1)
-        ).first()
+        v = visions.get(e.id)
         out.append(
             dict(
                 row(e),
