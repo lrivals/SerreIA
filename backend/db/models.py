@@ -411,7 +411,11 @@ class LumiereJour(Base):
 
 class AgentConversation(Base):
     """One conversation with the agent; `messages` is the history in the format of the
-    Claude API (content blocks as returned, thinking included), replayed at each turn."""
+    Claude API (content blocks as returned, thinking included), replayed at each turn.
+    `resume`: summary of the oldest turns once the history is compacted (docs/18 G2),
+    `{texte, identifiants, messages_resumes, compactions, ts}`, put back at the head of
+    `messages` at each call (`backend/agent/compaction.py`); the full exchange stays in
+    `agent_journal`."""
 
     __tablename__ = "agent_conversation"
 
@@ -422,12 +426,13 @@ class AgentConversation(Base):
     modele: Mapped[str] = mapped_column(String(64))
     titre: Mapped[str] = mapped_column(Text, default="")
     messages: Mapped[list] = mapped_column(Json)
+    resume: Mapped[dict | None] = mapped_column(Json)
 
 
 class AgentJournal(Base):
     """Full log of the agent (docs/11 §4.6): messages, tool calls with their arguments and
     results, model and tokens of each API call. `type`: utilisateur | assistant |
-    appel_outil | resultat_outil | erreur."""
+    appel_outil | resultat_outil | compaction | erreur."""
 
     __tablename__ = "agent_journal"
     __table_args__ = (Index("ix_agent_journal_conv_ts", "conversation_id", "ts"),)
