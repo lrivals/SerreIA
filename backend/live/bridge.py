@@ -40,6 +40,12 @@ def event(topic: str, payload: bytes | str) -> dict | None:
     )
 
 
+def sim_arrete(erreur: str | None) -> dict:
+    """Event sent when the simulation thread of `--mqtt sim` died (docs/18 A7), not an MQTT
+    message: on `LiveHub.push` when it happens, then to every client that connects."""
+    return dict(kind="sim_arrete", zone=None, subject=None, payload={"erreur": erreur})
+
+
 class LiveHub:
     def __init__(self):
         self._lock = threading.Lock()
@@ -57,8 +63,11 @@ class LiveHub:
 
     def on_message(self, topic: str, payload: bytes | str) -> None:
         e = event(topic, payload)
-        if e is None:
-            return
+        if e is not None:
+            self.push(e)
+
+    def push(self, e: dict) -> None:
+        """Sends `e` to every client, from any thread."""
         with self._lock:
             clients = list(self._clients)
         for loop, queue in clients:

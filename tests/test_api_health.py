@@ -270,3 +270,53 @@ def test_simulation_in_the_health(tmp_path):
     finally:
         runner.sim.close()
         runner.ingestor.close()
+
+
+def test_dead_simulation_is_reported(tmp_path):
+    """docs/18 A7: a simulation thread that dies puts the health in error, sends `sim_arrete`
+    on the WS (live, then to every new client) and, with `--sim-fatal`, stops the API."""
+    from backend.api.__main__ import fatal_on_stop
+    from backend.api.app import Settings, create_app
+    from backend.api.sim import SimRunner
+
+    from .backend_utils import seeded_db
+
+    _, sessions = seeded_db()
+    runner = SimRunner(sessions, prefill_h=0.0)
+
+    def broken_step():
+        raise RuntimeError("modèle divergent")
+
+    runner.sim.step = broken_step
+    kills = []
+    fatal_on_stop(runner, kill=lambda: kills.append(1))
+    runner.on_stop.insert(0, lambda erreur: 1 / 0)  # a failing callback does not stop the others
+    try:
+        app = create_app(sessions, runner.publisher, clock=runner.clock, sim=runner,
+                         settings=Settings(secret=tmp_path / "k", frontend=None))  # fmt: skip
+        c = TestClient(app)
+        arrete = dict(kind="sim_arrete", zone=None, subject=None,
+                      payload={"erreur": "RuntimeError: modèle divergent"})  # fmt: skip
+        with c.websocket_connect("/ws/live") as ws:
+            runner.start()
+            runner.thread.join(timeout=5)
+            assert ws.receive_json() == arrete
+        assert not runner.en_marche and kills == [1]
+        h = c.get("/api/health")
+        assert h.status_code == 200 and h.json()["ok"] is False
+        assert "simulation arrêtée : RuntimeError: modèle divergent" in h.json()["problemes"]
+        assert h.json()["simulation"]["erreur"] == "RuntimeError: modèle divergent"
+        with c.websocket_connect("/ws/live") as ws:  # came after: told at once
+            assert ws.receive_json() == arrete
+    finally:
+        runner.sim.close()
+        runner.ingestor.close()
+
+
+def test_sim_fatal_needs_the_simulation(monkeypatch):
+    from backend.api.__main__ import main
+
+    monkeypatch.setattr("sys.argv", ["backend.api", "--mqtt", "none", "--sim-fatal"])
+    with pytest.raises(SystemExit) as e:
+        main()
+    assert e.value.code == 2
