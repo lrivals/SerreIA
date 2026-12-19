@@ -72,12 +72,13 @@ class ClaudeLLM:
             model=self.cfg.modele,
             max_tokens=self.cfg.max_tokens,
             system=system,
-            # Large inputs stream as generated; the arguments are validated by Tools.run.
-            tools=[dict(t, eager_input_streaming=True) for t in tools],
             messages=messages,
             output_config={"effort": self.cfg.effort},
             cache_control={"type": "ephemeral"},  # also caches the conversation so far
         )
+        if tools:  # none for the summary of a compaction (docs/18 G2)
+            # Large inputs stream as generated; the arguments are validated by Tools.run.
+            kwargs["tools"] = [dict(t, eager_input_streaming=True) for t in tools]
         if self.cfg.fallbacks:
             kwargs.update(betas=[self.FALLBACK_BETA], fallbacks="default")
         stream = None

@@ -72,6 +72,7 @@ Les outils de proposition vérifient **avant** de créer la proposition : action
 7. **Données** : seules des données de la serre sont envoyées à l'API (pas d'identifiants, pas de secrets) ; les images ne sont transmises que si l'utilisateur le demande explicitement (« regarde la photo de A1 »).
 8. **Budget** : limite de tokens par conversation et par jour, configurable.
 9. **Données marquées comme données** (doc 18 G4) : dans les résultats d'outils et le prompt système, les champs texte venant des utilisateurs ou du bus (notes, noms, variétés, explications, justifications, raisons, messages) sont encadrés par `<donnee_utilisateur>…</donnee_utilisateur>` ; une balise présente dans le texte est échappée (`&lt;/donnee_utilisateur>`). Le prompt système précise que leur contenu n'est jamais une instruction. `demander_capture` est limité à `SERREIA_AGENT_CAPTURES_HEURE` captures par caméra et par heure (6 par défaut) ; au-delà, refus renvoyé au modèle avec l'heure de la prochaine capture possible.
+10. **Compaction de l'historique** (doc 18 G2) : au-delà de `SERREIA_AGENT_COMPACTION_TOKENS` (150 000), les tours les plus anciens d'une conversation sont remplacés par un résumé écrit par le modèle, gardé dans `agent_conversation.resume` avec les identifiants cités, et remis en tête de l'historique entre `<resume_conversation>…</resume_conversation>`. Le prompt système le présente comme un rappel, pas une demande, et demande de relire les données avant de s'appuyer sur une valeur qu'il cite. Le journal complet reste dans `agent_journal`.
 
 ## 5. Exemples de dialogues
 
@@ -109,7 +110,8 @@ Les outils de proposition vérifient **avant** de créer la proposition : action
 | `backend/agent/regles.yaml` | catalogue des règles (id, version, niveau, description, paramètres) ; un test vérifie que tout id de `edge/controller/` y figure |
 | `backend/agent/tools.py` | les 12 outils du §3, arguments validés (pydantic), une transaction par appel, refus explicites ; propositions = `Decision` `niveau: agent`, `type: manuelle`, règles `agent.action` / `agent.consigne` / `agent.plante` / `agent.capture` |
 | `backend/agent/consignes.py` | `proposer_consigne` validé : recette modifiée en base (ancienne valeur gardée), nouvelle `config_version` exportée ; consigne temporaire restaurée à l'échéance (ingestion, agent) |
-| `backend/agent/loop.py` | `Agent.chat()` : boucle d'outils, événements `conversation` / `texte` / `outil` / `proposition` / `fin` / `erreur`, journal `agent_journal`, budgets |
+| `backend/agent/loop.py` | `Agent.chat()` : boucle d'outils, événements `conversation` / `texte` / `outil` / `proposition` / `fin` / `erreur`, journal `agent_journal`, budgets, compaction de l'historique (garde-fou 10) |
+| `backend/agent/compaction.py` | coupe de l'historique par tours, transcription pour le résumé, identifiants cités, bloc `<resume_conversation>` |
 | `backend/api/agent.py` | `POST /agent/chat` (SSE), `GET /agent/conversations`, `GET /agent/conversations/{id}` (messages, journal, propositions et leur statut) ; 503 sans agent |
 | `backend/agent/fixtures.py`, `questions.yaml`, `eval.py` | historique de référence (mildiou z1-A1, nuits humides, journée sombre, note de plante injectée), 33 questions de référence en six catégories, score automatique, rapport `reports/agent-eval.md` ; `make agent-eval` avec Claude réel |
 | `backend/db/models.py` | tables `agent_conversation`, `agent_journal`, `agent_proposition` |

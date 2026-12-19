@@ -36,7 +36,7 @@ class TokensJournal(Sortie):
 
 class EntreeJournal(Sortie):
     ts: Horodatage
-    type: str  # utilisateur | assistant | appel_outil | resultat_outil | erreur
+    type: str  # utilisateur | assistant | appel_outil | resultat_outil | compaction | erreur
     contenu: dict[str, Any]
     modele: str | None
     tokens: TokensJournal

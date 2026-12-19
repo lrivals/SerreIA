@@ -5,7 +5,11 @@
 - `SERREIA_AGENT_TOKENS_CONVERSATION` / `SERREIA_AGENT_TOKENS_JOUR`: budgets, counted on the
   tokens logged in `agent_journal` (input + output, cache included);
 - `SERREIA_AGENT_CAPTURES_HEURE`: captures the agent may ask per camera and per hour
-  (`demander_capture`, docs/18 G4), 6 by default.
+  (`demander_capture`, docs/18 G4), 6 by default;
+- `SERREIA_AGENT_COMPACTION_TOKENS`: size of the history (tokens of input of the last call)
+  past which its oldest turns are replaced by a summary (docs/18 G2), 150 000 by default,
+  0 to never compact; `SERREIA_AGENT_COMPACTION_TOURS`: latest user messages kept as they
+  are, with their answers and tool calls (2 by default).
 """
 
 import os
@@ -34,6 +38,12 @@ class AgentConfig:
     )
     captures_par_heure: int = field(
         default_factory=lambda: _env_int("SERREIA_AGENT_CAPTURES_HEURE", 6)
+    )
+    compaction_tokens: int = field(
+        default_factory=lambda: _env_int("SERREIA_AGENT_COMPACTION_TOKENS", 150_000)
+    )
+    compaction_tours: int = field(
+        default_factory=lambda: _env_int("SERREIA_AGENT_COMPACTION_TOURS", 2)
     )
     expiration_s: float = 7200.0  # a proposal not validated expires (docs/11 §4.5)
     # Actuators without `duree_max_s` (ventilation, LED, heating): longest proposal.

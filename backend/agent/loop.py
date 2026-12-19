@@ -13,6 +13,12 @@ Everything is logged in `agent_journal` (docs/11 §4.6): user message, answers w
 model and the tokens, tool calls with their arguments and results, errors. Budgets
 (docs/11 §4.8) are checked on the logged tokens before each API call. The history is
 saved only at consistent points (no `tool_use` without its result).
+
+Before a new user message, a history past `compaction_tokens` is compacted (docs/18 G2,
+`compaction.py`): its oldest turns are replaced by a summary written by the model, kept in
+`agent_conversation.resume` and logged as `compaction` with its tokens (they count in the
+budgets). If the summary fails, the full history is kept, the failure logged, and the
+message goes on as usual.
 """
 
 import json
@@ -28,10 +34,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from ..db import models as m
 from ..db.session import utc
 from ..traceability import reconcile
+from . import compaction
 from .config import AgentConfig
 from .consignes import restore_expired
 from .llm import AgentIndisponible, Turn
-from .prompts import system_blocks
+from .prompts import RESUME_SYSTEME, system_blocks
 from .tools import ToolResult, Tools, definitions
 
 log = logging.getLogger(__name__)
@@ -102,7 +109,7 @@ class Agent:
                     messages=[],
                 )  # fmt: skip
                 s.add(conv)
-            cid, history = conv.id, list(conv.messages)
+            cid, history, resume = conv.id, list(conv.messages), conv.resume
             tz = s.scalars(select(m.Serre.fuseau)).first() or "UTC"
             self._log(s, cid, "utilisateur", {"texte": message, "utilisateur": utilisateur})
         yield dict(type="conversation", id=cid)
@@ -110,6 +117,7 @@ class Agent:
         from zoneinfo import ZoneInfo
 
         local = now.astimezone(ZoneInfo(tz)).isoformat(timespec="minutes")
+        history, resume = self._compact(cid, history, resume, total)
         history.append({"role": "user", "content": f"[{local}] {message}"})
         self._save(cid, history)
         tools = definitions()
@@ -121,7 +129,8 @@ class Agent:
             with self.sessions.begin() as s:
                 system = system_blocks(s)
             try:
-                turn: Turn = yield from self._stream(system, tools, history)
+                sent = compaction.with_resume(resume, history)
+                turn: Turn = yield from self._stream(system, tools, sent)
             except AgentIndisponible as e:
                 yield self._error(cid, f"agent indisponible : {e}")
                 return
@@ -180,6 +189,89 @@ class Agent:
             self._save(cid, history)
         yield self._error(cid, f"trop d'appels d'outils ({self.cfg.max_tours}) pour un message")
 
+    # --- compaction (docs/18 G2) -----------------------------------------------------------
+
+    def _compact(
+        self, cid: str, history: list[dict], resume: dict | None, total: dict
+    ) -> tuple[list[dict], dict | None]:
+        """The history and summary to go on with: compacted past the threshold, unchanged
+        below it, when nothing is old enough, when the budget is spent or when the summary
+        fails (then logged as `erreur`, the message goes on with the full history)."""
+        if self.cfg.compaction_tokens <= 0:
+            return history, resume
+        size, measure = self._size(cid, history, resume)
+        cut = compaction.cut_index(history, self.cfg.compaction_tours)
+        if size < self.cfg.compaction_tokens or cut == 0 or self._budget(cid):
+            return history, resume
+        old, kept = history[:cut], history[cut:]
+        try:
+            turn = _consume(
+                self.llm.turn(
+                    [{"type": "text", "text": RESUME_SYSTEME}],
+                    [],
+                    compaction.summary_request(resume, old),
+                )
+            )
+            texte = turn.text.strip()
+            if turn.stop_reason == "refusal" or not texte:
+                raise AgentIndisponible(f"résumé vide ({turn.stop_reason})")
+        except Exception as e:
+            if not isinstance(e, AgentIndisponible):
+                log.exception("compaction %s", cid)
+            log.warning("agent %s : compaction impossible : %s", cid, e)
+            with self.sessions.begin() as s:
+                detail = {
+                    "message": f"compaction impossible, historique gardé en entier : {e}",
+                    "compaction": dict(taille=size, mesure=measure, messages=len(old)),
+                }
+                if not isinstance(e, AgentIndisponible):
+                    detail["trace"] = traceback.format_exc()
+                self._log(s, cid, "erreur", detail)  # fmt: skip
+            return history, resume
+        u = turn.usage
+        for k, key in (("entree", "input_tokens"), ("sortie", "output_tokens"),
+                       ("cache_lus", "cache_read_input_tokens"),
+                       ("cache_ecrits", "cache_creation_input_tokens")):  # fmt: skip
+            total[k] += u.get(key, 0)
+        before = list(resume.get("identifiants", [])) if resume else []
+        new = dict(
+            texte=texte,
+            identifiants=sorted(set(before) | set(compaction.identifiers(
+                compaction.transcript(old)))),
+            messages_resumes=len(old) + (resume or {}).get("messages_resumes", 0),
+            compactions=(resume or {}).get("compactions", 0) + 1,
+            ts=utc(self.clock()).isoformat(),
+        )  # fmt: skip
+        kept = compaction.strip_thinking(kept)
+        with self.sessions.begin() as s:
+            conv = s.get(m.AgentConversation, cid)
+            conv.messages, conv.resume = _jsonable(kept), _jsonable(new)
+            conv.ts_maj = utc(self.clock())
+            self._log(s, cid, "compaction",
+                      dict(resume=new, taille=size, mesure=measure, messages_resumes=len(old),
+                           messages_gardes=len(kept), stop_reason=turn.stop_reason),
+                      turn.modele or self.llm.modele, u)  # fmt: skip
+        return kept, new
+
+    def _size(self, cid: str, history: list[dict], resume: dict | None) -> tuple[int, str]:
+        """Tokens of the history: the input and output of the last API call of the
+        conversation as the API counted them (`usage`), or, without any since the last
+        compaction, an estimate (`compaction.estimate_tokens`)."""
+        with self.sessions.begin() as s:
+            last = s.scalars(
+                select(m.AgentJournal)
+                .where(m.AgentJournal.conversation_id == cid,
+                       m.AgentJournal.type.in_(("assistant", "compaction")))
+                .order_by(m.AgentJournal.id.desc())
+                .limit(1)
+            ).first()  # fmt: skip
+            used = 0 if last is None or last.type != "assistant" else sum(
+                (last.tokens_entree, last.tokens_cache_lus, last.tokens_cache_ecrits,
+                 last.tokens_sortie))  # fmt: skip
+        if used:
+            return used, "usage"
+        return compaction.estimate_tokens(resume, history), "estimation"
+
     # --- helpers ---------------------------------------------------------------------------
 
     def _stream(self, system, tools, history):
@@ -237,6 +329,15 @@ class Agent:
         with self.sessions.begin() as s:
             self._log(s, cid, "erreur", {"message": message})
         return dict(type="erreur", message=message)
+
+
+def _consume(gen) -> Turn:
+    """The `Turn` of `llm.turn()`, its text deltas dropped (the summary is not shown)."""
+    while True:
+        try:
+            next(gen)
+        except StopIteration as stop:
+            return stop.value
 
 
 def _jsonable(x):
