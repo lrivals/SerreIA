@@ -9,11 +9,14 @@ on the simulated clock (demo and tests without broker nor Pi). The daily consump
 the current and previous days is recomputed every hour (of simulated time with --sim).
 On a broker, the counters (received, rejected, written, lost, queue) are published every
 `SANTE_S` on `serre/backend-ingestion/sante`, retained: the API shows them (docs/18 A5).
+Settings come from `backend.settings` (docs/18 A4), logged once with the secrets masked;
+with `SERREIA_ENV=prod`, no start on the compose database or (broker) without MQTT account.
 """
 
 import argparse
 import logging
 import signal
+import sys
 import threading
 import time
 from datetime import UTC, datetime, timedelta
@@ -28,6 +31,7 @@ from ..consumption import compute_day
 from ..db.models import Serre
 from ..db.seed import seed
 from ..db.session import init_db, make_engine, make_sessions
+from ..settings import ReglagesInvalides, reglages
 from .mqtt_ingest import Ingestor
 
 log = logging.getLogger("backend.ingestion")
@@ -104,9 +108,11 @@ def run_sim(args, sessions) -> None:
 def run_broker(args, sessions) -> None:
     from edge.publisher import MqttPublisher
 
+    reg = reglages()
     ingestor = Ingestor(sessions)
     ingestor.start()
-    client = MqttPublisher(NODE, args.host, args.port, role="ingestion")
+    client = MqttPublisher(NODE, args.host or reg.mqtt_host, args.port or reg.mqtt_port,
+                           role="ingestion", env=reg.mqtt_env("ingestion"))  # fmt: skip
     ingestor.attach(client)
     job = ConsumptionJob(sessions)
     stop = threading.Event()
@@ -136,8 +142,8 @@ def run_broker(args, sessions) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--db", help="URL SQLAlchemy (défaut : $SERREIA_DB ou le compose)")
-    parser.add_argument("--host", default="localhost")
-    parser.add_argument("--port", type=int, default=1883)
+    parser.add_argument("--host", help="broker MQTT (défaut : $SERREIA_MQTT_HOST, localhost)")
+    parser.add_argument("--port", type=int, help="défaut : $SERREIA_MQTT_PORT, 1883")
     parser.add_argument("--seed-config", type=Path, help="charger ce serre.yaml au démarrage")
     parser.add_argument("--sim", action="store_true", help="simulateur + contrôleur intégrés")
     parser.add_argument("--accel", type=float, default=0.0, help="--sim : facteur (0 : max)")
@@ -149,6 +155,12 @@ def main() -> None:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
+    try:
+        reg = reglages()
+        reg.verifier(db=args.db, mqtt_role=None if args.sim else "ingestion")
+    except ReglagesInvalides as e:
+        sys.exit(f"backend.ingestion : {e}")
+    log.info("réglages : %s", reg.resume(db=args.db))
     engine = make_engine(args.db)
     init_db(engine)
     sessions = make_sessions(engine)

@@ -1,11 +1,10 @@
 """Engine, schema migrations (Alembic) and dialect helpers.
 
-The URL comes from `--db` or the `SERREIA_DB` environment variable; default: the
-PostgreSQL + TimescaleDB of `backend/docker-compose.yml`. SQLite works too (tests, demo
-without Docker): same tables, without hypertables.
+The URL comes from `--db` or the `SERREIA_DB` environment variable (`backend.settings`);
+default: the PostgreSQL + TimescaleDB of `backend/docker-compose.yml`. SQLite works too
+(tests, demo without Docker): same tables, without hypertables.
 """
 
-import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -15,12 +14,14 @@ from sqlalchemy import Connection, Engine, Table, and_, create_engine, func, sel
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-DEFAULT_URL = "postgresql+psycopg://serreia:serreia@localhost:5432/serreia"
+from ..settings import DEFAULT_DB, reglages
+
+DEFAULT_URL = DEFAULT_DB
 MIGRATIONS = Path(__file__).with_name("migrations")
 
 
 def db_url(url: str | None = None) -> str:
-    return url or os.environ.get("SERREIA_DB", DEFAULT_URL)
+    return url or reglages().db
 
 
 def make_engine(url: str | None = None) -> Engine:
