@@ -78,6 +78,7 @@ def _zone(zs: ZoneState) -> dict:
         "episodes": {k: [_t(e.vu), e.image_id] for k, e in zs.episodes.items()},
         "first_tick": _t(zs.first_tick),
         "heating_cut": zs.heating_cut,
+        "t_limite": zs.t_limite,
         "dli": zs.dli,
         "dli_day": zs.dli_day.isoformat() if isinstance(zs.dli_day, date) else None,
         "last_lux": None if zs._last_lux is None else [_t(zs._last_lux[0]), zs._last_lux[1]],
@@ -99,6 +100,7 @@ def _unzone(name: str, raw: dict) -> ZoneState:
     zs.episodes = {k: Episode(_dt(vu), img) for k, (vu, img) in raw["episodes"].items()}
     zs.first_tick = _dt(raw["first_tick"])
     zs.heating_cut = bool(raw["heating_cut"])
+    zs.t_limite = raw.get("t_limite")  # absent from a state saved before docs/18 S4
     zs.dli = float(raw["dli"])
     zs.dli_day = date.fromisoformat(raw["dli_day"]) if raw["dli_day"] else None
     last = raw["last_lux"]

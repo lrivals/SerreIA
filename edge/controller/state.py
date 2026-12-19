@@ -90,6 +90,7 @@ class ZoneState:
     episodes: dict[str, Episode] = field(default_factory=dict)  # see `follow`
     first_tick: datetime | None = None  # first time the safety level watched the zone
     heating_cut: bool = False  # heating cut on a muted temperature, until it comes back
+    t_limite: str | None = None  # "min" / "max": T° safety alert held (hysteresis)
     dli: float = 0.0  # mol/m², measured light of the current local day
     dli_day: object = None
     _last_lux: tuple[datetime, float] | None = None
