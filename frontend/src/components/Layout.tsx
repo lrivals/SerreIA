@@ -71,7 +71,12 @@ export function Layout({ children }: { children: ReactNode }) {
         </nav>
       </aside>
       {menu && (
-        <div className="fixed inset-0 z-20 bg-black/30 md:hidden" onClick={() => setMenu(false)} />
+        <button
+          type="button"
+          aria-label="Fermer le menu"
+          className="fixed inset-0 z-20 cursor-default bg-black/30 md:hidden"
+          onClick={() => setMenu(false)}
+        />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-12 items-center justify-between gap-2 border-b bg-card px-4">
@@ -230,6 +235,9 @@ function LoginDialog({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
+            // Dans la boîte de connexion qui vient d'être ouverte, l'utilisateur est prérempli :
+            // le focus va directement au mot de passe.
+            // eslint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
           />
         </Field>

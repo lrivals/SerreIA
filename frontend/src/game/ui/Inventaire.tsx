@@ -135,7 +135,6 @@ export function Inventaire({
             key={k}
             role="tab"
             aria-selected={famille === k}
-            aria-pressed={famille === k}
             className="px-btn !px-1.5 !py-1 !text-[8px]"
             onClick={() => setFamille(k)}
           >

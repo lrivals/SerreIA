@@ -99,6 +99,8 @@ function Jeu({
   };
 
   // --- data: live actuator states, replay overrides ----------------------------------
+  const cleActifs = rejeu.actifs && [...rejeu.actifs].join();
+  const clePas = rejeu.etat.actif && Math.floor(rejeu.etat.t / 900_000);
   const donnees: Donnees | null = useMemo(() => {
     const d = source.donnees;
     if (!d) return null;
@@ -125,14 +127,10 @@ function Jeu({
       : d.tableaux;
     const noeuds = d.noeuds.map((n) => (noeudsLive[n.id] ? { ...n, status: noeudsLive[n.id] } : n));
     return { ...d, actionneurs, tableaux, noeuds };
+    // Recalcul seulement quand les actionneurs actifs changent ou par pas de 15 min en rejeu,
+    // pas à chaque image du curseur (`rejeu` est un nouvel objet à chaque rendu).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    source.donnees,
-    etatsLive,
-    noeudsLive,
-    rejeu.actifs && [...rejeu.actifs].join(),
-    rejeu.etat.actif && Math.floor(rejeu.etat.t / 900_000),
-  ]);
+  }, [source.donnees, etatsLive, noeudsLive, cleActifs, clePas]);
 
   const monde = useMemo(() => (donnees ? construireMonde(donnees) : null), [donnees]);
   useEffect(() => {

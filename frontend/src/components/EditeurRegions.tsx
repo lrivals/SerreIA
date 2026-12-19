@@ -98,7 +98,7 @@ export function EditeurRegions({
             {camera.derniere_image && !imgFailed ? (
               <img
                 src={imageUrl(camera.derniere_image.image_id)}
-                alt="dernière image"
+                alt={`Dernière vue de ${camera.id}`}
                 className="pointer-events-none block w-full"
                 draggable={false}
                 onError={() => setImgFailed(true)}

@@ -77,6 +77,8 @@ export function CarteProposition({
                 placeholder="motif (optionnel)"
                 value={motif}
                 onChange={(e) => setMotif(e.target.value)}
+                // Champ révélé par le clic sur « Rejeter » : le focus le suit.
+                // eslint-disable-next-line jsx-a11y/no-autofocus
                 autoFocus
               />
               <Button
