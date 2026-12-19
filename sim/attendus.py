@@ -14,6 +14,8 @@
          regle: climat.humidite.ventilation,    # …when this rule switched the second one on
          sauf_hr: 90}                           # …and the air is below this humidity
       - {nom: pas de rafale, de: J0 12:10, a: J0 12:15, commandes_max: 12, fenetre_s: 60}
+      - {nom: ventilation à fond, zone: z1, actionneur: ventilo, de: J0 12:00, a: J0 18:00,
+         toujours: {action: pwm, valeur: 100}}  # real state all the window long (valeur: min)
     degrade:     # degraded mode of an actuator node (sim/nodes.py), fault from `de` to `a`
       - {nom: repli, noeud: esp32-04, de: J0 12:00, a: J0 12:10,
          entree_s: [120, 140],    # entered between 120 and 140 s after `de`, stayed until `a`
@@ -142,6 +144,8 @@ def check_limits(e: dict, bus: Bus, debut: datetime, fin: datetime) -> str | Non
             return f"{worst} commandes en {span:g} s > {e['commandes_max']} ({at:%d %H:%M})"
         return None
     zone, regle = e["zone"], e.get("regle")
+    if "toujours" in e:
+        return _always(e, bus, de or debut, a or fin)
     if "demarrages_h" in e:
         starts = [
             r[0] for r in bus.runs(zone, e["actionneur"], fin)
@@ -167,6 +171,26 @@ def check_limits(e: dict, bus: Bus, debut: datetime, fin: datetime) -> str | Non
                 if sum(v < e["sauf_hr"] for v in hr) <= 1:
                     continue
             return f"{first} et {second} ensemble {both:.0f} s ({start:%d %H:%M})"
+    return None
+
+
+def _always(e: dict, bus: Bus, de: datetime, a: datetime) -> str | None:
+    """The real state (`etat/`) of the actuator is `toujours` ({action, valeur}) from `de`
+    to `a`: the last state before `de` and every change inside the window."""
+    want = e["toujours"]
+    states = [s for z, act, s in bus.states if (z, act) == (e["zone"], e["actionneur"])]
+    before = [s for s in states if s.ts <= de]
+    seen = [before[-1]] if before else []
+    seen += [s for s in states if de < s.ts < a]
+    if not seen:
+        return f"aucun état de {e['actionneur']} avant {de:%d %H:%M}"
+    for s in seen:
+        ok = s.action == want.get("action", s.action)
+        if want.get("valeur") is not None:
+            ok = ok and s.valeur is not None and s.valeur >= want["valeur"]
+        if not ok:
+            got = s.action + (f" {s.valeur:g}" if s.valeur is not None else "")
+            return f"{e['actionneur']} {got} à {max(s.ts, de):%d %H:%M:%S}"
     return None
 
 

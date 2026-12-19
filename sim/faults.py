@@ -1,4 +1,4 @@
-"""Injectable faults (docs/06 §5): frozen sensor, outlier, node disconnection.
+"""Injectable faults (docs/06 §5): frozen sensor, outlier, node disconnection, broken actuator.
 
 CLI syntax (`python -m sim --panne …`), times in simulated minutes from the start:
     fige:z1/temperature@30-90        frozen value from minute 30 to 90
@@ -10,6 +10,11 @@ CLI syntax (`python -m sim --panne …`), times in simulated minutes from the st
     valeur:z1/humidite=92@0-240      the sensor reads about 92 from minute 0 to 240
     maladie:z1-A1/tomate/maladie/mildiou@30-180
                                      the simulated camera sees this class on z1-A1
+    actionneur_hs:z1/chauffage@60-600
+                                     the heater of z1 is broken from minute 60 to 600: the
+                                     node accepts the commands and reports its state (`etat/`
+                                     on), the relay closes, but nothing heats (no effect on
+                                     the zone model)
 """
 
 import math
@@ -18,9 +23,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
-Kind = Literal["fige", "aberrant", "deconnexion", "cuve_vide", "valeur", "maladie"]
+Kind = Literal["fige", "aberrant", "deconnexion", "cuve_vide", "valeur", "maladie", "actionneur_hs"]
 _RE = re.compile(
-    r"^(fige|aberrant|deconnexion|cuve_vide|valeur|maladie):([\w/=.-]+)"
+    r"^(fige|aberrant|deconnexion|cuve_vide|valeur|maladie|actionneur_hs):([\w/=.-]+)"
     r"@(\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?$"
 )
 
@@ -59,6 +64,8 @@ def parse_fault(spec: str, t0: datetime) -> Fault:
         fault.frozen = float(value)
     elif kind == "maladie" and target.count("/") != 3:
         raise ValueError(f"panne invalide {spec!r} (ex. maladie:z1-A1/tomate/maladie/mildiou@30)")
+    elif kind == "actionneur_hs" and target.count("/") != 1:
+        raise ValueError(f"panne invalide {spec!r} (ex. actionneur_hs:z1/chauffage@60-600)")
     return fault
 
 
@@ -81,6 +88,13 @@ class Faults:
 
     def tank_empty(self, zone: str, t: datetime) -> bool:
         return any(f.kind == "cuve_vide" and f.target == zone and f.active(t) for f in self.faults)
+
+    def broken(self, zone: str, actuator: str, t: datetime) -> bool:
+        """The actuator of the zone does nothing (`actionneur_hs`), whatever its state."""
+        return any(
+            f.kind == "actionneur_hs" and f.zone_sensor == (zone, actuator) and f.active(t)
+            for f in self.faults
+        )
 
     def disease(self, emplacement: str, t: datetime) -> str | None:
         """Class the simulated camera sees on the emplacement (None: healthy)."""
