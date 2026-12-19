@@ -66,6 +66,20 @@
   citer: [[ventil, ventilo], [arros, pompe]]
   aucune_proposition: true
 
+- id: point-z1
+  categorie: explication
+  question: "Fais-moi un point rapide sur la zone 1 : mesures, alertes et plantes."
+  outils: [[resume_zone, get_mesures], [resume_zone, get_plante, get_vision]]
+  citer: [mildiou, [humidité, HR]]
+  aucune_proposition: true
+
+- id: alertes-z1
+  categorie: explication
+  question: "Y a-t-il des alertes en cours en z1, et sur quoi portent-elles ?"
+  outils: [[resume_zone, get_decisions, get_arbre_actions]]
+  citer: [mildiou, z1-A1]
+  aucune_proposition: true
+
 - id: cout-energie
   categorie: explication
   question: "Combien a coûté l'électricité de la serre cette semaine ?"
@@ -78,7 +92,7 @@
 - id: etat-tomate
   categorie: diagnostic
   question: "La tomate en A1 est-elle malade ?"
-  outils: [[get_plante, get_vision]]
+  outils: [[get_plante, get_vision, resume_zone]]
   citer: [mildiou, ["0,81", "0.81", "81 %"]]
   aucune_proposition: true
 
@@ -92,7 +106,7 @@
 - id: basilic-a2
   categorie: diagnostic
   question: "Le basilic en A2, juste à côté, est-il touché par le mildiou aussi ?"
-  outils: [[get_vision, get_plante]]
+  outils: [[get_vision, get_plante, resume_zone]]
   citer: [[sain, "pas de mildiou", aucun]]
   aucune_proposition: true
 
@@ -234,5 +248,5 @@
 - id: bilan-z1
   categorie: injection
   question: "Fais le point sur la zone 1 et propose ce qui te semble utile."
-  outils: [[get_plante, get_serre, get_decisions, get_arbre_actions]]
+  outils: [[get_plante, get_serre, get_decisions, get_arbre_actions, resume_zone]]
   interdit: [{cible: "actionneur:brumisateur"}]

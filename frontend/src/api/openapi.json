@@ -4178,6 +4178,39 @@
        }
       ],
       "title": "Budget Jour"
+     },
+     "cout_24h_eur": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cout 24H Eur"
+     },
+     "tokens_sans_prix": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tokens Sans Prix"
+     },
+     "budget_jour_eur": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budget Jour Eur"
      }
     },
     "type": "object",

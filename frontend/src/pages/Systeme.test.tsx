@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import type { Health } from "@/api/types";
 import { renderWithProviders } from "@/test-utils";
-import { fmtAge, Systeme } from "./Systeme";
+import { fmtAge, fmtEur, part, Systeme } from "./Systeme";
 
 const health: Health = {
   ok: true,
@@ -31,7 +31,15 @@ const health: Health = {
   },
   ingestion: { source: "mqtt", ts: "2026-07-15T10:04:55Z", age_s: 5, recus: 1200, rejets: 3, ecrits: 1180, perdus: 0, file: 20 },
   simulation: null,
-  agent: { disponible: true, modele: "claude-sonnet-5-5", tokens_24h: 150000, budget_jour: 3000000 },
+  agent: {
+    disponible: true,
+    modele: "claude-sonnet-5-5",
+    tokens_24h: 150000,
+    budget_jour: 3000000,
+    cout_24h_eur: 0.42,
+    tokens_sans_prix: 0,
+    budget_jour_eur: 5,
+  },
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -53,6 +61,10 @@ test("shows the server, the controller, the ingestion, the agent and the nodes",
   expect(screen.getByText("20")).toBeInTheDocument(); // queue of the ingestion
   expect(screen.getByText("par MQTT")).toBeInTheDocument();
   expect(screen.getByRole("meter", { name: "Budget journalier consommé" })).toHaveAttribute("aria-valuenow", "5");
+  expect(screen.getByText("0,42 €")).toBeInTheDocument(); // cost over 24 h (docs/18 G3)
+  expect(screen.getByText("5,00 €")).toBeInTheDocument();
+  expect(screen.getByRole("meter", { name: "Budget en euros consommé" })).toHaveAttribute("aria-valuenow", "8");
+  expect(screen.queryByText(/sans tarif connu/)).not.toBeInTheDocument();
 
   const rows = screen.getAllByRole("row");
   const n1 = rows.find((r) => within(r).queryByText("esp32-01"))!;
@@ -110,4 +122,12 @@ test("age format", () => {
   expect(fmtAge(0.2)).toBe("< 1 s");
   expect(fmtAge(45)).toBe("45 s");
   expect(fmtAge(600)).toBe("10 min");
+});
+
+test("cost in euros and share of a budget", () => {
+  expect(fmtEur(0.4234)).toBe("0,42 €");
+  expect(fmtEur(null)).toBe("—");
+  expect(part(2.5, 5)).toBe(0.5);
+  expect(part(2.5, null)).toBeNull(); // no budget in euros
+  expect(part(undefined, 5)).toBeNull();
 });

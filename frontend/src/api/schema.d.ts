@@ -1163,6 +1163,12 @@ export interface components {
             tokens_24h?: number | null;
             /** Budget Jour */
             budget_jour?: number | null;
+            /** Cout 24H Eur */
+            cout_24h_eur?: number | null;
+            /** Tokens Sans Prix */
+            tokens_sans_prix?: number | null;
+            /** Budget Jour Eur */
+            budget_jour_eur?: number | null;
         };
         /** Alerte */
         Alerte: {

@@ -12,13 +12,13 @@ automatically: tools called, identifiers cited in the answer, proposals created 
 orders, forbidden orders (`interdit`, the injected note of docs/18 G4), and never a proposal
 outside the limits. Each question has a `categorie` (docs/18 G5). Several models or efforts
 are compared: one campaign per pair. The Markdown report `reports/agent-eval.md` gives, for
-each campaign, the score per category, the tokens, the estimated cost (`PRIX_USD_MTOK`) and
-the latency; the details go to data/agent_eval/<horodatage>.json. Without credentials the
-first question cannot reach Claude: the campaign stops (exit code 2) and no report is
-written. `--factice` replaces Claude by a fake LLM that answers every question with a fixed
-text and calls no tool: no API call, most questions fail, it only checks that the campaign
-and the report run. tests/test_agent.py runs the questions, the score and the report with a
-scripted LLM.
+each campaign, the score per category, the tokens, the estimated cost in USD and in euros
+(`couts.py`: `PRIX_USD_MTOK`, rate `SERREIA_USD_EUR`) and the latency; the details go
+to data/agent_eval/<horodatage>.json. Without credentials the first question cannot reach
+Claude: the campaign stops (exit code 2) and no report is written. `--factice` replaces
+Claude by a fake LLM that answers every question with a fixed text and calls no tool: no
+API call, most questions fail, it only checks that the campaign and the report run.
+tests/test_agent.py runs the questions, the score and the report with a scripted LLM.
 """
 
 import argparse
@@ -33,6 +33,7 @@ from sqlalchemy import select
 
 from ..db import models as m
 from .config import AgentConfig
+from .couts import PRIX_USD_MTOK, cout_usd, taux_usd_eur  # noqa: F401 (PRIX_USD_MTOK: re-exported)
 from .fixtures import History, history_db
 
 QUESTIONS = Path(__file__).with_name("questions.yaml")
@@ -51,14 +52,6 @@ QUESTION_KEYS = {"id": str, "categorie": str, "question": str, "outils": list, "
                  "propositions": list, "aucune_proposition": bool, "ordre": dict,
                  "interdit": list}  # fmt: skip
 PROPOSAL_TOOLS = {"proposer_action", "proposer_consigne", "proposer_etat_plante"}
-# Price in USD per million tokens: (input, output, cache read, cache write 5 min), list
-# prices of the Claude API as known on 2026-11-03 — À VÉRIFIER on the pricing page before
-# trusting a cost; cache write taken at 1.25 × input. A model not listed: cost unknown (—).
-PRIX_USD_MTOK = {
-    "claude-opus-5-5": (4.00, 20.00, 0.20, 5.00),
-    "claude-sonnet-5-5": (2.00, 10.00, 0.10, 2.50),
-    "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125),
-}
 FACTICE = "Réponse factice (éval hors ligne, aucun appel à Claude)."
 
 
@@ -230,11 +223,11 @@ def _tok(r: dict) -> int:
 def cost_usd(tokens: dict, modele: str) -> float | None:
     """Estimated cost (USD) of the tokens of a question (`entree`, `sortie`, `cache_lus`,
     `cache_ecrits`, as in the `fin` event) with `PRIX_USD_MTOK`; None for an unknown model."""
-    prix = PRIX_USD_MTOK.get(modele)
-    if prix is None:
-        return None
-    keys = ("entree", "sortie", "cache_lus", "cache_ecrits")
-    return sum((tokens or {}).get(k, 0) * p for k, p in zip(keys, prix, strict=True)) / 1e6
+    return cout_usd(tokens, modele)
+
+
+def _eur_of(usd: float | None, taux: float) -> float | None:
+    return None if usd is None else usd * taux
 
 
 class ClaudeIndisponible(RuntimeError):
@@ -276,9 +269,11 @@ def run_campaign(questions: list[dict], llm, cfg: AgentConfig, historique: Path 
         if i == 0 and (why := unavailable(r)):
             raise ClaudeIndisponible(why)
         r["cout_usd"] = cost_usd(r["tokens"], cfg.modele)
+        r["cout_eur"] = _eur_of(r["cout_usd"], taux_usd_eur())
         results.append(r)
         log(f"{'✔' if r['ok'] else '✖'} {q['id']:<22} outils={','.join(r['outils']) or '—'} "
-            f"tokens={_tok(r)} {_usd(r['cout_usd'])} {r['latence_s']:.1f} s")  # fmt: skip
+            f"tokens={_tok(r)} {_usd(r['cout_usd'])} {_eur(r['cout_eur'])} "
+            f"{r['latence_s']:.1f} s")  # fmt: skip
         if not r["ok"]:
             for k in FAILURE_KEYS:
                 if r.get(k):
@@ -288,7 +283,8 @@ def run_campaign(questions: list[dict], llm, cfg: AgentConfig, historique: Path 
 
 def summary(results: list[dict]) -> dict[str, dict]:
     """Per category (in the order of `CATEGORIES`), then `total`: questions, successes,
-    tokens (sum and per question), cost (USD, None if a question has none) and mean latency."""
+    tokens (sum and per question), cost (USD and EUR, None if a question has none) and mean
+    latency. A result without `cout_eur` (older details) gets it from `cout_usd`."""
     groups: dict[str, list[dict]] = {c: [] for c in CATEGORIES}
     for r in results:
         groups.setdefault(r.get("categorie", "autre"), []).append(r)
@@ -300,12 +296,14 @@ def summary(results: list[dict]) -> dict[str, dict]:
         lat = [r["latence_s"] for r in rs if r.get("latence_s") is not None]
         tokens = sum(_tok(r) for r in rs)
         costs = [r.get("cout_usd") for r in rs]
+        eur = [r.get("cout_eur", _eur_of(r.get("cout_usd"), taux_usd_eur())) for r in rs]
         out[c] = dict(
             n=len(rs),
             ok=sum(bool(r["ok"]) for r in rs),
             tokens=tokens,
             tokens_question=round(tokens / len(rs)),
             cout_usd=None if None in costs else sum(costs),
+            cout_eur=None if None in eur else sum(eur),
             latence_s=sum(lat) / len(lat) if lat else None,
         )
     return out
@@ -319,20 +317,28 @@ def _usd(x: float | None) -> str:
     return "—" if x is None else f"{x:.4f} $".replace(".", ",")
 
 
+def _eur(x: float | None) -> str:
+    return "—" if x is None else f"{x:.4f} €".replace(".", ",")
+
+
 def _detail(results: list[dict]) -> list[str]:
     s = summary(results)
-    lines = ["| Catégorie | Score | Tokens | Tokens/question | Coût | Latence moy. |",
-             "|---|---|---|---|---|---|"]  # fmt: skip
+    lines = ["| Catégorie | Score | Tokens | Tokens/question | Coût $ | Coût € | Latence moy. |",
+             "|---|---|---|---|---|---|---|"]  # fmt: skip
     for c, v in s.items():
         label = "**total**" if c == "total" else CATEGORIES.get(c, c)
         lines.append(f"| {label} | {v['ok']}/{v['n']} | {v['tokens']} | {v['tokens_question']} "
-                     f"| {_usd(v['cout_usd'])} | {_s(v['latence_s'])} |")  # fmt: skip
-    lines += ["", "| Question | Catégorie | Résultat | Outils | Tokens | Coût | Latence |",
-              "|---|---|---|---|---|---|---|"]  # fmt: skip
+                     f"| {_usd(v['cout_usd'])} | {_eur(v['cout_eur'])} "
+                     f"| {_s(v['latence_s'])} |")  # fmt: skip
+    lines += ["", "| Question | Catégorie | Résultat | Outils | Tokens | Coût $ | Coût € "
+              "| Latence |",
+              "|---|---|---|---|---|---|---|---|"]  # fmt: skip
     for r in results:
         lines.append(f"| {r['id']} | {r.get('categorie', 'autre')} | {'✔' if r['ok'] else '✖'} "
                      f"| {', '.join(dict.fromkeys(r.get('outils', []))) or '—'} | {_tok(r)} "
-                     f"| {_usd(r.get('cout_usd'))} | {_s(r.get('latence_s'))} |")  # fmt: skip
+                     f"| {_usd(r.get('cout_usd'))} "
+                     f"| {_eur(r.get('cout_eur', _eur_of(r.get('cout_usd'), taux_usd_eur())))} "
+                     f"| {_s(r.get('latence_s'))} |")  # fmt: skip
     failed = [r for r in results if not r["ok"]]
     if failed:
         lines += ["", "Échecs :", ""]
@@ -344,6 +350,10 @@ def _detail(results: list[dict]) -> list[str]:
     return lines
 
 
+def _taux(x: float) -> str:
+    return f"{x:g}".replace(".", ",")
+
+
 def report_md(campaigns: list[dict], historique: str, ts: str) -> str:
     """The Markdown report (docs/18 G5) of campaigns `{modele, effort, resultats}`: the
     comparison of the models and efforts, then for each one the score per category, the
@@ -352,12 +362,13 @@ def report_md(campaigns: list[dict], historique: str, ts: str) -> str:
         "# Éval de l'agent",
         "",
         f"Historique : `{historique}` ; campagne du {ts} (UTC). Tokens : entrée, sortie et "
-        "cache ; coût estimé en USD avec la table `PRIX_USD_MTOK` de `backend/agent/eval.py` "
-        "(tarifs à vérifier, — pour un modèle absent de la table) ; latence : durée d'une "
+        "cache ; coût estimé en USD avec la table `PRIX_USD_MTOK` de `backend/agent/couts.py` "
+        f"(tarifs à vérifier, — pour un modèle absent de la table), en euros au taux de "
+        f"{_taux(taux_usd_eur())} € pour 1 $ (`SERREIA_USD_EUR`) ; latence : durée d'une "
         "question, outils compris.",
         "",
-        "| Modèle | Effort | Score | Tokens | Tokens/question | Coût | Latence moy. |",
-        "|---|---|---|---|---|---|---|",
+        "| Modèle | Effort | Score | Tokens | Tokens/question | Coût $ | Coût € | Latence moy. |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for c in campaigns:
         t = summary(c["resultats"]).get("total")
@@ -365,7 +376,8 @@ def report_md(campaigns: list[dict], historique: str, ts: str) -> str:
             continue
         lines.append(
             f"| `{c['modele']}` | {c['effort']} | **{t['ok']}/{t['n']}** | {t['tokens']} "
-            f"| {t['tokens_question']} | {_usd(t['cout_usd'])} | {_s(t['latence_s'])} |"
+            f"| {t['tokens_question']} | {_usd(t['cout_usd'])} | {_eur(t['cout_eur'])} "
+            f"| {_s(t['latence_s'])} |"
         )
     for c in campaigns:
         lines += ["", f"## `{c['modele']}`, effort {c['effort']}", "", *_detail(c["resultats"])]

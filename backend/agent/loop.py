@@ -11,7 +11,8 @@
 
 Everything is logged in `agent_journal` (docs/11 §4.6): user message, answers with the
 model and the tokens, tool calls with their arguments and results, errors. Budgets
-(docs/11 §4.8) are checked on the logged tokens before each API call. The history is
+(docs/11 §4.8) are checked on the logged tokens before each API call: tokens per
+conversation and over 24 h, and euros over 24 h (docs/18 G3, `couts.py`). The history is
 saved only at consistent points (no `tool_use` without its result).
 
 Before a new user message, a history past `compaction_tokens` is compacted (docs/18 G2,
@@ -37,6 +38,7 @@ from ..traceability import reconcile
 from . import compaction
 from .config import AgentConfig
 from .consignes import restore_expired
+from .couts import cout_journal
 from .llm import AgentIndisponible, Turn
 from .prompts import RESUME_SYSTEME, system_blocks
 from .tools import ToolResult, Tools, definitions
@@ -297,10 +299,20 @@ class Agent:
                     m.AgentJournal.ts >= now - timedelta(hours=24)
                 )
             )
+            eur = (
+                cout_journal(s, now - timedelta(hours=24))["eur"]
+                if self.cfg.budget_eur_jour > 0
+                else 0.0
+            )
         if conv >= self.cfg.tokens_conversation:
             return f"budget de la conversation atteint ({conv} tokens) : en ouvrir une nouvelle"
         if day >= self.cfg.tokens_jour:
             return f"budget journalier de l'agent atteint ({day} tokens sur 24 h)"
+        if self.cfg.budget_eur_jour > 0 and eur >= self.cfg.budget_eur_jour:
+            return (
+                f"budget journalier de l'agent atteint ({_eur(eur)} sur 24 h, "
+                f"budget {_eur(self.cfg.budget_eur_jour)})"
+            )
         return None
 
     def _log(self, s: Session, cid: str, type_: str, contenu: dict, modele=None, usage=None):
@@ -329,6 +341,10 @@ class Agent:
         with self.sessions.begin() as s:
             self._log(s, cid, "erreur", {"message": message})
         return dict(type="erreur", message=message)
+
+
+def _eur(x: float) -> str:
+    return f"{x:.2f} €".replace(".", ",")
 
 
 def _consume(gen) -> Turn:
