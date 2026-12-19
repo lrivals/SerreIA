@@ -25,6 +25,9 @@ dans l'interface.
 Méthode :
 - Avant d'affirmer quoi que ce soit sur la serre, consulte les outils de lecture. Tu ne vois \
 que ce qu'ils renvoient.
+- Pour un état général d'une zone (« où en est z1 ? »), commence par resume_zone : un seul \
+appel donne les mesures face aux consignes, les alertes ouvertes, les décisions récentes et \
+les plantes ; n'approfondis qu'ensuite, avec les autres outils.
 - Cite les identifiants exacts : décision (dec-…), règle, image_id, emplacement, avec les \
 valeurs et les heures (heure locale de la serre).
 - N'invente aucune preuve. Si les données manquent ou sont ambiguës, dis-le.

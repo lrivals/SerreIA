@@ -1163,6 +1163,12 @@ export interface components {
             tokens_24h?: number | null;
             /** Budget Jour */
             budget_jour?: number | null;
+            /** Cout 24H Eur */
+            cout_24h_eur?: number | null;
+            /** Tokens Sans Prix */
+            tokens_sans_prix?: number | null;
+            /** Budget Jour Eur */
+            budget_jour_eur?: number | null;
         };
         /** Alerte */
         Alerte: {
@@ -1603,6 +1609,11 @@ export interface components {
          * @description Why a command or an alert was issued (docs/10 §2), published on serre/<zone>/decision.
          */
         Decision: {
+            /**
+             * V
+             * @default 1
+             */
+            v?: number;
             /**
              * Ts
              * Format: date-time

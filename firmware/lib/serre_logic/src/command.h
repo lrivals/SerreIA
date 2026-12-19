@@ -12,7 +12,10 @@
 //     démarrer un actionneur des minutes plus tard. Sans `ts`, ou tant que l'heure NTP du
 //     nœud n'est pas synchronisée, la commande n'est pas jugée (rien à comparer) ; un `off`
 //     n'est jamais périmé : couper est toujours sûr. Un `ts` illisible rend la commande
-//     invalide.
+//     invalide ;
+//   - une commande d'une version de contrat inconnue (`v` différent de kContractVersion,
+//     docs/18 M1) est refusée ; sans `v`, c'est une commande v1.
+// Les actionneurs et la version viennent de contract.h, généré depuis common/mqtt.
 #pragma once
 
 #include <ArduinoJson.h>
@@ -20,6 +23,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+
+#include "contract.h"
 
 namespace serre {
 
@@ -35,7 +40,15 @@ struct Command {
   int64_t ts = kNoTs;   // `ts` en secondes Unix (UTC)
 };
 
-enum class Verdict { Ok, Invalid, PumpWithoutDuration, PumpTooLong, TankEmpty, Stale };
+enum class Verdict {
+  Ok,
+  Invalid,
+  PumpWithoutDuration,
+  PumpTooLong,
+  TankEmpty,
+  Stale,
+  UnknownVersion
+};
 
 inline const char* verdictText(Verdict v) {
   switch (v) {
@@ -45,28 +58,25 @@ inline const char* verdictText(Verdict v) {
     case Verdict::PumpTooLong: return "duree_s au-dela du maximum";
     case Verdict::TankEmpty: return "cuve vide";
     case Verdict::Stale: return "perimee";
+    case Verdict::UnknownVersion: return "version de contrat inconnue";
   }
   return "?";
 }
 
 inline bool isPump(const char* type) { return std::strncmp(type, "pompe_", 6) == 0; }
 
-// Pompes doseuses de la solution nutritive (Actuator.is_dosing de common/mqtt/topics.py).
+// Pompes doseuses de la solution nutritive (kDosingActuators de contract.h).
 inline bool isDosing(const char* type) {
-  return std::strcmp(type, "pompe_ph_down") == 0 || std::strcmp(type, "pompe_nutri_a") == 0 ||
-         std::strcmp(type, "pompe_nutri_b") == 0;
+  for (const char* d : kDosingActuators) {
+    if (std::strcmp(type, d) == 0) return true;
+  }
+  return false;
 }
 
 // Durée max d'une commande de pompe selon son type.
 inline float pumpLimitS(const char* type, float maxPumpS, float maxDoseS) {
   return isDosing(type) ? maxDoseS : maxPumpS;
 }
-
-// Les actionneurs du contrat (Actuator de common/mqtt/topics.py).
-constexpr const char* kActuators[] = {
-    "pompe_nutri", "pompe_ph_down", "pompe_nutri_a", "pompe_nutri_b",
-    "ventilo",     "led",           "brumisateur",   "chauffage",
-};
 
 // Jours depuis le 1970-01-01 du calendrier grégorien (algorithme de H. Hinnant).
 inline int64_t daysFromCivil(int y, int m, int d) {
@@ -130,6 +140,9 @@ inline bool parseIsoUtc(const char* s, int64_t& out) {
 inline Verdict parseCommand(const char* json, size_t len, Command& out) {
   JsonDocument doc;
   if (deserializeJson(doc, json, len)) return Verdict::Invalid;
+  if (!doc["v"].isNull() && (!doc["v"].is<int>() || doc["v"].as<int>() != kContractVersion)) {
+    return Verdict::UnknownVersion;
+  }
   const char* action = doc["action"] | "";
   if (std::strcmp(action, "off") == 0) {
     out.action = Action::Off;

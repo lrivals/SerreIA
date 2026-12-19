@@ -2,9 +2,9 @@
 
 - `GET /api/health`: database reachable, MQTT broker connected, age of the last message of
   every node, the controller (status and counters), the ingestion (queue, `perdus`), the
-  simulation thread and the token budget of the agent. 200 when the database answers (with
-  `ok` false and the `problemes` when something else is wrong), 503 when it does not. Behind
-  the authentication of the API, like any other route (docs/18 A2).
+  simulation thread and the budgets of the agent (tokens, euros, docs/18 G3). 200 when the
+  database answers (with `ok` false and the `problemes` when something else is wrong), 503
+  when it does not. Behind the authentication of the API, like any other route (docs/18 A2).
 - `GET /healthz`: the database only, no detail, no token: systemd, edge/deploy.sh.
 - `GET /metrics`: text format of Prometheus, written by hand: the same figures, and the
   count and total duration of the requests per route template. No token from the machine
@@ -34,6 +34,7 @@ from starlette.datastructures import MutableHeaders
 
 from common.mqtt import SANTE_SUBSCRIPTION, Sante, decode, parse_topic
 
+from ..agent.couts import cout_journal
 from ..db import models as m
 from ..db.session import utc
 from .deps import user
@@ -191,6 +192,11 @@ class AgentSante(BaseModel):
     modele: str | None = None
     tokens_24h: int | None = None  # logged in agent_journal (input + output, cache included)
     budget_jour: int | None = None
+    # Cost of the logged tokens over 24 h (docs/18 G3, backend/agent/couts.py); models
+    # without a price leave their tokens out of it (`tokens_sans_prix`).
+    cout_24h_eur: float | None = None
+    tokens_sans_prix: int | None = None
+    budget_jour_eur: float | None = None  # None: no budget in euros
 
 
 class Health(BaseModel):
@@ -264,12 +270,13 @@ def collect(app) -> Health:
     now = app.state.clock()
     problemes: list[str] = []
     noeuds: list[NoeudSante] = []
-    tokens = None
+    tokens = cout = None
     try:
         with app.state.sessions() as s:
             s.execute(text("SELECT 1"))
             noeuds = _noeuds(s, now)
             tokens = _tokens_24h(s, now)
+            cout = cout_journal(s, now - timedelta(hours=24))
         base = BaseSante(ok=True)
     except Exception as e:  # any driver error: the database is unreachable
         base = BaseSante(ok=False, erreur=f"{type(e).__name__}: {str(e).splitlines()[0][:200]}")
@@ -324,6 +331,9 @@ def collect(app) -> Health:
         modele=getattr(getattr(agent, "llm", None), "modele", None),
         tokens_24h=tokens,
         budget_jour=getattr(cfg, "tokens_jour", None),
+        cout_24h_eur=round(cout["eur"], 4) if cout else None,
+        tokens_sans_prix=cout["tokens_sans_prix"] if cout else None,
+        budget_jour_eur=(getattr(cfg, "budget_eur_jour", 0) or None),
     )
     return Health(ok=not problemes, problemes=problemes, maintenant=now, base=base,
                   broker=broker, noeuds=noeuds, controleur=controleur, ingestion=ingestion,
@@ -416,6 +426,10 @@ def render_metrics(h: Health, stats: HttpStats) -> str:
              h.agent.tokens_24h)  # fmt: skip
     p.metric("serreia_agent_budget_jour", "gauge", "Budget journalier de l'agent (tokens).",
              h.agent.budget_jour)  # fmt: skip
+    p.metric("serreia_agent_cout_24h_euros", "gauge", "Coût estimé de l'agent sur 24 h (€).",
+             h.agent.cout_24h_eur)  # fmt: skip
+    p.metric("serreia_agent_budget_jour_euros", "gauge",
+             "Budget journalier de l'agent (€).", h.agent.budget_jour_eur)  # fmt: skip
     with stats.lock:
         requetes = sorted(stats.requetes.items())
         durees = sorted((k, tuple(v)) for k, v in stats.durees.items())

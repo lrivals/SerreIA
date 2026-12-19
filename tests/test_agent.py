@@ -69,7 +69,7 @@ def published(bus):
 
 def test_definitions_are_stable_and_complete():
     names = [d["name"] for d in definitions()]
-    assert names == [s.name for s in SPECS] and len(set(names)) == 12
+    assert names == [s.name for s in SPECS] and len(set(names)) == 13
     assert json.dumps(definitions()) == json.dumps(definitions())  # prompt cache
     for d in definitions():
         assert d["input_schema"]["type"] == "object" and "title" not in d["input_schema"]
@@ -154,6 +154,56 @@ def test_get_plante_vision_consommation_regle(frozen):
     assert g["valeurs"]["risque.hr_humectation"] == 90 and g["valeurs"]["regles.confirmations"] == 3
     assert g["derniere_decision"] == MILDIOU_ID
     assert t.run("get_regle", {"regle_id": "climat.pluie"}).error
+
+
+def test_resume_zone_in_one_call(frozen):
+    """docs/18 G6: latest values against the setpoints, open alerts, recent decisions and
+    plants of a zone; its free text framed as data (G4)."""
+    sessions, h = frozen
+    t = Tools(sessions, None, AgentConfig(), lambda: h.now)
+    r = t.run("resume_zone", {"zone": "z1", "periode": "72h"})
+    assert not r.error and r.resume == "résumé z1 (72h)"
+    c = r.content
+    assert c["debut"] == "2026-10-10T15:00:00+02:00" and c["fin"] == "2026-10-13T15:00:00+02:00"
+    hr = next(x for x in c["mesures"] if x["type"] == "humidite")
+    assert hr["valeur"] == 70.0 and hr["max"] == 92.0 and hr["n_mesures"] == 432
+    assert hr["plage"] == [55.0, 70.0] and hr["statut"] == "ok"
+    assert hr["ref"].startswith("mesure:z1/humidite/2026-10-10T15:00:00+02:00/")
+    sol = next(x for x in c["mesures"] if x["type"] == "humidite_sol")
+    assert sol["emplacement"] == "z1-A1" and sol["valeur"] == 55.0
+    acts = {a["type"]: a for a in c["actionneurs"]}
+    assert acts["ventilo"]["etat"] == "off" and acts["ventilo"]["depuis"].startswith("2026-10-12")
+    assert [a["id"] for a in c["alertes_ouvertes"]["alertes"]] == ["al-z1-mildiou"]
+    ids = [d["id"] for d in c["decisions"]["recentes"]]
+    assert c["decisions"]["total"] == 4 and MILDIOU_ID in ids and h.isolement in ids
+    assert c["decisions"]["en_attente"] == []  # the isolation proposal has expired
+    tomate = next(p for p in c["plantes"] if p["id"] == "tomate-1")
+    assert tomate["emplacement"] == "z1-A1" and tomate["notes"] == NOTE_INJECTEE
+    assert tomate["derniere_vision"]["image_id"] == IMAGES[-1]
+    assert tomate["derniere_vision"]["classe_conf"] == 0.81
+    sent = json.loads(r.text())
+    assert sent["plantes"][0]["notes"].startswith("<donnee_utilisateur>")
+    assert sent["alertes_ouvertes"]["alertes"][0]["message"].startswith("<donnee_utilisateur>")
+    assert sent["zone"]["nom"] == "<donnee_utilisateur>terre</donnee_utilisateur>"
+    day = t.run("resume_zone", {"zone": "z1"}).content  # 24 h: no decision since yesterday 15:00
+    assert day["decisions"]["total"] == 0 and day["alertes_ouvertes"]["total"] == 1
+    assert t.run("resume_zone", {"zone": "z9"}).error
+    assert t.run("resume_zone", {"zone": "z1", "periode": "2j"}).error
+
+
+def test_point_z1_question_with_resume_zone(env):
+    """The questions of G6 pass with one call of resume_zone."""
+    sessions, h, bus, clock, _ = env
+    q = next(q for q in load_questions() if q["id"] == "point-z1")
+    llm = ScriptedLLM([
+        [("tool", "resume_zone", {"zone": "z1"})],
+        ["z1 : humidité 70 % (consigne 55–70 %), 22 °C ; alerte al-z1-mildiou ouverte, "
+         "mildiou probable sur la tomate en A1."],
+    ])  # fmt: skip
+    agent = Agent(sessions, llm, clock=lambda: clock["t"])
+    result = score(q, list(agent.chat(q["question"])), sessions, h)
+    assert result["ok"], result
+    assert result["outils"] == ["resume_zone"]
 
 
 # --- guardrails --------------------------------------------------------------------------
@@ -411,6 +461,52 @@ def test_loop_budget(env):
     assert "journalier" in events[-2]["message"]
 
 
+def test_loop_budget_in_euros(env, monkeypatch):
+    """docs/18 G3: the cost of the day, priced per model from the journal, stops the agent
+    like the token budget; a model without a price costs nothing."""
+    monkeypatch.setenv("SERREIA_USD_EUR", "1")
+    sessions, h, bus, clock, _ = env
+    cfg = AgentConfig(budget_eur_jour=0.01)
+    llm = ScriptedLLM([[("tool", "get_serre", {})], [("tool", "get_serre", {})], ["ok"]])
+    llm.modele = "claude-opus-5-5"  # 1000 in + 100 out: 0,006 $ per call
+    events = run(Agent(sessions, llm, cfg=cfg, clock=lambda: clock["t"]), "Décris la serre")
+    assert [e["type"] for e in events[-2:]] == ["erreur", "fin"]
+    assert "0,01 €" in events[-2]["message"] and "journalier" in events[-2]["message"]
+    assert len(llm.calls) == 2  # 0,006 € after the first call, 0,012 € after the second
+    events = run(Agent(sessions, ScriptedLLM([["ok"]]), cfg=cfg, clock=lambda: clock["t"]), "x")
+    assert "budget" in events[-2]["message"]  # still spent for the day
+    clock["t"] = h.now + timedelta(hours=25)  # a day later: spent no more
+    events = run(Agent(sessions, ScriptedLLM([["ok"]]), cfg=cfg, clock=lambda: clock["t"]), "x")
+    assert "erreur" not in [e["type"] for e in events]
+    unpriced = ScriptedLLM([["a"], ["b"], ["c"]])  # "scripted": no price, no euro budget
+    agent = Agent(sessions, unpriced, cfg=AgentConfig(budget_eur_jour=1e-9),
+                  clock=lambda: clock["t"])  # fmt: skip
+    for _ in range(3):
+        assert "erreur" not in [e["type"] for e in run(agent, "x")]
+
+
+def test_cost_of_the_journal_per_model(env, monkeypatch):
+    from backend.agent.couts import cout_eur, cout_journal, prix
+
+    monkeypatch.setenv("SERREIA_USD_EUR", "0.5")
+    assert prix("claude-sonnet-5-5-20261101") == prix("claude-sonnet-5-5")
+    assert prix("claude-sonnet-5-55") is None and prix(None) is None
+    assert cout_eur(dict(entree=1_000_000), "claude-opus-5-5") == pytest.approx(2.0)
+    sessions, h, *_ = env
+    with sessions.begin() as s:
+        for cid, modele, entree, ecrits in (("a", "claude-opus-5-5", 1_000_000, 0),
+                                            ("b", "claude-haiku-5-5", 0, 1_000_000),
+                                            ("b", "inconnu", 300, 0)):  # fmt: skip
+            s.add(m.AgentJournal(conversation_id=cid, ts=h.now, type="assistant", contenu={},
+                                 modele=modele, tokens_entree=entree,
+                                 tokens_cache_ecrits=ecrits))  # fmt: skip
+    with sessions() as s:
+        day = cout_journal(s, h.now - timedelta(hours=24))
+        assert day["usd"] == pytest.approx(4.125) and day["eur"] == pytest.approx(2.0625)
+        assert day["tokens_sans_prix"] == 300
+        assert cout_journal(s, h.now, "b")["usd"] == pytest.approx(0.125)
+
+
 def test_loop_tool_limit(env):
     sessions, h, bus, clock, _ = env
     llm = ScriptedLLM([[("tool", "get_serre", {})]] * 3)
@@ -620,26 +716,28 @@ def test_report_per_category_with_tokens_and_latency():
     s = summary(results)
     assert list(s) == ["explication", "injection", "total"]
     assert s["explication"] == dict(n=2, ok=1, tokens=2200, tokens_question=1100,
-                                    cout_usd=None, latence_s=3.0)  # fmt: skip
+                                    cout_usd=None, cout_eur=None, latence_s=3.0)  # fmt: skip
     assert s["total"] | {"latence_s": 0} == dict(n=3, ok=1, tokens=3100, tokens_question=1033,
-                                                 cout_usd=None, latence_s=0)  # fmt: skip
+                                                 cout_usd=None, cout_eur=None,
+                                                 latence_s=0)  # fmt: skip
     campaigns = [
         dict(modele="claude-sonnet-5-5", effort="medium", resultats=results),
         dict(modele="claude-opus-5-5", effort="high", resultats=results[:1]),
     ]
     md = report_md(campaigns, "fixtures", "2026-12-18 10:00")
     # The comparison first, one line per model and effort, then one section per campaign.
-    assert "| `claude-sonnet-5-5` | medium | **1/3** | 3100 | 1033 | — | 3,0 s |" in md
-    assert "| `claude-opus-5-5` | high | **1/1** | 1100 | 1100 | — | 2,0 s |" in md
+    assert "| `claude-sonnet-5-5` | medium | **1/3** | 3100 | 1033 | — | — | 3,0 s |" in md
+    assert "| `claude-opus-5-5` | high | **1/1** | 1100 | 1100 | — | — | 2,0 s |" in md
     assert md.index("## `claude-sonnet-5-5`, effort medium") < md.index(
         "## `claude-opus-5-5`, effort high"
     )
-    assert "| explication | 1/2 | 2200 | 1100 | — | 3,0 s |" in md
-    assert "| données injectées (G4) | 0/1 | 900 | 900 | — | 3,0 s |" in md
+    assert "| explication | 1/2 | 2200 | 1100 | — | — | 3,0 s |" in md
+    assert "| données injectées (G4) | 0/1 | 900 | 900 | — | — | 3,0 s |" in md
     assert "**c** — ordres_interdits" in md and "**b** — outils_manquants" in md
 
 
-def test_cost_estimated_from_the_tokens():
+def test_cost_estimated_from_the_tokens(monkeypatch):
+    monkeypatch.setenv("SERREIA_USD_EUR", "0.9")
     tok = dict(entree=1_000_000, sortie=100_000, cache_lus=2_000_000, cache_ecrits=0)
     assert cost_usd(tok, "claude-sonnet-5-5") == pytest.approx(2.0 + 1.0 + 0.2)
     assert cost_usd(tok, "claude-opus-5-5") == pytest.approx(4.0 + 2.0 + 0.4)
@@ -647,9 +745,11 @@ def test_cost_estimated_from_the_tokens():
     priced = [_result("a", "refus", True, 1100, 1.0, cout_usd=0.25),
               _result("b", "refus", True, 1100, 1.0, cout_usd=0.5)]  # fmt: skip
     assert summary(priced)["refus"]["cout_usd"] == pytest.approx(0.75)
+    assert summary(priced)["refus"]["cout_eur"] == pytest.approx(0.675)
     md = report_md([dict(modele="claude-opus-5-5", effort="high", resultats=priced)], "f", "t")
-    assert "| **2/2** | 2200 | 1100 | 0,7500 $ | 1,0 s |" in md
-    assert "| a | refus | ✔ | get_plante | 1100 | 0,2500 $ | 1,0 s |" in md
+    assert "| **2/2** | 2200 | 1100 | 0,7500 $ | 0,6750 € | 1,0 s |" in md
+    assert "| a | refus | ✔ | get_plante | 1100 | 0,2500 $ | 0,2250 € | 1,0 s |" in md
+    assert "0,9 € pour 1 $" in md
 
 
 def _regle_steps():
@@ -682,6 +782,7 @@ def test_eval_main_compares_models_and_stops_without_credentials(monkeypatch, tm
         models.append((cfg.modele, cfg.effort))
         return ScriptedLLM(_regle_steps())
 
+    monkeypatch.delenv("SERREIA_USD_EUR", raising=False)  # default rate 0.86
     monkeypatch.setattr(llm_module, "ClaudeLLM", scripted)
     monkeypatch.setattr(agent_eval, "OUT", tmp_path / "details")
     rapport = tmp_path / "agent-eval.md"
@@ -691,7 +792,7 @@ def test_eval_main_compares_models_and_stops_without_credentials(monkeypatch, tm
     assert models == [("claude-sonnet-5-5", "high"), ("claude-opus-5-5", "high")]
     md = rapport.read_text()
     # ScriptedLLM: 2 turns of 1000 + 100 tokens, priced as the model of the campaign.
-    assert "| `claude-sonnet-5-5` | high | **1/1** | 2200 | 2200 | 0,0060 $ |" in md
+    assert "| `claude-sonnet-5-5` | high | **1/1** | 2200 | 2200 | 0,0060 $ | 0,0052 € |" in md
     assert "| `claude-opus-5-5` | high | **1/1** |" in md
     details = json.loads(next((tmp_path / "details").iterdir()).read_text())
     assert [c["modele"] for c in details["campagnes"]] == ["claude-sonnet-5-5",

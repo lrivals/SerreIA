@@ -3,7 +3,15 @@
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from .topics import CAPTURE, Actuator, TopicKind, parse_topic
 
@@ -12,10 +20,37 @@ Confidence = Annotated[float, Field(ge=0.0, le=1.0)]
 Unit = Annotated[float, Field(ge=0.0, le=1.0)]
 
 
+# Version of the payloads (docs/18 M1). Every message carries `v`; a payload without it is a
+# v1 one (published before the field existed). A version not listed here is refused by
+# `decode` with a `ContractVersionError`, logged with its topic by the ingestion and the
+# controller. The firmware publishes the same number (`kContractVersion`, generated in
+# firmware/lib/serre_logic/src/contract.h by tools/gen_firmware_tables.py).
+CONTRACT_VERSION = 1
+KNOWN_VERSIONS = frozenset({1})
+
+
+class ContractVersionError(ValueError):
+    """Payload of a contract version this code does not know (newer publisher)."""
+
+    def __init__(self, version: object, topic: str | None = None):
+        self.version, self.topic = version, topic
+        where = f" sur {topic}" if topic else ""
+        known = ", ".join(str(v) for v in sorted(KNOWN_VERSIONS))
+        super().__init__(f"version de contrat inconnue v={version!r}{where} (connues : {known})")
+
+
 class _Message(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    v: Annotated[int, Field(strict=True)] = CONTRACT_VERSION
     ts: AwareDatetime
+
+    @field_validator("v")
+    @classmethod
+    def _known_version(cls, v: int) -> int:
+        if v not in KNOWN_VERSIONS:
+            raise ContractVersionError(v)
+        return v
 
 
 Qualite = Literal["ok", "suspect", "erreur"]
@@ -284,15 +319,25 @@ def encode(message: _Message | NodeStatus) -> bytes:
 
 
 def decode(topic: str, payload: bytes | str) -> _Message | NodeStatus:
-    """Validate a payload against the schema implied by its topic."""
+    """Validate a payload against the schema implied by its topic.
+
+    `ContractVersionError` (a ValueError) for an unknown `v`, before any other error."""
     parsed = parse_topic(topic)
     if isinstance(payload, bytes):
         payload = payload.decode()
     if parsed.kind is TopicKind.STATUS:
         return _check_status(payload)
     if parsed.kind is TopicKind.CMD and parsed.subject == CAPTURE:
-        return CaptureRequest.model_validate_json(payload)
-    message = _SCHEMAS[parsed.kind].model_validate_json(payload)
+        schema: type[_Message] = CaptureRequest
+    else:
+        schema = _SCHEMAS[parsed.kind]
+    try:
+        message = schema.model_validate_json(payload)
+    except ValidationError as e:
+        for err in e.errors():
+            if err["loc"] == ("v",) and err["type"] == "value_error":
+                raise ContractVersionError(err["input"], topic) from None
+        raise
     if isinstance(message, Command):
         message.validate_for(parsed.subject)
     return message
@@ -305,10 +350,13 @@ def _check_status(status: str) -> NodeStatus:
 
 
 __all__ = [
+    "CONTRACT_VERSION",
+    "KNOWN_VERSIONS",
     "ActuatorState",
     "Alert",
     "CaptureRequest",
     "Command",
+    "ContractVersionError",
     "Decision",
     "Detection",
     "NodeStatus",

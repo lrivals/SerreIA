@@ -116,6 +116,7 @@ void cutExpired(void*) {
 
 void publishState(const Output& o) {
   JsonDocument doc;
+  doc["v"] = serre::kContractVersion;
   doc["ts"] = node.isoNow();
   const bool pwm = o.cmd.action == serre::Action::Pwm;
   doc["action"] = o.cmd.action == serre::Action::Off ? "off" : (pwm ? "pwm" : "on");

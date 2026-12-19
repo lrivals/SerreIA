@@ -5,6 +5,7 @@
 #include <esp_task_wdt.h>
 #include <time.h>
 
+#include "contract.h"
 #include "node_config.h"
 #include "ranges.h"
 #include "secrets.h"
@@ -141,6 +142,7 @@ bool Node::publishReading(const char* type, float value, const char* emplacement
   const SensorRange* range = findRange(type);
   if (range == nullptr || isnan(value) || !timeValid() || !mqtt_.connected()) return false;
   JsonDocument doc;
+  doc["v"] = kContractVersion;
   doc["ts"] = isoNow();
   doc["noeud"] = id_;
   const float scale = powf(10.0f, decimals);

@@ -6,7 +6,9 @@ the limit, setpoint outside the safety limits, invented reference…) comes back
 explicit tool error, so that the LLM rephrases, and creates nothing (docs/11 §4).
 
 - Reading: `get_serre`, `get_plante`, `get_mesures`, `get_vision`, `get_decisions`,
-  `get_arbre_actions`, `get_consommation`, `get_regle`.
+  `get_arbre_actions`, `get_consommation`, `get_regle`; `resume_zone` (docs/18 G6) gives in
+  one call the latest values of a zone against its setpoints, its open alerts, its recent
+  decisions and the state of its plants, to save turns on the most frequent questions.
 - Data, not instructions (docs/18 G4): the free text written by users or received from the
   bus (plant notes, names, explanations, messages…) goes to the model framed by
   `<donnee_utilisateur>…</donnee_utilisateur>` (`mark_data`); the system prompt says that it
@@ -67,6 +69,8 @@ CATALOGUE = Path(__file__).with_name("regles.yaml")
 REGLES_YAML = ROOT / "edge/controller/regles.yaml"
 MAX_DECISIONS = 30
 MAX_VISION = 60
+MAX_RESUME = 10  # resume_zone: alerts and recent decisions given in full
+PERIODES = {"6h": 6, "24h": 24, "72h": 72, "7j": 168}  # resume_zone: hours
 # Recipe values the agent may change: ranges [min, max] or single values.
 RANGES = ("temperature.jour", "temperature.nuit", "humidite", "ph", "ec", "humidite_sol")
 SCALARS = ("co2_max", "dli_cible", "photoperiode_h")
@@ -139,6 +143,13 @@ class DecisionsArgs(_Args):
     type: Literal["routine", "exceptionnelle", "securite", "manuelle"] | None = None
     statut: str | None = Field(None, description="proposee, executee, terminee, expiree…")
     regle: str | None = Field(None, description="id de règle, ex. maladie.mildiou.ventilation")
+
+
+class ResumeZoneArgs(_Args):
+    zone: Zone
+    periode: Literal["6h", "24h", "72h", "7j"] = Field(
+        "24h", description="fenêtre des statistiques de mesures et des décisions récentes"
+    )
 
 
 class ArbreArgs(_Args):
@@ -237,6 +248,13 @@ SPECS = [
              ConsommationArgs),
     ToolSpec("get_regle", "Description d'une règle du contrôleur, sa version et ses seuils "
              "courants.", RegleArgs),
+    ToolSpec("resume_zone", "Point sur une zone en un appel : dernière valeur de chaque mesure "
+             "face à la consigne (statut ok / attention / alerte) avec min, max, moyenne et "
+             "`ref` sur la période, état des actionneurs, alertes ouvertes, décisions "
+             "récentes et propositions en attente, plantes avec leur état de santé et leur "
+             "dernière classification. À appeler d'abord pour un état général ; détails "
+             "ensuite avec get_mesures, get_decisions, get_plante, get_vision.",
+             ResumeZoneArgs),
     ToolSpec("proposer_action", "Propose une commande d'actionneur (validation par "
              "l'utilisateur, puis safety.py). Durée obligatoire sauf off, bornée par la "
              "durée max de l'actionneur.", ActionArgs, True),
@@ -617,6 +635,114 @@ class _Ctx:
             derniere_decision=recent[0].id if recent else None,
         )
         return ToolResult(out, resume=f"règle {a.regle_id}")
+
+    def resume_zone(self, a: ResumeZoneArgs) -> ToolResult:
+        """docs/18 G6: what get_mesures, get_decisions, get_plante and the dashboard give,
+        in one compact result; the free text is framed by `ToolResult.text` (G4)."""
+        from ..api.mesures import is_day, target, tile_status, zone_setpoints_db
+
+        z = self.zone(a.zone)
+        reconcile(self.s, self.now)
+        fin = self.now
+        debut = fin - timedelta(hours=PERIODES[a.periode])
+        sp = zone_setpoints_db(self.s, z.id)
+        jour = is_day(z, sp, fin, self.serre.fuseau)
+        mesures = []
+        for x in agg_series(self.s, z.id, [t.value for t in SensorType], debut, fin,
+                            AGREGATS["moy_1h"], 2):  # fmt: skip
+            q = select(m.Mesure).where(
+                m.Mesure.zone == z.id, m.Mesure.type == x.type, m.Mesure.ts >= debut,
+                m.Mesure.ts < fin, m.Mesure.qualite != "erreur",
+                m.Mesure.emplacement == x.emplacement if x.emplacement
+                else m.Mesure.emplacement.is_(None),
+            )  # fmt: skip
+            last = self.s.scalars(q.order_by(m.Mesure.ts.desc()).limit(1)).first()
+            if last is None:
+                continue
+            plage = target(sp, x.type, jour)
+            mesures.append(
+                dict(type=x.type, emplacement=x.emplacement, valeur=last.valeur,
+                     unite=last.unite, ts=self.t(last.ts),
+                     plage=list(plage) if plage else None,
+                     statut=tile_status(last.valeur, plage), min=_r(x.min), max=_r(x.max),
+                     moyenne=_r(x.moyenne), n_mesures=x.n,
+                     ref=f"mesure:{z.id}/{x.type}/{self.t(debut)}/{self.t(fin)}")
+            )  # fmt: skip
+        actionneurs = []
+        for act in self.s.scalars(
+            select(m.Actionneur).where(m.Actionneur.zone_id == z.id).order_by(m.Actionneur.type)
+        ):
+            e = self.s.scalars(
+                select(m.EtatActionneur)
+                .where(m.EtatActionneur.zone == z.id, m.EtatActionneur.actionneur == act.type,
+                       m.EtatActionneur.ts <= fin)
+                .order_by(m.EtatActionneur.ts.desc())
+                .limit(1)
+            ).first()  # fmt: skip
+            actionneurs.append(
+                dict(type=act.type, id=act.id, etat=e.action if e else None,
+                     valeur=e.valeur if e else None, depuis=self.t(e.ts) if e else None)
+            )  # fmt: skip
+        open_alerts = select(m.Alerte).where(m.Alerte.zone == z.id, m.Alerte.acquittee.is_(False))
+        n_alerts = self.s.scalar(select(func.count()).select_from(open_alerts.subquery()))
+        alertes = [
+            dict(id=x.id, ts=self.t(x.ts), niveau=x.niveau, message=x.message, source=x.source)
+            for x in self.s.scalars(open_alerts.order_by(m.Alerte.ts.desc()).limit(MAX_RESUME))
+        ]  # fmt: skip
+        recent = select(m.Decision).where(
+            m.Decision.zone == z.id, m.Decision.ts >= debut, m.Decision.ts < fin
+        )
+        n_decisions = self.s.scalar(select(func.count()).select_from(recent.subquery()))
+        decisions = [
+            self._decision(d, False)
+            for d in self.s.scalars(recent.order_by(m.Decision.ts.desc()).limit(MAX_RESUME))
+        ]
+        attente = [
+            self._decision(d, False)
+            for d in self.s.scalars(
+                select(m.Decision)
+                .where(m.Decision.zone == z.id, m.Decision.statut == "proposee")
+                .order_by(m.Decision.ts.desc())
+            )
+        ]
+        plantes = []
+        for e in self.s.scalars(
+            select(m.Emplacement).where(m.Emplacement.zone_id == z.id).order_by(m.Emplacement.id)
+        ):
+            p = self.current_plant(e.id)
+            if p is None:
+                continue
+            v = self.s.scalars(
+                select(m.VisionResultat)
+                .where(m.VisionResultat.emplacement_id == e.id, m.VisionResultat.ts <= fin)
+                .order_by(m.VisionResultat.ts.desc())
+                .limit(1)
+            ).first()
+            plantes.append(
+                dict(emplacement=e.id, id=p.id, espece=p.espece, variete=p.variete,
+                     stade=p.stade, etat_sante=p.etat_sante, prioritaire=p.prioritaire,
+                     notes=p.notes,
+                     derniere_vision=dict(ts=self.t(v.ts), image_id=v.image_id,
+                                          classe=v.classe, classe_conf=round(v.classe_conf, 3),
+                                          sante=v.sante,
+                                          score_anomalie=round(v.score_anomalie, 3),
+                                          surface_verte_px=v.surface_verte_px)
+                     if v else None)
+            )  # fmt: skip
+        out = dict(
+            zone=dict(id=z.id, nom=z.nom),
+            debut=self.t(debut),
+            fin=self.t(fin),
+            jour=jour,
+            mesures=mesures,
+            actionneurs=actionneurs,
+            alertes_ouvertes=dict(total=n_alerts, alertes=alertes),
+            decisions=dict(total=n_decisions, recentes=decisions, en_attente=attente),
+            plantes=plantes,
+        )
+        if n_alerts > MAX_RESUME or n_decisions > MAX_RESUME:
+            out["note"] = f"{MAX_RESUME} plus récentes : le reste avec get_decisions"
+        return ToolResult(out, resume=f"résumé {z.id} ({a.periode})")
 
     # --- proposals ---------------------------------------------------------------------
 
