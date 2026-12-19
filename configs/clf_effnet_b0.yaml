@@ -12,6 +12,7 @@ data:
 
 augment:
   level: strong                   # eval | light | strong
+  grey_card: 0.3                  # balance des blancs « carte grise » simulée (docs/18 V9)
   background:
     enabled: true
     dir: data/backgrounds

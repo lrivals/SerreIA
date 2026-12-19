@@ -227,7 +227,7 @@ def run(
     val_loader = make_loader(val_df, labels, cfg, train=False)
 
     # Per-pixel augmentations and normalization by batch on the device (docs/03 §3.1).
-    augment = BatchAugment(cfg["augment"]["level"]).to(device)
+    augment = BatchAugment(cfg["augment"]["level"], cfg["augment"].get("grey_card", 0.3)).to(device)
     model = build_model(cfg, labels.sizes()).to(device, memory_format=torch.channels_last)
     torch.backends.cudnn.benchmark = device.type == "cuda"  # fixed input size
     o, t = cfg["optim"], cfg["train"]

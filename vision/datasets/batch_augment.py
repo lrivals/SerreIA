@@ -57,6 +57,29 @@ def led_tint(x: torch.Tensor) -> torch.Tensor:
     return (x * gains).clamp(0, 1)
 
 
+def grey_card_wb(
+    x: torch.Tensor,
+    cast: tuple[float, float] = (0.6, 1.5),
+    err: float = 0.03,
+    max_gain: float = 3.0,
+) -> torch.Tensor:
+    """Simulated grey card (docs/18 V9): what the camera_service makes of a scene under a
+    coloured light. Random RGB gains in `cast` (the light), clipped like a saturated sensor,
+    then the correction of `edge.vision.preprocess.gray_card_wb` estimated on a grey card
+    with a relative error `err` per channel (card mean measured on a noisy, small patch),
+    its gains clipped to [1/max_gain, max_gain]. What remains is the error of the deployed
+    correction: a small residual cast, and coloured highlights where a channel saturated."""
+    n = len(x)
+    gains = torch.empty(n, 3, 1, 1, device=x.device).uniform_(*cast)
+    shot = (x * gains).clamp(0, 1)
+    measured = gains * (1 + err * torch.randn(n, 3, 1, 1, device=x.device))
+    measured = measured.clamp_min(1e-3)
+    fix = (measured.mean(1, keepdim=True) / measured).clamp(1 / max_gain, max_gain)
+    # Keep the card's luminance, as gray_card_wb does: the light's intensity stays a cast of
+    # brightness only, learned through color_jitter.
+    return (shot * fix).clamp(0, 1)
+
+
 def random_gamma(x: torch.Tensor) -> torch.Tensor:
     return x.clamp_min(1e-6) ** _u(len(x), 0.7, 1.5, x)
 
@@ -146,19 +169,23 @@ class BatchAugment(nn.Module):
     """uint8 (n, 3, H, W) batch -> normalized float32, on the batch's device.
 
     level "strong": the per-pixel ops of docs/03 §3.1, in this order: ColorJitter (p 0.8),
-    LED tint (0.3), gamma (0.3), motion or gaussian blur (0.3), ISO noise (0.3), JPEG 30-90
-    (0.5), CoarseDropout (0.3). "light" and "eval": normalization only.
+    LED tint (0.3), simulated grey card white balance (`grey_card`, 0.3 by default, docs/18
+    V9), gamma (0.3), motion or gaussian blur (0.3), ISO noise (0.3), JPEG 30-90 (0.5),
+    CoarseDropout (0.3). "light" and "eval": normalization only.
     """
 
-    def __init__(self, level: str = "eval"):
+    def __init__(self, level: str = "eval", grey_card: float = 0.3):
         super().__init__()
         self.strong = level == "strong"
+        if not 0 <= grey_card <= 1:
+            raise ValueError(f"probabilité grey_card hors de [0, 1] : {grey_card}")
+        self.grey_card = grey_card
         self.register_buffer("mean", torch.tensor(MEAN).view(1, 3, 1, 1), persistent=False)
         self.register_buffer("std", torch.tensor(STD).view(1, 3, 1, 1), persistent=False)
 
     def _strong(self, x: torch.Tensor) -> torch.Tensor:
-        for op, p in ((color_jitter, 0.8), (led_tint, 0.3), (random_gamma, 0.3), (blur, 0.3),
-                      (iso_noise, 0.3)):  # fmt: skip
+        for op, p in ((color_jitter, 0.8), (led_tint, 0.3), (grey_card_wb, self.grey_card),
+                      (random_gamma, 0.3), (blur, 0.3), (iso_noise, 0.3)):  # fmt: skip
             g = _gate(x, p)
             x = torch.lerp(x, op(x), g)
         x = jpeg(x, _gate(x, 0.5))

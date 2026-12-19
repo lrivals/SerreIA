@@ -501,8 +501,9 @@ Q1 précède toute installation en serre réelle. Q2 précède l'essai de 7 jour
 | U2 | ✅ chaque page en chunk paresseux, recharts seulement avec les courbes, React Flow sur `/arbre`, Phaser sur `/jeu` ; `manualChunks` (react, radix, recharts, xyflow, phaser), avertissement à 500 kB. Chunk d'entrée 118,5 kB (38 kB gzip) ; `npm run check-bundle` (entrée < 300 kB) dans la CI et `make ci` |
 | O3 | ✅ `.pre-commit-config.yaml` : ruff, `check-yaml`, `end-of-file-fixer` (hors fichiers générés), fichiers > 5 Mo refusés hors `sprites-src/` et `notebooks/`, marqueurs de conflit ; `make pre-commit`. Écart : pas de `nbstripout`, les notebooks gardent les sorties des exécutions ; Prettier et ESLint viendront avec U4 |
 | O6 | ✅ `PY` = Python du venv actif, sinon `.venv/bin/python`, sinon `uv run python` ; `make ci` existait déjà |
+| V9 | ✅ `grey_card_wb` dans `vision/datasets/batch_augment.py` (option retenue : carte grise simulée) : gains RGB tirés dans [0,6 ; 1,5], écrêtage comme un capteur saturé, puis correction de `edge.vision.preprocess.gray_card_wb` estimée avec 3 % d'erreur par canal ; dans `BatchAugment("strong")` avec la probabilité `augment.grey_card` (0,3). Tests synthétiques (résidu de l'ordre de l'erreur d'estimation, gris exact sans erreur, hautes lumières saturées colorées). Effet sur les faux positifs à mesurer au prochain entraînement (Colab) |
 
-Restent dans Q5 : U4 à U8, S3, O4, V9, V10 (O5 écrit, à flasher).
+Restent dans Q5 : U4 à U8, S3, O4, V10 (O5 écrit, à flasher).
 
 ## 12. Ce qui demande le matériel
 
