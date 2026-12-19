@@ -135,6 +135,8 @@ def _at(scenario, debut: str):
         scenario,
         debut=t,
         nuages=[(a + d, b + d, c) for a, b, c in scenario.nuages],
+        t_ext=[(a + d, b + d, v) for a, b, v in scenario.t_ext],
+        hr_ext=[(a + d, b + d, v) for a, b, v in scenario.hr_ext],
         forcages=[replace(f, de=f.de + d, a=f.a + d if f.a else None) for f in scenario.forcages],
         vision=[replace(v, t=v.t + d) for v in scenario.vision],
         redemarrages=[(a + d, b + d) for a, b in scenario.redemarrages],

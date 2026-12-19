@@ -1,0 +1,20 @@
+# Scénario « hiver, gel » (docs/18 S4) : nuit de janvier, -5 °C dehors de 21:00 à 07:00, et le
+# chauffage de z1 tombe en panne à 01:00 (le relais colle, l'état reste `on`, rien ne chauffe).
+# La zone descend sous la limite de sécurité (t_min 5 °C) : le contrôleur doit alerter, couper
+# la ventilation et ne jamais la relancer, garder le chauffage demandé mais borné, et ne pas
+# brumiser la nuit. z2 (hydro, sans chauffage) gèle aussi.
+# Heures « J1 hh:mm » = 16 janvier, heure locale. Attendus : hiver_gel.attendus.yaml.
+#   python -m sim --scenario hiver_gel --mqtt none --accel 0
+nom: hiver_gel
+debut: 2026-01-15T18:00+01:00
+duree_h: 14
+seed: 7
+# Le chauffage par défaut du modèle (+10 °C en régime établi) ne tient pas la consigne de nuit
+# par -5 °C : celui de z1 est ici dimensionné pour (+25 °C), la panne seule fait geler la zone.
+modele: {z1: {hausse_chauffage: 25}}
+meteo:
+  temperature: [{de: J0 21:00, a: J1 07:00, valeur: -5}]
+pannes:
+  - {panne: "actionneur_hs:z1/chauffage", de: J1 01:00}
+forcages: []
+vision: []

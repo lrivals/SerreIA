@@ -6,7 +6,11 @@
     debut: 2026-07-14T20:00+02:00
     duree_h: 28
     seed: 1
-    meteo: {nuages: [{de: J1 09:00, a: J1 12:00, couverture: 1.0}]}   # forced cloud cover
+    meteo:                                     # the synthetic weather, overridden
+      nuages: [{de: J1 09:00, a: J1 12:00, couverture: 1.0}]     # cloud cover (and sun)
+      temperature: [{de: J0 22:00, a: J1 07:00, valeur: -5}]     # outside T° (°C), held
+      humidite: [{de: J0 11:00, a: J0 18:00, valeur: 25}]        # outside HR (%), held
+    modele: {z1: {hausse_chauffage: 25}}       # parameters of a zone model (sim/model.py)
     pannes:                                    # syntax of sim/faults.py (minutes), or:
       - fige:z1/temperature@840-930
       - {panne: "deconnexion:esp32-02", de: J1 13:00, a: J1 13:40}
@@ -30,7 +34,10 @@ Times are "J<n> HH:MM" (local clock of `debut`, J0 = its day), or offsets from `
 "9h", "13h40", "26h", "90min", a number of minutes (as the faults). Forcings act on the
 zone model, not on the readings, so the controller still regulates against them: a held
 `valeur` overrides the state, a `derive` is added to its dynamics (on a quantity that
-relaxes, T° or HR, the net effect is smaller than the drift). With `redemarrages`, the
+relaxes, T° or HR, the net effect is smaller than the drift). `meteo` overrides the synthetic
+weather in its windows (cloud cover, outside T° and HR, held values); `modele` changes the
+parameters of a zone model (`ZoneParams`, e.g. a heater sized for the frost of `hiver_gel`).
+With `redemarrages`, the
 controller keeps its state in a temporary directory (`edge/controller/persist.py`): it is
 saved at the stop and read back by the new controller, which receives no message while
 stopped but the retained ones when it subscribes again. `run_fast` replays a
@@ -41,7 +48,7 @@ text) and reloaded at its next tick (`ConfigWatcher`).
 """
 
 import re
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 
@@ -50,6 +57,7 @@ import yaml
 from common.mqtt import Detection, VisionResult, vision_topic
 
 from .faults import Faults, parse_fault
+from .model import ZoneParams
 
 SCENARIOS = Path(__file__).with_name("scenarios")
 _CLOCK = re.compile(r"^J(\d+)\s+(\d{1,2}):(\d{2})$")
@@ -157,6 +165,8 @@ class Scenario:
     duree_h: float
     seed: int = 0
     nuages: list[tuple[datetime, datetime, float]] = field(default_factory=list)
+    t_ext: list[tuple[datetime, datetime, float]] = field(default_factory=list)  # °C
+    hr_ext: list[tuple[datetime, datetime, float]] = field(default_factory=list)  # %
     pannes: list[str] = field(default_factory=list)
     forcages: list[Forcage] = field(default_factory=list)
     vision: list[VisionEvent] = field(default_factory=list)
@@ -164,6 +174,7 @@ class Scenario:
     redemarrages: list[tuple[datetime, datetime]] = field(default_factory=list)  # stopped [de, a)
     validations: list[Validation] = field(default_factory=list)
     configs: list[ConfigEdit] = field(default_factory=list)
+    modele: dict[str, dict[str, float]] = field(default_factory=dict)  # zone -> ZoneParams
     path: Path | None = None
 
     @classmethod
@@ -178,9 +189,14 @@ class Scenario:
         debut = _datetime(raw["debut"])
         at = lambda v: parse_time(v, debut)  # noqa: E731
         meteo = raw.get("meteo") or {}
-        nuages = [
-            (at(n["de"]), at(n["a"]), float(n["couverture"])) for n in meteo.get("nuages", [])
-        ]
+        unknown = set(meteo) - {"nuages", "temperature", "humidite"}
+        if unknown:
+            raise ValueError(f"météo : {', '.join(sorted(unknown))} non forçable")
+
+        def held(key: str, value: str) -> list[tuple[datetime, datetime, float]]:
+            return [(at(n["de"]), at(n["a"]), float(n[value])) for n in meteo.get(key) or []]
+
+        nuages = held("nuages", "couverture")
         forcages = []
         for f in raw.get("forcages") or []:
             f = dict(f)
@@ -205,12 +221,20 @@ class Scenario:
                        bool(c.get("casse", False)))
             for c in raw.get("configs") or []
         ]  # fmt: skip
+        modele = {z: dict(p) for z, p in (raw.get("modele") or {}).items()}
+        known = {f.name for f in fields(ZoneParams)} - {"emplacements", "hydro", "fuseau"}
+        for z, p in modele.items():
+            unknown = set(p) - known
+            if unknown:
+                raise ValueError(f"modèle de {z} : {', '.join(sorted(unknown))} inconnu(s)")
         sc = cls(
             nom=raw["nom"],
             debut=debut,
             duree_h=float(raw["duree_h"]),
             seed=int(raw.get("seed", 0)),
             nuages=nuages,
+            t_ext=held("temperature", "valeur"),
+            hr_ext=held("humidite", "valeur"),
             pannes=[_fault_spec(p, debut) for p in raw.get("pannes") or []],
             forcages=forcages,
             vision=sorted(vision, key=lambda v: v.t),
@@ -218,6 +242,7 @@ class Scenario:
             redemarrages=sorted(redemarrages),
             validations=sorted(validations, key=lambda v: v.t),
             configs=sorted(configs, key=lambda c: c.t),
+            modele=modele,
             path=path,
         )
         sc.faults()  # validates the fault syntax early
@@ -261,17 +286,32 @@ class Injector:
         self.cameras = {c.id: c for c in layout.cameras}
         if not scenario.cameras:
             layout.cameras = []
+        for zone, params in scenario.modele.items():  # before the zone models are built
+            if zone not in layout.zones:
+                raise ValueError(f"modèle : zone {zone!r} inconnue")
+            layout.zones[zone] = replace(layout.zones[zone], **params)
 
     @staticmethod
     def _in(t: datetime, de: datetime, a: datetime | None) -> bool:
         return de <= t and (a is None or t < a)
 
     def weather(self, t: datetime, w):
-        for de, a, c in self.sc.nuages:
-            if self._in(t, de, a):
-                clear = w.rayonnement / (1 - 0.75 * w.nuages)
-                return replace(w, nuages=c, rayonnement=clear * (1 - 0.75 * c))
+        """The synthetic weather with the forced cloud cover, outside T° and HR (the first
+        window of each that contains `t`)."""
+        c = self._held(self.sc.nuages, t)
+        if c is not None:
+            clear = w.rayonnement / (1 - 0.75 * w.nuages)
+            w = replace(w, nuages=c, rayonnement=clear * (1 - 0.75 * c))
+        t_ext = self._held(self.sc.t_ext, t)
+        if t_ext is not None:
+            w = replace(w, t_ext=t_ext)
+        hr_ext = self._held(self.sc.hr_ext, t)
+        if hr_ext is not None:
+            w = replace(w, hr_ext=hr_ext)
         return w
+
+    def _held(self, windows: list[tuple[datetime, datetime, float]], t: datetime) -> float | None:
+        return next((v for de, a, v in windows if self._in(t, de, a)), None)
 
     def force(self, zone: str, model, t: datetime, dt: float) -> None:
         for f in self.forcages:

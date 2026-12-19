@@ -13,6 +13,8 @@ scenario `controleur_plante`). `deconnexion:<actuator node>` cuts that node from
 commands are lost and the node falls back to its degraded mode after 2 min.
 `deconnexion:broker` cuts every node and, on the in-memory bus, loses every message while the
 controller keeps running (the scenario `broker_coupe`); on a real broker, only the nodes.
+`actionneur_hs:z1/chauffage@a-b` breaks an actuator: the node reports it on, the zone model
+sees it off (the scenario `hiver_gel`).
 `config_log` keeps each configuration version the controller ticked with (`config_a_chaud`).
 """
 
@@ -234,7 +236,11 @@ class Simulation:
                 act_node = self.act_nodes[zone]
                 if self.faults.tank_empty(zone, t):
                     model.niveau = 0.0
-                model.step(t, self.dt, w, act_node.levels(zone))
+                levels = {
+                    a: 0.0 if self.faults.broken(zone, a, t) else v
+                    for a, v in act_node.levels(zone).items()
+                }  # a broken actuator (`actionneur_hs`) is on for the node, without effect
+                model.step(t, self.dt, w, levels)
                 if self.scenario is not None:
                     self.scenario.force(zone, model, t, self.dt)
                 act_node.tank[zone] = model.niveau if model.p.hydro else 100.0
