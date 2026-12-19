@@ -1,7 +1,8 @@
 """Physical ranges and units of the sensor types (docs/06 §3: local validation).
 
 A value outside its range is published with `qualite: erreur`. The firmware has the same
-table (`firmware/lib/serre_core/src/ranges.h`, checked by tests/test_firmware_contract.py),
+table, `firmware/lib/serre_logic/src/ranges.h`, generated from this one by
+tools/gen_firmware_tables.py (`make firmware-tables`, checked by tests/test_firmware_contract.py);
 the simulator applies it too.
 """
 

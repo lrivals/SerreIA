@@ -1610,6 +1610,11 @@ export interface components {
          */
         Decision: {
             /**
+             * V
+             * @default 1
+             */
+            v?: number;
+            /**
              * Ts
              * Format: date-time
              */

@@ -43,6 +43,10 @@ PIO ?= pio
 firmware:
 	cd firmware && $(PIO) test -e native && $(PIO) run
 
+# ranges.h and contract.h of the firmware, generated from common/mqtt (docs/18 M4).
+firmware-tables:
+	$(PY) -m tools.gen_firmware_tables
+
 lint:
 	$(PY) -m ruff format . && $(PY) -m ruff check .
 
@@ -200,4 +204,4 @@ api-historique:
 sim-live:
 	$(PY) -m sim --avec-controleur
 
-.PHONY: setup check-env cuda-torch test ci test-pg firmware lint mlflow harvest harvest-all notebooks stack-up stack-down db-init db-migrate db-revision db-check ingest api api-sim front-install front-dev front-build front-test openapi e2e agent-eval arbre config-export sim-demo sim-live scenario scenario-figer api-historique hardware etiquettes
+.PHONY: setup check-env cuda-torch test ci test-pg firmware firmware-tables lint mlflow harvest harvest-all notebooks stack-up stack-down db-init db-migrate db-revision db-check ingest api api-sim front-install front-dev front-build front-test openapi e2e agent-eval arbre config-export sim-demo sim-live scenario scenario-figer api-historique hardware etiquettes
