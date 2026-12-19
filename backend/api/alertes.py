@@ -9,8 +9,10 @@ from sqlalchemy import select
 from ..db import models as m
 from ..db.session import utc
 from .deps import Db
+from .reponses import Route
+from .reponses import alertes as rep
 
-router = APIRouter(prefix="/alertes", tags=["alertes"])
+router = APIRouter(prefix="/alertes", tags=["alertes"], route_class=Route)
 
 
 def _alert(a: m.Alerte) -> dict:
@@ -18,7 +20,7 @@ def _alert(a: m.Alerte) -> dict:
                 source=a.source, acquittee=a.acquittee)  # fmt: skip
 
 
-@router.get("")
+@router.get("", response_model=list[rep.Alerte])
 def list_alertes(
     s: Db,
     actives: bool = False,
@@ -40,7 +42,7 @@ def list_alertes(
     return [_alert(a) for a in s.scalars(q.order_by(m.Alerte.ts.desc()).limit(limit))]
 
 
-@router.post("/{alerte_id}/acquitter")
+@router.post("/{alerte_id}/acquitter", response_model=rep.Alerte)
 def acknowledge(alerte_id: str, s: Db) -> dict:
     rows = list(s.scalars(select(m.Alerte).where(m.Alerte.id == alerte_id)))
     if not rows:

@@ -29,9 +29,11 @@ from ..traceability import decision_summary
 from .crud import get
 from .deps import Db, Now
 from .equipements import actuator_row
+from .reponses import Route
+from .reponses import mesures as rep
 from .serres import vision_summary
 
-router = APIRouter(tags=["mesures"])
+router = APIRouter(tags=["mesures"], route_class=Route)
 
 MAX_POINTS = 2000
 IMAGE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -73,7 +75,7 @@ def series(
     ]
 
 
-@router.get("/mesures")
+@router.get("/mesures", response_model=rep.Mesures)
 def mesures(
     s: Db,
     now: Now,
@@ -173,7 +175,7 @@ def tile_status(valeur: float, plage: tuple[float, float] | None) -> str:
     return "attention" if gap <= MARGIN * max(hi - lo, 1e-9) else "alerte"
 
 
-@router.get("/zones/{zid}/tableau")
+@router.get("/zones/{zid}/tableau", response_model=rep.Tableau)
 def dashboard(zid: str, s: Db, now: Now) -> dict:
     """Dashboard of a zone (docs/12 §2.3): current values against the setpoint range,
     24 h mini-curves, actuator states, last image with its classifications, active
@@ -268,7 +270,7 @@ def dashboard(zid: str, s: Db, now: Now) -> dict:
 # --- vision et images ----------------------------------------------------------------
 
 
-@router.get("/vision")
+@router.get("/vision", response_model=list[rep.VisionDetail])
 def vision(
     s: Db,
     now: Now,
@@ -307,7 +309,11 @@ def find_image(root: Path, image_id: str, suffix: str = ".jpg") -> Path | None:
     return next(iter(sorted(root.glob(f"*/{name}"), reverse=True)), None) if root.is_dir() else None
 
 
-@router.get("/images/{image_id}", response_class=FileResponse)
+@router.get(
+    "/images/{image_id}",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/jpeg": {}, "image/png": {}}}},
+)
 def image(image_id: str, request: Request, gradcam: bool = False) -> FileResponse:
     """The JPEG (or PNG) of a capture; `gradcam=1`: its Grad-CAM map (`<id>.gradcam.jpg`)
     when the camera_service or an offline replay produced one. With a password, the session
@@ -352,7 +358,7 @@ class Upload(BaseModel):
     jpeg_b64: str | None = None
 
 
-@router.post("/images", status_code=201)
+@router.post("/images", status_code=201, response_model=rep.ImageRecue)
 def upload(body: Upload, request: Request) -> dict:
     """Archive of the captures on the server (the results themselves come by MQTT)."""
     try:

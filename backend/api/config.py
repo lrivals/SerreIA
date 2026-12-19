@@ -21,10 +21,12 @@ from ..config.export import build_config, deliver, export, render
 from ..db import models as m
 from ..db.session import utc
 from .deps import Db, Now
+from .reponses import Route
+from .reponses import config as rep
 
 log = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/config", tags=["config"])
+router = APIRouter(prefix="/config", tags=["config"], route_class=Route)
 
 
 def _draft(s) -> tuple[SerreCfg, Greenhouse]:
@@ -49,7 +51,7 @@ def _last(s) -> m.ConfigExport | None:
     ).first()
 
 
-@router.get("/coherence")
+@router.get("/coherence", response_model=rep.Coherence)
 def coherence(s: Db) -> dict:
     """Warnings (the controller runs with them) and errors (publication refused)."""
     try:
@@ -63,7 +65,7 @@ def coherence(s: Db) -> dict:
     return dict(valide=True, erreurs=[], avertissements=warnings)
 
 
-@router.get("/versions")
+@router.get("/versions", response_model=list[rep.VersionConfig])
 def versions(s: Db) -> list[dict]:
     rows = s.scalars(select(m.ConfigExport).order_by(m.ConfigExport.version.desc()))
     return [dict(version=r.version, ts=utc(r.ts), sha256=r.sha256) for r in rows]
@@ -82,7 +84,7 @@ def _yaml(s, version: int | None) -> tuple[str, str]:
     return f"v{version}", render(SerreCfg.model_validate(r.contenu))
 
 
-@router.get("/diff")
+@router.get("/diff", response_model=rep.DiffConfig)
 def diff(s: Db, de: int | None = None, a: int | None = None) -> dict:
     """Unified diff of serre.yaml between two versions; default: last published → draft
     (what `publier` would change)."""
@@ -103,7 +105,7 @@ def diff(s: Db, de: int | None = None, a: int | None = None) -> dict:
     return dict(de=label_de, a=label_a, identique=not lines, diff="".join(lines))
 
 
-@router.post("/publier")
+@router.post("/publier", response_model=rep.Publication)
 def publish(s: Db, now: Now, request: Request) -> dict:
     """New `config_version` (or the current one when nothing changed), installed for the
     controller, which hot-reloads it and records it in every decision."""

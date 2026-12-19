@@ -13,11 +13,13 @@ from common.mqtt.schemas import Decision
 from ..db import models as m
 from ..traceability import build_tree, publish_decision, stored_row
 from .deps import Db, Now, Pub, User
+from .reponses import Route
+from .reponses import decisions as rep
 
-router = APIRouter(prefix="/actions", tags=["actions"])
+router = APIRouter(prefix="/actions", tags=["actions"], route_class=Route)
 
 
-@router.get("/arbre")
+@router.get("/arbre", response_model=rep.NoeudArbre)
 def tree(
     s: Db,
     now: Now,
@@ -41,7 +43,7 @@ class Manuelle(BaseModel):
     justification: str = Field(min_length=1)
 
 
-@router.post("/manuelle")
+@router.post("/manuelle", response_model=Decision)
 def manual(a: Manuelle, s: Db, now: Now, pub: Pub, u: User) -> dict:
     """A manual order: a decision `manuelle`, born `validee`, that the controller runs
     through safety.py like any other (docs/10 §1: no command without a decision)."""
