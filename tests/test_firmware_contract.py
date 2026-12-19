@@ -7,9 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from common.mqtt import PHYSICAL_RANGE, Actuator, SensorType, parse_topic
+from common.mqtt import Actuator, SensorType, parse_topic
 from edge.controller.config import load_greenhouse
 from sim.nodes import CMD_MAX_AGE_S, DOSE_MAX_S, PUMP_MAX_S
+from tools.gen_firmware_tables import generated
 
 FW = Path(__file__).resolve().parents[1] / "firmware"
 
@@ -59,12 +60,17 @@ def wired_pins(zone: str) -> list[tuple[str, str, str, bool]]:
     return [(z, t, pin, pwm == "true") for z, t, pin, pwm in rows]
 
 
-def test_ranges_table_matches_contract():
-    text = (FW / "lib/serre_logic/src/ranges.h").read_text()
-    rows = re.findall(r'\{"(\w+)",\s*(-?[\d.]+)f,\s*(-?[\d.]+)f,\s*"([^"]+)"\}', text)
-    table = {t: (float(lo), float(hi), u) for t, lo, hi, u in rows}
-    expected = {s.value: (r.min, r.max, r.unite) for s, r in PHYSICAL_RANGE.items()}
-    assert table == expected
+@pytest.mark.parametrize("path,text", generated().items(), ids=lambda x: getattr(x, "name", ""))
+def test_generated_tables_are_committed(path, text):
+    """docs/18 M4: ranges.h and contract.h come from common/mqtt (make firmware-tables)."""
+    assert path.read_text() == text, f"{path.name} : relancer make firmware-tables"
+
+
+def test_firmware_uses_the_generated_tables():
+    text = (FW / "lib/serre_logic/src/command.h").read_text()
+    assert '#include "contract.h"' in text
+    assert not re.search(r'"pompe_\w+"', text)  # no actuator list left by hand
+    assert "kContractVersion" in text  # unknown version refused (docs/18 M1)
 
 
 def test_published_sensor_types_exist():
@@ -85,13 +91,11 @@ def test_published_sensor_types_exist():
     assert used <= {s.value for s in SensorType}
 
 
-def test_actuators_match_contract():
-    text = (FW / "lib/serre_logic/src/command.h").read_text()
-    block = text[text.index("kActuators[]") :]
-    names = re.findall(r'"(\w+)"', block[: block.index("};")])
-    assert set(names) == {a.value for a in Actuator}
-    dosing = text[text.index("bool isDosing(") : text.index("inline float pumpLimitS(")]
-    assert set(re.findall(r'"(\w+)"', dosing)) == {a.value for a in Actuator if a.is_dosing}
+def test_payloads_carry_the_contract_version():
+    """docs/18 M1: readings (serre_node.cpp) and states (actionneurs) publish `v`."""
+    assert 'doc["v"] = kContractVersion;' in (FW / "lib/serre_net/src/serre_node.cpp").read_text()
+    main = (FW / "src/actionneurs/main.cpp").read_text()
+    assert 'doc["v"] = serre::kContractVersion;' in main
 
 
 def test_stale_command_limit_matches_the_simulator():
@@ -144,6 +148,12 @@ def test_pump_durations_fit_the_firmware_limits():
     text = (FW / "include/node_config.h").read_text()
     dose = float(re.search(r"#define MAX_DOSE_S ([\d.]+)f", text)[1])
     assert dose == DOSE_MAX_S
+    pump = float(re.search(r"#define MAX_PUMP_S ([\d.]+)f", text)[1])
+    assert pump == PUMP_MAX_S
+    pumps = [
+        a for a in load_greenhouse().cfg.actionneurs if a.type.is_pump and not a.type.is_dosing
+    ]
+    assert pumps and pump >= max(a.duree_max_s for a in pumps)  # docs/18 M4
     for a in load_greenhouse().cfg.actionneurs:
         if a.type.is_pump:
             assert a.duree_max_s <= (dose if a.type.is_dosing else PUMP_MAX_S), a.id
