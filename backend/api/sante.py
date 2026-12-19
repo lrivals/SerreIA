@@ -317,7 +317,8 @@ def collect(app) -> Health:
         simulation = SimulationSante(en_marche=runner.en_marche, t=runner.clock(),
                                      accel=runner.accel, erreur=runner.erreur)  # fmt: skip
         if not simulation.en_marche:
-            problemes.append("simulation arrêtée")
+            erreur = f" : {runner.erreur}" if runner.erreur else ""
+            problemes.append(f"simulation arrêtée{erreur}")
 
     hors_ligne = [n.id for n in noeuds if n.status == "offline" and n.id != CONTROLEUR]
     if hors_ligne:

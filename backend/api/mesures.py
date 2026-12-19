@@ -22,13 +22,13 @@ from edge.controller.config import HYDRO, STADE_AUTO
 from edge.controller.recipes import PlantStage, Recipe, Setpoints, zone_setpoints
 
 from ..db import models as m
-from ..db.session import utc
+from ..db.session import latest, utc
 from ..series import AGREGATS, source_for
 from ..series import series as agg_series
 from ..traceability import decision_summary
 from .crud import get
 from .deps import Db, Now
-from .equipements import actuator_row
+from .equipements import actuator_rows
 from .reponses import Route
 from .reponses import mesures as rep
 from .serres import vision_summary
@@ -186,18 +186,16 @@ def dashboard(zid: str, s: Db, now: Now) -> dict:
     jour = is_day(z, sp, now, serre.fuseau if serre else "Europe/Paris")
     debut = now - timedelta(hours=24)
     curves = series(s, zid, [t.value for t in SensorType], debut, now, TILE_SPARK, 48)
+    lasts = {
+        (x.type, x.emplacement): x
+        for x in latest(
+            s, m.Mesure, [m.Mesure.type, m.Mesure.emplacement], m.Mesure.zone == zid,
+            m.Mesure.ts >= debut, m.Mesure.qualite != "erreur", tiebreak=(m.Mesure.capteur_id,),
+        )
+    }  # fmt: skip
     tiles = []
     for c in curves:
-        q = select(m.Mesure).where(
-            m.Mesure.zone == zid, m.Mesure.type == c["type"], m.Mesure.ts >= debut,
-            m.Mesure.qualite != "erreur",
-        )  # fmt: skip
-        q = (
-            q.where(m.Mesure.emplacement == c["emplacement"])
-            if c["emplacement"]
-            else q.where(m.Mesure.emplacement.is_(None))
-        )
-        last = s.scalars(q.order_by(m.Mesure.ts.desc()).limit(1)).first()
+        last = lasts.get((c["type"], c["emplacement"]))
         if last is None:
             continue
         plage = target(sp, c["type"], jour)
@@ -246,12 +244,9 @@ def dashboard(zid: str, s: Db, now: Now) -> dict:
         jour=jour,
         consignes=sp.as_evidence() if sp else None,
         mesures=tiles,
-        actionneurs=[
-            actuator_row(s, a)
-            for a in s.scalars(
-                select(m.Actionneur).where(m.Actionneur.zone_id == zid).order_by(m.Actionneur.id)
-            )
-        ],
+        actionneurs=actuator_rows(
+            s, select(m.Actionneur).where(m.Actionneur.zone_id == zid).order_by(m.Actionneur.id)
+        ),
         image=dict(
             image_id=image.image_id, ts=utc(image.ts), camera=image.camera, detections=detections
         )

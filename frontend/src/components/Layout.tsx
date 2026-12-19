@@ -21,6 +21,7 @@ import { api, ApiError, getToken, setToken } from "@/api/client";
 import { useAuth } from "@/api/hooks";
 import { RECONNECT_EVENT, useLive } from "@/live/LiveProvider";
 import { cn } from "@/lib/utils";
+import { SimBanner } from "./SimBanner";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
 import { Field, Input } from "./ui/input";
@@ -81,6 +82,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </header>
         <LiveBanner />
+        <SimBanner />
         <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
       </div>
     </div>

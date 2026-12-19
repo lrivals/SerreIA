@@ -1,5 +1,6 @@
 import { act, screen } from "@testing-library/react";
 import { setToken } from "@/api/client";
+import { SimBanner } from "@/components/SimBanner";
 import { renderWithProviders } from "@/test-utils";
 import { LiveProvider, useLive } from "./LiveProvider";
 import { UNAUTHORIZED } from "./reconnect";
@@ -100,4 +101,27 @@ test("the token goes to the WebSocket, a refusal asks for a login", () => {
   expect(FakeSocket.all).toHaveLength(2);
   expect(last().url).toMatch(/jeton=u\.sig$/);
   window.removeEventListener("serreia:login", login);
+});
+
+test("a dead simulation shows a banner until a connection without it", () => {
+  renderWithProviders(
+    <LiveProvider>
+      <SimBanner />
+    </LiveProvider>,
+  );
+  act(() => last().open());
+  expect(screen.queryByRole("alert")).toBeNull();
+  act(() =>
+    last().message(
+      '{"kind":"sim_arrete","zone":null,"subject":null,"payload":{"erreur":"RuntimeError: modèle divergent"}}',
+    ),
+  );
+  expect(screen.getByRole("alert")).toHaveTextContent("Simulation arrêtée : RuntimeError: modèle divergent");
+  act(() => last().message('{"kind":"capteur","zone":"z1","subject":"temperature","payload":{}}'));
+  expect(screen.getByRole("alert")).toBeInTheDocument(); // other events do not clear it
+  act(() => last().drop());
+  expect(screen.getByRole("alert")).toBeInTheDocument(); // still dead while offline
+  act(() => vi.advanceTimersByTime(1000));
+  act(() => last().open()); // the API restarted: no `sim_arrete` on this connection
+  expect(screen.queryByRole("alert")).toBeNull();
 });

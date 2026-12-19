@@ -58,7 +58,8 @@ Qualite = Literal["ok", "suspect", "erreur"]
 
 class SensorReading(_Message):
     noeud: str
-    valeur: float
+    # NaN compares false with every safety limit: refused, the reading stays unknown (S5).
+    valeur: float = Field(allow_inf_nan=False)
     unite: str
     qualite: Qualite
     # Soil probes: several readings of one type per zone, one per emplacement (docs/09 §2).

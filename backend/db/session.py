@@ -11,7 +11,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Connection, Engine, Table, create_engine
+from sqlalchemy import Connection, Engine, Table, and_, create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -71,6 +71,28 @@ def insert(session: Session, table: Table):
     else:
         from sqlalchemy.dialects.sqlite import insert as dialect_insert
     return dialect_insert(table)
+
+
+def latest(session: Session, model, keys: list, *where, tiebreak: tuple = ()) -> list:
+    """Latest row (greatest `ts`) of `model` per group of `keys` among the rows matching
+    `where`, in one query (docs/18 A6): `DISTINCT ON` on PostgreSQL, elsewhere a join on the
+    `max(ts)` of each group (NULL keys matched with `IS`). Rows sharing the latest `ts` of a
+    group: the first in the `tiebreak` order. Order of the result: unspecified."""
+    if session.get_bind().dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import distinct_on
+
+        q = select(model).where(*where).ext(distinct_on(*keys))
+        return list(session.scalars(q.order_by(*keys, model.ts.desc(), *tiebreak)))
+    top = select(*keys, func.max(model.ts).label("ts_max")).where(*where).group_by(*keys)
+    top = top.subquery()
+    on = and_(model.ts == top.c.ts_max, *(k.is_not_distinct_from(top.c[k.key]) for k in keys))
+    rows, seen = [], set()
+    for r in session.scalars(select(model).join(top, on).where(*where).order_by(*tiebreak)):
+        group = tuple(getattr(r, k.key) for k in keys)
+        if group not in seen:
+            seen.add(group)
+            rows.append(r)
+    return rows
 
 
 def utc(ts: datetime) -> datetime:

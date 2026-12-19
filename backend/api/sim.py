@@ -12,7 +12,8 @@ scenario (sim/scenario.py, docs/16) played from its own start: `prefill_h` hours
 caught up, then live; the forcings stop at its end, the greenhouse keeps running.
 Once live, the counters of the controller are published on `serre/pi-controller/sante` as
 the service does on the Pi, and `GET /api/health` reports a simulation thread that stopped
-(docs/18 A5, A7).
+(docs/18 A5, A7); `on_stop` callbacks then get its error (event `sim_arrete` on the WS,
+`--sim-fatal`).
 """
 
 import logging
@@ -81,6 +82,7 @@ class SimRunner:
         self.thread = threading.Thread(target=self._run, name="sim", daemon=True)
         self.erreur: str | None = None  # why the simulation stopped (docs/18 A7)
         self._ticks = 0  # ticks of the controller at the last `sante` published
+        self.on_stop: list = []  # called with `erreur` once the simulation died (A7)
 
     def clock(self) -> datetime:
         return self.sim.t if self.sim is not None else self.start_t
@@ -125,3 +127,8 @@ class SimRunner:
         except Exception as e:
             self.erreur = f"{type(e).__name__}: {e}"
             log.exception("simulation arrêtée")
+            for fn in self.on_stop:
+                try:
+                    fn(self.erreur)
+                except Exception:
+                    log.exception("rappel de fin de simulation")

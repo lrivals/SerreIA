@@ -72,6 +72,7 @@ backend = [  # server (docs/09, 11, 12): database, MQTT ingestion, API, agent
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6",  # property-based tests (tests/test_safety_proprietes.py)
     "pytest>=8",
     "ruff>=0.5",
 ]

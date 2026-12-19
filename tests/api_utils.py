@@ -34,9 +34,10 @@ def make_api(
     tmp_path,
     password: str | None = None,
     now: datetime = T0 + timedelta(minutes=5),
+    url: str = "sqlite://",
     **settings,
 ):
-    _, sessions = seeded_db()
+    _, sessions = seeded_db(url)
     bus = LoopbackBus()
     clock = {"t": now}
     ing = Ingestor(sessions, clock=lambda: clock["t"])

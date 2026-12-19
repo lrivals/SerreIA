@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session, sessionmaker
 
 from ..config.export import DEFAULT_OUT
-from ..live.bridge import LiveHub
+from ..live.bridge import LiveHub, sim_arrete
 from . import (
     actions,
     alertes,
@@ -71,7 +71,8 @@ def create_app(
 ) -> FastAPI:
     """`publisher`: edge.publisher.Publisher; None: read-only API (validation → 503).
     `agent`: backend.agent.loop.Agent; None: the /agent routes answer 503.
-    `sim`: the SimRunner of `--mqtt sim`, watched by `GET /api/health` with its ingestion."""
+    `sim`: the SimRunner of `--mqtt sim`, watched by `GET /api/health` with its ingestion;
+    its death is pushed on `WS /ws/live` (`sim_arrete`, docs/18 A7)."""
     settings = settings or Settings()
     app = FastAPI(title="SerreIA", version="0.1.0")
     app.state.sessions = sessions
@@ -92,6 +93,8 @@ def create_app(
         app.state.live = LiveHub()
         app.state.live.attach(publisher)
         app.state.sante.attach(publisher)
+    if sim is not None and app.state.live is not None:
+        sim.on_stop.append(lambda erreur: app.state.live.push(sim_arrete(erreur)))
 
     api = APIRouter(prefix="/api", dependencies=[Depends(auth.check)])
     for module in (auth, serres, plantes, equipements, config_routes, mesures, consommation,

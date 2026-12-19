@@ -2,12 +2,16 @@
 
 With a password (docs/18 A2), the session token comes in `?jeton=` (a browser sets no
 header on a WebSocket); without a valid one the socket is closed with the code `UNAUTHORIZED`.
+With `--mqtt sim`, a client that connects after the simulation died gets `sim_arrete` first
+(docs/18 A7).
 """
 
 import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
+from ..live.bridge import sim_arrete
 
 router = APIRouter(tags=["live"])
 UNAUTHORIZED = 4401  # application close code: the client asks for a login, not a retry
@@ -25,6 +29,9 @@ async def live(ws: WebSocket) -> None:
         await ws.send_json(dict(kind="info", zone=None, subject=None,
                                 payload={"message": "pas de connexion MQTT"}))  # fmt: skip
     async with _subscription(hub) as queue:
+        sim = ws.app.state.sim
+        if sim is not None and sim.erreur is not None:  # stopped before this client came
+            await ws.send_json(sim_arrete(sim.erreur))
         closed = asyncio.create_task(_until_closed(ws))
         try:
             while True:

@@ -5,6 +5,7 @@ python -m backend.api --mqtt none            # read-only: no validation, no manu
 python -m backend.api --mqtt sim             # simulated greenhouse, no broker (docs/12 §5)
 python -m backend.api --mqtt sim --panne maladie:z1-A1/tomate/maladie/mildiou@15
 python -m backend.api --mqtt sim --scenario journee --accel 60   # scripted scenario (docs/16)
+python -m backend.api --mqtt sim --sim-fatal  # the API stops (code 1) if the simulation dies
 python -m backend.api --historique data/scenarios/mildiou       # frozen history, read-only
 python -m backend.api --agent none           # without the conversational agent (docs/11)
 python -m backend.api --openapi frontend/src/api/openapi.json   # schema for the front
@@ -25,6 +26,8 @@ import argparse
 import json
 import logging
 import os
+import signal
+import sys
 from pathlib import Path
 
 import uvicorn
@@ -58,11 +61,16 @@ def main() -> None:
     parser.add_argument("--panne", action="append", default=[],
                         help="--mqtt sim : panne de sim/faults.py")  # fmt: skip
     parser.add_argument("--scenario", help="--mqtt sim : scénario de sim/scenarios/ (docs/16)")
+    parser.add_argument("--sim-fatal", action="store_true",
+                        help="--mqtt sim : arrêter l'API (code 1) si la simulation "
+                             "s'arrête sur une erreur")  # fmt: skip
     parser.add_argument("--historique", type=Path,
                         help="historique figé d'un scénario (sim --figer) : sa base, "
                              "horloge arrêtée à sa fin, lecture seule")  # fmt: skip
     parser.add_argument("--openapi", type=Path, help="écrire le schéma OpenAPI et sortir")
     args = parser.parse_args()
+    if args.sim_fatal and args.mqtt != "sim":
+        parser.error("--sim-fatal ne sert qu'avec --mqtt sim")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
     settings = Settings(password=os.environ.get("SERREIA_UI_PASSWORD") or None,
@@ -108,6 +116,20 @@ def main() -> None:
             runner.close()
         elif pub is not None:
             pub.close()
+    if runner is not None and runner.erreur is not None and args.sim_fatal:
+        sys.exit(1)  # systemd (Restart=on-failure) sees a failure
+
+
+def fatal_on_stop(runner, kill=None) -> None:
+    """`--sim-fatal` (docs/18 A7): when the simulation thread dies, SIGTERM to the process;
+    uvicorn stops cleanly, then `main` exits with the code 1."""
+    kill = kill or (lambda: os.kill(os.getpid(), signal.SIGTERM))
+
+    def stop(erreur: str | None) -> None:
+        logging.critical("simulation arrêtée (%s) : arrêt de l'API (--sim-fatal)", erreur)
+        kill()
+
+    runner.on_stop.append(stop)
 
 
 def _simulation(sessions, args):
@@ -127,6 +149,8 @@ def _simulation(sessions, args):
     prefill = args.prefill_h if args.prefill_h is not None else (0.0 if scenario else 24.0)
     runner = SimRunner(sessions, args.config, args.accel, prefill, pannes=args.panne,
                        scenario=scenario)  # fmt: skip
+    if args.sim_fatal:
+        fatal_on_stop(runner)  # before the start: a death during the catch-up counts too
     runner.start()
     return runner
 
