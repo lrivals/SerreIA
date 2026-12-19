@@ -1,0 +1,25 @@
+# Vérifications avant chaque commit (docs/18 O3). Installation, une fois :
+#   .venv/bin/pre-commit install      (ou `uvx pre-commit install`)
+# Tout le dépôt : `make pre-commit`.
+#
+# Les notebooks de notebooks/ gardent leurs sorties (exécutions de l'utilisateur) : pas de
+# nbstripout, et ils sont exclus du contrôle de taille. Prettier et ESLint viendront avec U4.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.0
+    hooks:
+      - id: ruff-format
+      - id: ruff-check
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-yaml
+        # Balises propres à mkdocs ou aux compose : lire sans les interpréter.
+        args: [--unsafe]
+      - id: end-of-file-fixer
+        # Fichiers générés (make openapi, sprites, démo) : laissés tels qu'écrits.
+        exclude: '^(frontend/src/api/(schema\.d\.ts|openapi\.json)|frontend/public/.*\.json|.*\.ipynb)$'
+      - id: check-added-large-files
+        args: [--maxkb=5120]
+        exclude: '^(sprites-src/|notebooks/)'
+      - id: check-merge-conflict

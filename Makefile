@@ -1,5 +1,13 @@
 # Development environment (docs/08). `make setup` needs uv; without it, see the pip fallback.
+# Python of the project without activating the venv (docs/18 O6): an active venv first, then
+# .venv/bin/python, else `uv run python`. `make … PY=…` still overrides it (the CI does).
+ifdef VIRTUAL_ENV
 PY ?= python
+else ifneq ($(wildcard .venv/bin/python),)
+PY ?= .venv/bin/python
+else
+PY ?= uv run python
+endif
 EXTRAS ?= --extra vision --extra notebook --extra backend --extra controle
 
 setup:
@@ -50,6 +58,10 @@ firmware-tables:
 
 lint:
 	$(PY) -m ruff format . && $(PY) -m ruff check .
+
+# Every pre-commit hook on the whole repository (docs/18 O3, .pre-commit-config.yaml).
+pre-commit:
+	$(PY) -m pre_commit run --all-files
 
 mlflow:
 	$(PY) -m mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db
@@ -205,4 +217,4 @@ api-historique:
 sim-live:
 	$(PY) -m sim --avec-controleur
 
-.PHONY: setup check-env cuda-torch test ci test-pg firmware firmware-tables lint mlflow harvest harvest-all notebooks stack-up stack-down db-init db-migrate db-revision db-check ingest api api-sim front-install front-dev front-build front-test openapi e2e agent-eval arbre config-export sim-demo sim-live scenario scenario-figer api-historique hardware etiquettes
+.PHONY: setup check-env cuda-torch test ci test-pg firmware firmware-tables lint pre-commit mlflow harvest harvest-all notebooks stack-up stack-down db-init db-migrate db-revision db-check ingest api api-sim front-install front-dev front-build front-test openapi e2e agent-eval arbre config-export sim-demo sim-live scenario scenario-figer api-historique hardware etiquettes
