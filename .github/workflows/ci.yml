@@ -91,7 +91,10 @@ jobs:
       - run: make openapi PY="uv run python" && git diff --exit-code frontend/src/api
         working-directory: .
       - run: npm run typecheck
-      - run: npm test
+      # Qualité du front (docs/18 U4) : ESLint, Prettier, tests avec seuil de couverture.
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run test:coverage
       - run: npm run build && npm run check-bundle  # entrée < 300 kB (docs/18 U2)
 
   e2e:
