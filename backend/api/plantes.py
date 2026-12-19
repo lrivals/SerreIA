@@ -21,7 +21,7 @@ from ..db.seed import _assign
 from ..db.session import utc
 from .crud import absent, get, patch, row
 from .deps import Db, Now
-from .serres import _vision
+from .serres import vision_summary
 
 router = APIRouter(prefix="/plantes", tags=["plantes"])
 
@@ -193,7 +193,7 @@ def plante_history(pid: str, s: Db) -> dict:
                   & _period(m.VisionResultat.ts, a) for a in affs])
         )  # fmt: skip
         vision = [
-            _vision(v)
+            vision_summary(v)
             for v in s.scalars(vis_q.order_by(m.VisionResultat.ts.desc()).limit(MAX_VISION))
         ]
     return dict(

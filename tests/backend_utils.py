@@ -21,7 +21,22 @@ def seeded_db(url: str = "sqlite://", now: datetime = T0):
 
 def drop_db(engine) -> None:
     """Empty a test database (PostgreSQL of `SERREIA_TEST_PG`): the tables of the models and
-    the Alembic version, so that the next `init_db` starts from scratch."""
+    the Alembic version, so that the next `init_db` starts from scratch. On TimescaleDB, the
+    policy jobs first, alone in their transaction: a job started by the scheduler (they run
+    as soon as they are created) would otherwise deadlock with `DROP TABLE` (the drop holds
+    locks the job waits for, and waits for the job's advisory lock). Then the continuous
+    aggregates of `mesure` (revision 0003): they depend on it."""
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            ext = "SELECT 1 FROM pg_extension WHERE extname = 'timescaledb'"
+            if conn.exec_driver_sql(ext).scalar():
+                conn.exec_driver_sql(
+                    "SELECT delete_job(job_id) FROM timescaledb_information.jobs "
+                    "WHERE job_id >= 1000"
+                )
+        with engine.begin() as conn:
+            for view in ("mesure_1j", "mesure_1h"):
+                conn.exec_driver_sql(f"DROP MATERIALIZED VIEW IF EXISTS {view}")
     Base.metadata.drop_all(engine)
     with engine.begin() as conn:
         conn.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")

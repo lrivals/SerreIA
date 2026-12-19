@@ -67,7 +67,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --extra backend --extra controle
-      - run: uv run pytest -q tests/test_ingestion_sim.py tests/test_migrations.py
+      - run: uv run pytest -q tests/test_ingestion_sim.py tests/test_migrations.py tests/test_series.py
         env:
           SERREIA_TEST_PG: postgresql+psycopg://serreia:serreia@localhost:5432/serreia_test
 

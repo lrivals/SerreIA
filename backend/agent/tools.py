@@ -26,7 +26,6 @@ import logging
 import re
 import traceback
 import uuid
-from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -48,6 +47,8 @@ from ..consumption import energy_kwh, water_l
 from ..consumption import summary as consumption_summary
 from ..db import models as m
 from ..db.session import utc
+from ..series import AGREGATS
+from ..series import series as agg_series
 from ..traceability import (
     build_tree,
     decision_record,
@@ -66,7 +67,6 @@ CATALOGUE = Path(__file__).with_name("regles.yaml")
 REGLES_YAML = ROOT / "edge/controller/regles.yaml"
 MAX_DECISIONS = 30
 MAX_VISION = 60
-AGREGATS = {"brut": None, "moy_15min": timedelta(minutes=15), "moy_1h": timedelta(hours=1)}
 # Recipe values the agent may change: ranges [min, max] or single values.
 RANGES = ("temperature.jour", "temperature.nuit", "humidite", "ph", "ec", "humidite_sol")
 SCALARS = ("co2_max", "dli_cible", "photoperiode_h")
@@ -511,33 +511,25 @@ class _Ctx:
     def get_mesures(self, a: MesuresArgs) -> ToolResult:
         self.zone(a.zone)
         debut, fin = self.window(a.debut, a.fin, 24)
-        step = AGREGATS[a.agregat]
+        found = {
+            x.type: x
+            for x in agg_series(self.s, a.zone, [t.value for t in a.types], debut, fin,
+                                AGREGATS[a.agregat], self.tools.cfg.max_points, a.emplacement,
+                                par_emplacement=False)
+        }  # fmt: skip
         series = []
         for typ in a.types:
-            q = select(m.Mesure.ts, m.Mesure.valeur, m.Mesure.unite).where(
-                m.Mesure.zone == a.zone,
-                m.Mesure.type == typ.value,
-                m.Mesure.qualite != "erreur",
-                m.Mesure.ts >= debut,
-                m.Mesure.ts < fin,
-            )
-            if a.emplacement:
-                q = q.where(m.Mesure.emplacement == a.emplacement)
-            rows = [(utc(t), v, u) for t, v, u in self.s.execute(q.order_by(m.Mesure.ts))]
-            values = [v for _, v, _ in rows]
-            pts = _resample(
-                [(t, v) for t, v, _ in rows], debut, fin, step, self.tools.cfg.max_points
-            )
+            x = found.get(typ.value)
             series.append(
                 dict(
                     type=typ.value,
-                    unite=rows[0][2] if rows else PHYSICAL_RANGE[typ].unite,
-                    n_mesures=len(rows),
-                    min=min(values) if values else None,
-                    max=max(values) if values else None,
-                    moyenne=round(sum(values) / len(values), 3) if values else None,
+                    unite=x.unite if x else PHYSICAL_RANGE[typ].unite,
+                    n_mesures=x.n if x else 0,
+                    min=x.min if x else None,
+                    max=x.max if x else None,
+                    moyenne=round(x.moyenne, 3) if x else None,
                     ref=f"mesure:{a.zone}/{typ.value}/{self.t(debut)}/{self.t(fin)}",
-                    points=[[self.t(t), round(v, 3)] for t, v in pts],
+                    points=[[self.t(t), round(v, 3)] for t, v in x.points] if x else [],
                 )
             )
         out = dict(zone=a.zone, debut=self.t(debut), fin=self.t(fin), agregat=a.agregat,
@@ -1063,28 +1055,6 @@ def _split_interval(rest: str) -> tuple[str, str]:
     if not sep:
         raise ValueError(rest)
     return debut, fin
-
-
-def _resample(
-    pts: list[tuple[datetime, float]],
-    debut: datetime,
-    fin: datetime,
-    step: timedelta | None,
-    max_points: int,
-) -> list[tuple[datetime, float]]:
-    """Means over buckets of `step` (None: raw), widened so that at most `max_points`
-    remain; each bucket is stamped with its start."""
-    span = (fin - debut).total_seconds()
-    if step is None and len(pts) <= max_points:
-        return pts
-    width = max(step.total_seconds() if step else 0.0, span / max_points)
-    buckets: dict[int, list[float]] = defaultdict(list)
-    for t, v in pts:
-        buckets[int((t - debut).total_seconds() // width)].append(v)
-    return [
-        (debut + timedelta(seconds=i * width), sum(vs) / len(vs))
-        for i, vs in sorted(buckets.items())
-    ]
 
 
 def _estimate(act: m.Actionneur, o: Ordre) -> dict:

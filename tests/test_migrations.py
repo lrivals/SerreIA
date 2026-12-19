@@ -52,7 +52,7 @@ def engine(request, tmp_path):
 
 
 def migrate(engine, fn, target):
-    with engine.begin() as conn:
+    with engine.connect() as conn:  # Alembic commits each revision (env.py)
         fn(alembic_config(conn), target)
 
 

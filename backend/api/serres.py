@@ -15,7 +15,7 @@ from edge.controller.config import ModeCulture
 from edge.controller.recipes import Recipe
 
 from ..db import models as m
-from ..db.seed import _grid, serre_id
+from ..db.seed import grid_position, serre_id
 from ..db.session import utc
 from .crud import Disposition, absent, disposition, get, in_use, patch, row
 from .deps import Db
@@ -304,7 +304,7 @@ def zone_plan(zid: str, s: Db) -> dict:
                 cameras=[
                     dict(id=r.camera_id, region=r.bbox) for r in regions if r.emplacement_id == e.id
                 ],
-                vision=_vision(v) if v else None,
+                vision=vision_summary(v) if v else None,
             )
         )
     return dict(
@@ -317,7 +317,7 @@ def zone_plan(zid: str, s: Db) -> dict:
     )
 
 
-def _vision(v: m.VisionResultat) -> dict:
+def vision_summary(v: m.VisionResultat) -> dict:
     return dict(
         ts=utc(v.ts),
         image_id=v.image_id,
@@ -430,7 +430,7 @@ def create_emplacement(body: EmplacementIn, s: Db) -> dict:
     get(s, m.Zone, body.zone_id, "zone")
     eid = f"{body.zone_id}-{body.code}"
     absent(s, m.Emplacement, eid, "emplacement")
-    rangee, colonne = _grid(body.code)
+    rangee, colonne = grid_position(body.code)
     e = m.Emplacement(
         id=eid,
         zone_id=body.zone_id,
