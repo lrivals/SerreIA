@@ -19,6 +19,7 @@ from vision.datasets.batch_augment import (  # noqa: E402
     STD,
     BatchAugment,
     coarse_dropout,
+    grey_card_wb,
     jpeg,
     led_tint,
 )
@@ -175,6 +176,37 @@ def test_build_transform_unknown():
 def test_led_tint_boosts_red_blue():
     out = led_tint(torch.full((16, 3, 4, 4), 0.4))
     assert (out[:, 0] >= 0.4).all() and (out[:, 1] <= 0.4).all() and (out[:, 2] >= 0.4).all()
+
+
+def test_grey_card_wb_leaves_small_residual_cast():
+    """docs/18 V9: a strong cast, then the simulated card correction: what remains is a
+    residual of the order of the estimation error, far below the cast itself."""
+    torch.manual_seed(0)
+    x = torch.full((64, 3, 4, 4), 0.4)  # neutral grey, never saturated (0.4 * 1.5 < 1)
+    out = grey_card_wb(x, cast=(0.6, 1.5), err=0.03)
+    ratio = out[:, :, 0, 0] / out[:, :, 0, 0].mean(1, keepdim=True)
+    cast = led_tint(x)[:, :, 0, 0]
+    cast_ratio = cast / cast.mean(1, keepdim=True)
+    assert (ratio - 1).abs().max() < 0.15  # about 3 sigma of err, after renormalization
+    assert (ratio - 1).abs().mean() < (cast_ratio - 1).abs().mean() / 3
+
+
+def test_grey_card_wb_exact_without_error_and_colours_clipped_highlights():
+    x = torch.tensor([0.4, 0.4, 0.4]).view(1, 3, 1, 1).repeat(8, 1, 1, 1)
+    out = grey_card_wb(x, err=0.0)  # perfect card: grey stays grey
+    assert torch.allclose(out, out.mean(1, keepdim=True).expand_as(out), atol=1e-5)
+    white = torch.ones(8, 3, 2, 2)
+    torch.manual_seed(1)
+    out = grey_card_wb(white, cast=(0.6, 1.5), err=0.0)  # a channel saturates: cast left
+    assert ((out.amax(1) - out.amin(1)) > 0.05).any()
+    assert out.min() >= 0 and out.max() <= 1
+
+
+def test_batch_augment_grey_card_probability():
+    assert BatchAugment("strong").grey_card == 0.3
+    assert BatchAugment("strong", grey_card=0.0).grey_card == 0.0
+    with pytest.raises(ValueError):
+        BatchAugment("strong", grey_card=1.5)
 
 
 def test_jpeg_and_dropout():

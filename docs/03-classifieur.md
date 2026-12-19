@@ -43,7 +43,7 @@ PlantVillage montre une feuille isolée sur fond uni, sous une lumière homogèn
 
 ### 3.1 Augmentations (`vision/datasets/augment.py`, albumentations)
 - géométriques : `RandomResizedCrop(scale=0.3–1.0)`, flips, rotation ±30°, perspective ;
-- photométriques : `ColorJitter` fort, **variation de teinte simulant les LED** (gain R/B), `RandomGamma`, `CLAHE` ;
+- photométriques : `ColorJitter` fort, **variation de teinte simulant les LED** (gain R/B), **balance des blancs « carte grise » simulée** (gains RGB aléatoires, saturation, puis correction de `gray_card_wb` estimée avec 3 % d'erreur : le réseau voit le résidu de la correction faite sur le Pi ; `augment.grey_card`, p 0,3, [18 V9](18-ameliorations-logicielles.md)), `RandomGamma`, `CLAHE` ;
 - dégradations : flou de mouvement ou gaussien, bruit ISO, compression JPEG (qualité 30–90), ombres aléatoires ;
 - `CoarseDropout` (occlusions par d'autres feuilles).
 
