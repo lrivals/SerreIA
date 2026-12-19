@@ -25,7 +25,8 @@ test("stored conversation → chat turns", () => {
       },
       { role: "assistant", content: [{ type: "text", text: "À valider." }] },
     ],
-    propositions: [{ decision_id: "dec-20261012-0231-z1-agent1", outil: "proposer_action", statut: "proposee" }],
+    journal: [],
+    propositions: [{ decision_id: "dec-20261012-0231-z1-agent1", outil: "proposer_action", statut: "proposee", justification: "", preuves_refs: [], consigne: null, appliquee: null, fin: null, restauree: null }],
   };
   const turns = turnsOf(c);
   expect(turns).toHaveLength(2);

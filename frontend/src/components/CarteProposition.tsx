@@ -23,7 +23,9 @@ export function CarteProposition({
   const [motif, setMotif] = useState("");
   const current = statut ?? decision.statut;
   const proposals = decision.actions.filter((a) => a.startsWith("proposee:")).map((a) => a.slice(9));
-  const estimation = "estimation" in decision ? decision.estimation : undefined;
+  const estimation = ("estimation" in decision ? decision.estimation : undefined) as
+    | { kwh?: number; litres?: number; ml?: number }
+    | undefined;
   const [why, what] = decision.explication.split(" → ");
 
   return (

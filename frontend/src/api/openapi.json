@@ -18,9 +18,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "type": "object",
-         "title": "Response Status Api Auth Get"
+         "$ref": "#/components/schemas/StatutAuth"
         }
        }
       }
@@ -51,9 +49,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "type": "object",
-         "title": "Response Login Api Auth Login Post"
+         "$ref": "#/components/schemas/Jeton"
         }
        }
       }
@@ -84,9 +80,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "type": "object",
-         "title": "Response Logout Api Auth Logout Post"
+         "$ref": "#/components/schemas/Ok"
         }
        }
       }
@@ -108,8 +102,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/Serre"
          },
          "type": "array",
          "title": "Response List Serres Api Serres Get"
@@ -141,9 +134,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "type": "object",
-         "title": "Response Create Serre Api Serres Post"
+         "$ref": "#/components/schemas/Serre"
         }
        }
       }
@@ -185,9 +176,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Get Serre Api Serres  Sid  Get"
+         "$ref": "#/components/schemas/Serre"
         }
        }
       }
@@ -237,9 +226,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Update Serre Api Serres  Sid  Patch"
+         "$ref": "#/components/schemas/Serre"
         }
        }
       }
@@ -304,8 +291,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/Cuve"
          },
          "type": "array",
          "title": "Response List Cuves Api Cuves Get"
@@ -337,9 +323,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "type": "object",
-         "title": "Response Create Cuve Api Cuves Post"
+         "$ref": "#/components/schemas/Cuve"
         }
        }
       }
@@ -381,9 +365,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Get Cuve Api Cuves  Cid  Get"
+         "$ref": "#/components/schemas/Cuve"
         }
        }
       }
@@ -433,9 +415,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Update Cuve Api Cuves  Cid  Patch"
+         "$ref": "#/components/schemas/Cuve"
         }
        }
       }
@@ -500,8 +480,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/ZoneListe"
          },
          "type": "array",
          "title": "Response List Zones Api Zones Get"
@@ -533,9 +512,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "type": "object",
-         "title": "Response Create Zone Api Zones Post"
+         "$ref": "#/components/schemas/Zone"
         }
        }
       }
@@ -577,9 +554,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Get Zone Api Zones  Zid  Get"
+         "$ref": "#/components/schemas/Zone"
         }
        }
       }
@@ -629,9 +604,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Update Zone Api Zones  Zid  Patch"
+         "$ref": "#/components/schemas/Zone"
         }
        }
       }
@@ -707,9 +680,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Zone Plan Api Zones  Zid  Plan Get"
+         "$ref": "#/components/schemas/ZonePlan"
         }
        }
       }
@@ -741,8 +712,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/Contenant"
          },
          "type": "array",
          "title": "Response List Contenants Api Contenants Get"
@@ -774,9 +744,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "type": "object",
-         "title": "Response Create Contenant Api Contenants Post"
+         "$ref": "#/components/schemas/Contenant"
         }
        }
       }
@@ -828,9 +796,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Update Contenant Api Contenants  Cid  Patch"
+         "$ref": "#/components/schemas/Contenant"
         }
        }
       }
@@ -914,8 +880,7 @@
         "schema": {
          "type": "array",
          "items": {
-          "type": "object",
-          "additionalProperties": true
+          "$ref": "#/components/schemas/Emplacement"
          },
          "title": "Response List Emplacements Api Emplacements Get"
         }
@@ -956,9 +921,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Create Emplacement Api Emplacements Post"
+         "$ref": "#/components/schemas/Emplacement"
         }
        }
       }
@@ -1000,9 +963,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Get Emplacement Api Emplacements  Eid  Get"
+         "$ref": "#/components/schemas/Emplacement"
         }
        }
       }
@@ -1052,9 +1013,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Update Emplacement Api Emplacements  Eid  Patch"
+         "$ref": "#/components/schemas/Emplacement"
         }
        }
       }
@@ -1120,8 +1079,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/Recette"
          },
          "type": "array",
          "title": "Response List Recettes Api Recettes Get"
@@ -1153,9 +1111,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "type": "object",
-         "title": "Response Create Recette Api Recettes Post"
+         "$ref": "#/components/schemas/Recette"
         }
        }
       }
@@ -1197,9 +1153,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Get Recette Api Recettes  Rid  Get"
+         "$ref": "#/components/schemas/Recette"
         }
        }
       }
@@ -1249,9 +1203,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Update Recette Api Recettes  Rid  Patch"
+         "$ref": "#/components/schemas/Recette"
         }
        }
       }
@@ -1346,8 +1298,7 @@
         "schema": {
          "type": "array",
          "items": {
-          "type": "object",
-          "additionalProperties": true
+          "$ref": "#/components/schemas/Plante"
          },
          "title": "Response List Plantes Api Plantes Get"
         }
@@ -1388,9 +1339,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Create Plante Api Plantes Post"
+         "$ref": "#/components/schemas/Plante"
         }
        }
       }
@@ -1432,9 +1381,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Get Plante Api Plantes  Pid  Get"
+         "$ref": "#/components/schemas/Plante"
         }
        }
       }
@@ -1484,9 +1431,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Update Plante Api Plantes  Pid  Patch"
+         "$ref": "#/components/schemas/Plante"
         }
        }
       }
@@ -1538,9 +1483,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Move Plante Api Plantes  Pid  Deplacer Post"
+         "$ref": "#/components/schemas/Plante"
         }
        }
       }
@@ -1583,9 +1526,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Plante History Api Plantes  Pid  Historique Get"
+         "$ref": "#/components/schemas/Historique"
         }
        }
       }
@@ -1636,8 +1577,7 @@
         "schema": {
          "type": "array",
          "items": {
-          "type": "object",
-          "additionalProperties": true
+          "$ref": "#/components/schemas/Capteur"
          },
          "title": "Response List Capteurs Api Capteurs Get"
         }
@@ -1678,9 +1618,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Create Capteur Api Capteurs Post"
+         "$ref": "#/components/schemas/Capteur"
         }
        }
       }
@@ -1732,9 +1670,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Update Capteur Api Capteurs  Cid  Patch"
+         "$ref": "#/components/schemas/Capteur"
         }
        }
       }
@@ -1819,8 +1755,7 @@
         "schema": {
          "type": "array",
          "items": {
-          "type": "object",
-          "additionalProperties": true
+          "$ref": "#/components/schemas/Actionneur"
          },
          "title": "Response List Actionneurs Api Actionneurs Get"
         }
@@ -1861,9 +1796,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Create Actionneur Api Actionneurs Post"
+         "$ref": "#/components/schemas/Actionneur"
         }
        }
       }
@@ -1905,9 +1838,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Get Actionneur Api Actionneurs  Aid  Get"
+         "$ref": "#/components/schemas/Actionneur"
         }
        }
       }
@@ -1957,9 +1888,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Update Actionneur Api Actionneurs  Aid  Patch"
+         "$ref": "#/components/schemas/Actionneur"
         }
        }
       }
@@ -2043,8 +1972,7 @@
         "schema": {
          "type": "array",
          "items": {
-          "type": "object",
-          "additionalProperties": true
+          "$ref": "#/components/schemas/Camera"
          },
          "title": "Response List Cameras Api Cameras Get"
         }
@@ -2085,9 +2013,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Create Camera Api Cameras Post"
+         "$ref": "#/components/schemas/Camera"
         }
        }
       }
@@ -2129,9 +2055,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Get Camera Api Cameras  Cam  Get"
+         "$ref": "#/components/schemas/Camera"
         }
        }
       }
@@ -2181,9 +2105,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Update Camera Api Cameras  Cam  Patch"
+         "$ref": "#/components/schemas/Camera"
         }
        }
       }
@@ -2269,9 +2191,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Set Regions Api Cameras  Cam  Regions Put"
+         "$ref": "#/components/schemas/Camera"
         }
        }
       }
@@ -2313,9 +2233,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Last Image Api Cameras  Cam  Derniere Image Get"
+         "$ref": "#/components/schemas/DerniereImage"
         }
        }
       }
@@ -2348,8 +2266,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/Noeud"
          },
          "type": "array",
          "title": "Response List Noeuds Api Noeuds Get"
@@ -2374,9 +2291,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "type": "object",
-         "title": "Response Coherence Api Config Coherence Get"
+         "$ref": "#/components/schemas/Coherence"
         }
        }
       }
@@ -2398,8 +2313,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "additionalProperties": true,
-          "type": "object"
+          "$ref": "#/components/schemas/VersionConfig"
          },
          "type": "array",
          "title": "Response Versions Api Config Versions Get"
@@ -2458,9 +2372,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Diff Api Config Diff Get"
+         "$ref": "#/components/schemas/DiffConfig"
         }
        }
       }
@@ -2492,9 +2404,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "type": "object",
-         "title": "Response Publish Api Config Publier Post"
+         "$ref": "#/components/schemas/Publication"
         }
        }
       }
@@ -2508,7 +2418,7 @@
      "mesures"
     ],
     "summary": "Mesures",
-    "description": "Series of a zone over [debut, fin) (default: the last 24 h), averaged per `agregat`\nand widened so that each series keeps at most `max_points` points.",
+    "description": "Series of a zone over [debut, fin) (default: the last 24 h), averaged per `agregat`\nand widened so that each series keeps at most `max_points` points. `source`: table read\n(`mesure`, or the continuous aggregate `mesure_1h` / `mesure_1j` past 48 h, D2/D4).",
     "operationId": "mesures_api_mesures_get",
     "parameters": [
      {
@@ -2623,9 +2533,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Mesures Api Mesures Get"
+         "$ref": "#/components/schemas/Mesures"
         }
        }
       }
@@ -2668,9 +2576,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Dashboard Api Zones  Zid  Tableau Get"
+         "$ref": "#/components/schemas/Tableau"
         }
        }
       }
@@ -2783,8 +2689,7 @@
         "schema": {
          "type": "array",
          "items": {
-          "type": "object",
-          "additionalProperties": true
+          "$ref": "#/components/schemas/VisionDetail"
          },
          "title": "Response Vision Api Vision Get"
         }
@@ -2835,7 +2740,11 @@
     ],
     "responses": {
      "200": {
-      "description": "Successful Response"
+      "description": "Successful Response",
+      "content": {
+       "image/jpeg": {},
+       "image/png": {}
+      }
      },
      "422": {
       "description": "Validation Error",
@@ -2874,9 +2783,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "type": "object",
-         "title": "Response Upload Api Images Post"
+         "$ref": "#/components/schemas/ImageRecue"
         }
        }
       }
@@ -2908,12 +2815,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": {
-          "type": "string",
-          "format": "date-time"
-         },
-         "type": "object",
-         "title": "Response Horloge Api Horloge Get"
+         "$ref": "#/components/schemas/Horloge"
         }
        }
       }
@@ -2984,9 +2886,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Consommation Api Consommation Get"
+         "$ref": "#/components/schemas/Consommation"
         }
        }
       }
@@ -3093,8 +2993,7 @@
         "schema": {
          "type": "array",
          "items": {
-          "type": "object",
-          "additionalProperties": true
+          "$ref": "#/components/schemas/Alerte"
          },
          "title": "Response List Alertes Api Alertes Get"
         }
@@ -3138,9 +3037,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Acknowledge Api Alertes  Alerte Id  Acquitter Post"
+         "$ref": "#/components/schemas/Alerte"
         }
        }
       }
@@ -3269,8 +3166,7 @@
         "schema": {
          "type": "array",
          "items": {
-          "type": "object",
-          "additionalProperties": true
+          "$ref": "#/components/schemas/DecisionResume"
          },
          "title": "Response List Decisions Api Decisions Get"
         }
@@ -3315,9 +3211,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Get Decision Api Decisions  Decision Id  Get"
+         "$ref": "#/components/schemas/DecisionFiche"
         }
        }
       }
@@ -3370,9 +3264,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Validate Api Decisions  Decision Id  Valider Post"
+         "$ref": "#/components/schemas/DecisionResume"
         }
        }
       }
@@ -3424,9 +3316,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Reject Api Decisions  Decision Id  Rejeter Post"
+         "$ref": "#/components/schemas/DecisionResume"
         }
        }
       }
@@ -3510,9 +3400,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Tree Api Actions Arbre Get"
+         "$ref": "#/components/schemas/NoeudArbre"
         }
        }
       }
@@ -3554,9 +3442,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "type": "object",
-         "title": "Response Manual Api Actions Manuelle Post"
+         "$ref": "#/components/schemas/Decision"
         }
        }
       }
@@ -3588,9 +3474,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": true,
-         "type": "object",
-         "title": "Response Status Api Agent Statut Get"
+         "$ref": "#/components/schemas/StatutAgent"
         }
        }
       }
@@ -3617,11 +3501,9 @@
     },
     "responses": {
      "200": {
-      "description": "Successful Response",
+      "description": "événements SSE",
       "content": {
-       "application/json": {
-        "schema": {}
-       }
+       "text/event-stream": {}
       }
      },
      "422": {
@@ -3664,8 +3546,7 @@
         "schema": {
          "type": "array",
          "items": {
-          "type": "object",
-          "additionalProperties": true
+          "$ref": "#/components/schemas/ConversationResume"
          },
          "title": "Response Conversations Api Agent Conversations Get"
         }
@@ -3710,9 +3591,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "title": "Response Conversation Api Agent Conversations  Conversation Id  Get"
+         "$ref": "#/components/schemas/ConversationDetail"
         }
        }
       }
@@ -3764,6 +3643,226 @@
  },
  "components": {
   "schemas": {
+   "ActionDetail": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "cible": {
+      "type": "string",
+      "title": "Cible"
+     },
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "resultat": {
+      "type": "string",
+      "title": "Resultat"
+     },
+     "commande": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Commande"
+     },
+     "ts_debut": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts Debut"
+     },
+     "ts_fin": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ts Fin"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "cible",
+     "label",
+     "resultat",
+     "commande",
+     "ts_debut",
+     "ts_fin"
+    ],
+    "title": "ActionDetail"
+   },
+   "ActionPlante": {
+    "properties": {
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "resultat": {
+      "type": "string",
+      "title": "Resultat"
+     },
+     "decision_id": {
+      "type": "string",
+      "title": "Decision Id"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "ts",
+     "label",
+     "resultat",
+     "decision_id"
+    ],
+    "title": "ActionPlante"
+   },
+   "Actionneur": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "zone_id": {
+      "type": "string",
+      "title": "Zone Id"
+     },
+     "type": {
+      "type": "string",
+      "title": "Type"
+     },
+     "noeud": {
+      "type": "string",
+      "title": "Noeud"
+     },
+     "commande": {
+      "type": "string",
+      "title": "Commande"
+     },
+     "puissance_w": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Puissance W"
+     },
+     "debit_l_h": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Debit L H"
+     },
+     "debit_ml_min": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Debit Ml Min"
+     },
+     "ppfd_max": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ppfd Max"
+     },
+     "duree_max_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Duree Max S"
+     },
+     "parametres": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parametres"
+     },
+     "disposition": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Disposition"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "etat": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EtatActionneur"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "zone_id",
+     "type",
+     "noeud",
+     "commande",
+     "puissance_w",
+     "debit_l_h",
+     "debit_ml_min",
+     "ppfd_max",
+     "duree_max_s",
+     "parametres",
+     "disposition",
+     "etat"
+    ],
+    "title": "Actionneur"
+   },
    "ActionneurIn": {
     "properties": {
      "id": {
@@ -4008,6 +4107,39 @@
     ],
     "title": "Actuator"
    },
+   "AffectationPlante": {
+    "properties": {
+     "emplacement": {
+      "type": "string",
+      "title": "Emplacement"
+     },
+     "debut": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Debut"
+     },
+     "fin": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fin"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "emplacement",
+     "debut",
+     "fin"
+    ],
+    "title": "AffectationPlante"
+   },
    "AgentSante": {
     "properties": {
      "disponible": {
@@ -4053,6 +4185,96 @@
      "disponible"
     ],
     "title": "AgentSante"
+   },
+   "Alerte": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "niveau": {
+      "type": "string",
+      "enum": [
+       "info",
+       "warning",
+       "critique"
+      ],
+      "title": "Niveau"
+     },
+     "message": {
+      "type": "string",
+      "title": "Message"
+     },
+     "source": {
+      "type": "string",
+      "title": "Source"
+     },
+     "zone": {
+      "type": "string",
+      "title": "Zone"
+     },
+     "acquittee": {
+      "type": "boolean",
+      "title": "Acquittee"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "ts",
+     "niveau",
+     "message",
+     "source",
+     "zone",
+     "acquittee"
+    ],
+    "title": "Alerte"
+   },
+   "AlerteResume": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "niveau": {
+      "type": "string",
+      "enum": [
+       "info",
+       "warning",
+       "critique"
+      ],
+      "title": "Niveau"
+     },
+     "message": {
+      "type": "string",
+      "title": "Message"
+     },
+     "source": {
+      "type": "string",
+      "title": "Source"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "ts",
+     "niveau",
+     "message",
+     "source"
+    ],
+    "title": "AlerteResume"
    },
    "BaseSante": {
     "properties": {
@@ -4107,6 +4329,55 @@
      "mode"
     ],
     "title": "BrokerSante"
+   },
+   "Camera": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "zone_id": {
+      "type": "string",
+      "title": "Zone Id"
+     },
+     "disposition": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Disposition"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "regions": {
+      "items": {
+       "$ref": "#/components/schemas/RegionCamera"
+      },
+      "type": "array",
+      "title": "Regions"
+     },
+     "derniere_image": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DerniereImage"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "zone_id",
+     "disposition",
+     "regions",
+     "derniere_image"
+    ],
+    "title": "Camera"
    },
    "CameraIn": {
     "properties": {
@@ -4165,6 +4436,230 @@
     },
     "type": "object",
     "title": "CameraPatch"
+   },
+   "CameraPlan": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "emplacements": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Emplacements"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "emplacements"
+    ],
+    "title": "CameraPlan"
+   },
+   "CameraVue": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "region": {
+      "anyOf": [
+       {
+        "prefixItems": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         }
+        ],
+        "type": "array",
+        "maxItems": 4,
+        "minItems": 4
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Region"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "region"
+    ],
+    "title": "CameraVue"
+   },
+   "Capteur": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "materiel": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Materiel"
+     },
+     "noeud": {
+      "type": "string",
+      "title": "Noeud"
+     },
+     "zone": {
+      "type": "string",
+      "title": "Zone"
+     },
+     "type": {
+      "type": "string",
+      "title": "Type"
+     },
+     "emplacement": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Emplacement"
+     },
+     "modele": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Modele"
+     },
+     "cuve_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cuve Id"
+     },
+     "etalonnage": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Etalonnage"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "plage_min": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plage Min"
+     },
+     "plage_max": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plage Max"
+     },
+     "disposition": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Disposition"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "emplacements_couverts": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Emplacements Couverts"
+     },
+     "derniere_mesure": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DerniereMesure"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "etalonnage_echeance": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Etalonnage Echeance"
+     },
+     "etalonnage_en_retard": {
+      "type": "boolean",
+      "title": "Etalonnage En Retard"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "materiel",
+     "noeud",
+     "zone",
+     "type",
+     "emplacement",
+     "modele",
+     "cuve_id",
+     "etalonnage",
+     "plage_min",
+     "plage_max",
+     "disposition",
+     "emplacements_couverts",
+     "derniere_mesure",
+     "etalonnage_echeance",
+     "etalonnage_en_retard"
+    ],
+    "title": "Capteur"
    },
    "CapteurIn": {
     "properties": {
@@ -4391,6 +4886,418 @@
     "type": "object",
     "title": "CapteurPatch"
    },
+   "Coherence": {
+    "properties": {
+     "valide": {
+      "type": "boolean",
+      "title": "Valide"
+     },
+     "erreurs": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Erreurs"
+     },
+     "avertissements": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Avertissements"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "valide",
+     "erreurs",
+     "avertissements"
+    ],
+    "title": "Coherence"
+   },
+   "CommandeDecision": {
+    "properties": {
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "actionneur": {
+      "type": "string",
+      "title": "Actionneur"
+     },
+     "action": {
+      "type": "string",
+      "title": "Action"
+     },
+     "valeur": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Valeur"
+     },
+     "duree_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Duree S"
+     },
+     "source": {
+      "type": "string",
+      "title": "Source"
+     },
+     "raison": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Raison"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "ts",
+     "actionneur",
+     "action",
+     "valeur",
+     "duree_s",
+     "source",
+     "raison"
+    ],
+    "title": "CommandeDecision"
+   },
+   "ConsoActionneur": {
+    "properties": {
+     "zone": {
+      "type": "string",
+      "title": "Zone"
+     },
+     "type": {
+      "type": "string",
+      "title": "Type"
+     },
+     "heures_on": {
+      "type": "number",
+      "title": "Heures On"
+     },
+     "kwh": {
+      "type": "number",
+      "title": "Kwh"
+     },
+     "litres": {
+      "type": "number",
+      "title": "Litres"
+     },
+     "litres_circules": {
+      "type": "number",
+      "title": "Litres Circules"
+     },
+     "ml": {
+      "type": "number",
+      "title": "Ml"
+     },
+     "cout": {
+      "type": "number",
+      "title": "Cout"
+     },
+     "dli": {
+      "type": "number",
+      "title": "Dli"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "zone",
+     "type",
+     "heures_on"
+    ],
+    "title": "ConsoActionneur",
+    "description": "Over the period: only the quantities the actuator gives."
+   },
+   "ConsoActionneurJour": {
+    "properties": {
+     "zone": {
+      "type": "string",
+      "title": "Zone"
+     },
+     "type": {
+      "type": "string",
+      "title": "Type"
+     },
+     "heures_on": {
+      "type": "number",
+      "title": "Heures On"
+     },
+     "kwh": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kwh"
+     },
+     "litres": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Litres"
+     },
+     "litres_circules": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Litres Circules"
+     },
+     "ml": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ml"
+     },
+     "cout": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cout"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "zone",
+     "type",
+     "heures_on",
+     "kwh",
+     "litres",
+     "litres_circules",
+     "ml",
+     "cout"
+    ],
+    "title": "ConsoActionneurJour"
+   },
+   "ConsoJour": {
+    "properties": {
+     "jour": {
+      "type": "string",
+      "format": "date",
+      "title": "Jour"
+     },
+     "totaux": {
+      "$ref": "#/components/schemas/Totaux"
+     },
+     "actionneurs": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ConsoActionneurJour"
+      },
+      "type": "object",
+      "title": "Actionneurs"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "jour",
+     "totaux",
+     "actionneurs"
+    ],
+    "title": "ConsoJour"
+   },
+   "Consommation": {
+    "properties": {
+     "periode": {
+      "type": "string",
+      "enum": [
+       "jour",
+       "semaine",
+       "mois"
+      ],
+      "title": "Periode"
+     },
+     "du": {
+      "type": "string",
+      "format": "date",
+      "title": "Du"
+     },
+     "au": {
+      "type": "string",
+      "format": "date",
+      "title": "Au"
+     },
+     "jour_en_cours": {
+      "type": "boolean",
+      "title": "Jour En Cours"
+     },
+     "totaux": {
+      "$ref": "#/components/schemas/Totaux"
+     },
+     "tarif_kwh": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tarif Kwh"
+     },
+     "actionneurs": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ConsoActionneur"
+      },
+      "type": "object",
+      "title": "Actionneurs"
+     },
+     "par_jour": {
+      "items": {
+       "$ref": "#/components/schemas/ConsoJour"
+      },
+      "type": "array",
+      "title": "Par Jour"
+     },
+     "lumiere": {
+      "items": {
+       "$ref": "#/components/schemas/LumiereJour"
+      },
+      "type": "array",
+      "title": "Lumiere"
+     },
+     "note": {
+      "type": "string",
+      "title": "Note"
+     },
+     "dli_cible": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "object",
+      "title": "Dli Cible"
+     },
+     "estime": {
+      "type": "boolean",
+      "title": "Estime"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "periode",
+     "du",
+     "au",
+     "jour_en_cours",
+     "totaux",
+     "tarif_kwh",
+     "actionneurs",
+     "par_jour",
+     "lumiere",
+     "note",
+     "dli_cible",
+     "estime"
+    ],
+    "title": "Consommation"
+   },
+   "Contenant": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "type": {
+      "type": "string",
+      "title": "Type"
+     },
+     "volume_l": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Volume L"
+     },
+     "materiau": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Materiau"
+     },
+     "drainage": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drainage"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "type",
+     "volume_l",
+     "materiau",
+     "drainage"
+    ],
+    "title": "Contenant"
+   },
    "ContenantIn": {
     "properties": {
      "type": {
@@ -4585,6 +5492,159 @@
     ],
     "title": "ControleurSante"
    },
+   "ConversationDetail": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "titre": {
+      "type": "string",
+      "title": "Titre"
+     },
+     "utilisateur": {
+      "type": "string",
+      "title": "Utilisateur"
+     },
+     "modele": {
+      "type": "string",
+      "title": "Modele"
+     },
+     "ts_debut": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts Debut"
+     },
+     "ts_maj": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts Maj"
+     },
+     "messages": {
+      "items": {
+       "$ref": "#/components/schemas/MessageAgent"
+      },
+      "type": "array",
+      "title": "Messages"
+     },
+     "journal": {
+      "items": {
+       "$ref": "#/components/schemas/EntreeJournal"
+      },
+      "type": "array",
+      "title": "Journal"
+     },
+     "propositions": {
+      "items": {
+       "$ref": "#/components/schemas/PropositionAgent"
+      },
+      "type": "array",
+      "title": "Propositions"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "titre",
+     "utilisateur",
+     "modele",
+     "ts_debut",
+     "ts_maj",
+     "messages",
+     "journal",
+     "propositions"
+    ],
+    "title": "ConversationDetail"
+   },
+   "ConversationResume": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "titre": {
+      "type": "string",
+      "title": "Titre"
+     },
+     "utilisateur": {
+      "type": "string",
+      "title": "Utilisateur"
+     },
+     "modele": {
+      "type": "string",
+      "title": "Modele"
+     },
+     "ts_debut": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts Debut"
+     },
+     "ts_maj": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts Maj"
+     },
+     "tokens": {
+      "type": "integer",
+      "title": "Tokens"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "titre",
+     "utilisateur",
+     "modele",
+     "ts_debut",
+     "ts_maj",
+     "tokens"
+    ],
+    "title": "ConversationResume"
+   },
+   "Cuve": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "serre_id": {
+      "type": "string",
+      "title": "Serre Id"
+     },
+     "volume_l": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Volume L"
+     },
+     "disposition": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Disposition"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "serre_id",
+     "volume_l",
+     "disposition"
+    ],
+    "title": "Cuve"
+   },
    "CuveIn": {
     "properties": {
      "id": {
@@ -4660,6 +5720,338 @@
     "type": "object",
     "title": "CuvePatch"
    },
+   "Decision": {
+    "properties": {
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "id": {
+      "type": "string",
+      "pattern": "^dec-[A-Za-z0-9_-]+$",
+      "title": "Id"
+     },
+     "zone": {
+      "type": "string",
+      "title": "Zone"
+     },
+     "emplacements": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Emplacements"
+     },
+     "niveau": {
+      "enum": [
+       0,
+       1,
+       2,
+       3,
+       "agent",
+       "manuel"
+      ],
+      "title": "Niveau"
+     },
+     "origine": {
+      "type": "string",
+      "title": "Origine"
+     },
+     "regle": {
+      "$ref": "#/components/schemas/RegleRef"
+     },
+     "type": {
+      "type": "string",
+      "enum": [
+       "routine",
+       "exceptionnelle",
+       "securite",
+       "manuelle"
+      ],
+      "title": "Type"
+     },
+     "config_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Config Version"
+     },
+     "preuves": {
+      "$ref": "#/components/schemas/Preuves"
+     },
+     "explication": {
+      "type": "string",
+      "title": "Explication"
+     },
+     "actions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Actions"
+     },
+     "ordres": {
+      "items": {
+       "$ref": "#/components/schemas/Ordre"
+      },
+      "type": "array",
+      "title": "Ordres"
+     },
+     "statut": {
+      "type": "string",
+      "enum": [
+       "proposee",
+       "validee",
+       "rejetee",
+       "expiree",
+       "creee",
+       "executee",
+       "terminee",
+       "bloquee_securite"
+      ],
+      "title": "Statut",
+      "default": "creee"
+     },
+     "expire": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expire"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "ts",
+     "id",
+     "zone",
+     "niveau",
+     "origine",
+     "regle",
+     "type",
+     "explication"
+    ],
+    "title": "Decision",
+    "description": "Why a command or an alert was issued (docs/10 §2), published on serre/<zone>/decision."
+   },
+   "DecisionFiche": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "zone": {
+      "type": "string",
+      "title": "Zone"
+     },
+     "emplacements": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Emplacements"
+     },
+     "niveau": {
+      "type": "string",
+      "title": "Niveau"
+     },
+     "origine": {
+      "type": "string",
+      "title": "Origine"
+     },
+     "regle": {
+      "$ref": "#/components/schemas/RegleRef"
+     },
+     "type": {
+      "type": "string",
+      "title": "Type"
+     },
+     "statut": {
+      "type": "string",
+      "title": "Statut"
+     },
+     "explication": {
+      "type": "string",
+      "title": "Explication"
+     },
+     "actions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Actions"
+     },
+     "expire": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expire"
+     },
+     "config_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Config Version"
+     },
+     "preuves": {
+      "$ref": "#/components/schemas/Preuves"
+     },
+     "ordres": {
+      "items": {
+       "$ref": "#/components/schemas/Ordre"
+      },
+      "type": "array",
+      "title": "Ordres"
+     },
+     "actions_detail": {
+      "items": {
+       "$ref": "#/components/schemas/ActionDetail"
+      },
+      "type": "array",
+      "title": "Actions Detail"
+     },
+     "commandes": {
+      "items": {
+       "$ref": "#/components/schemas/CommandeDecision"
+      },
+      "type": "array",
+      "title": "Commandes"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "ts",
+     "zone",
+     "emplacements",
+     "niveau",
+     "origine",
+     "regle",
+     "type",
+     "statut",
+     "explication",
+     "actions",
+     "expire",
+     "config_version",
+     "preuves",
+     "ordres",
+     "actions_detail",
+     "commandes"
+    ],
+    "title": "DecisionFiche"
+   },
+   "DecisionResume": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "zone": {
+      "type": "string",
+      "title": "Zone"
+     },
+     "emplacements": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Emplacements"
+     },
+     "niveau": {
+      "type": "string",
+      "title": "Niveau"
+     },
+     "origine": {
+      "type": "string",
+      "title": "Origine"
+     },
+     "regle": {
+      "$ref": "#/components/schemas/RegleRef"
+     },
+     "type": {
+      "type": "string",
+      "title": "Type"
+     },
+     "statut": {
+      "type": "string",
+      "title": "Statut"
+     },
+     "explication": {
+      "type": "string",
+      "title": "Explication"
+     },
+     "actions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Actions"
+     },
+     "expire": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expire"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "ts",
+     "zone",
+     "emplacements",
+     "niveau",
+     "origine",
+     "regle",
+     "type",
+     "statut",
+     "explication",
+     "actions",
+     "expire"
+    ],
+    "title": "DecisionResume"
+   },
    "Deplacer": {
     "properties": {
      "emplacement": {
@@ -4679,6 +6071,170 @@
      "emplacement"
     ],
     "title": "Deplacer"
+   },
+   "DerniereImage": {
+    "properties": {
+     "image_id": {
+      "type": "string",
+      "title": "Image Id"
+     },
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "image_id",
+     "ts"
+    ],
+    "title": "DerniereImage"
+   },
+   "DerniereMesure": {
+    "properties": {
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "valeur": {
+      "type": "number",
+      "title": "Valeur"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "ts",
+     "valeur"
+    ],
+    "title": "DerniereMesure"
+   },
+   "DetectionTableau": {
+    "properties": {
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "image_id": {
+      "type": "string",
+      "title": "Image Id"
+     },
+     "camera": {
+      "type": "string",
+      "title": "Camera"
+     },
+     "espece": {
+      "type": "string",
+      "title": "Espece"
+     },
+     "espece_conf": {
+      "type": "number",
+      "title": "Espece Conf"
+     },
+     "sante": {
+      "type": "string",
+      "title": "Sante"
+     },
+     "sante_conf": {
+      "type": "number",
+      "title": "Sante Conf"
+     },
+     "classe": {
+      "type": "string",
+      "title": "Classe"
+     },
+     "classe_conf": {
+      "type": "number",
+      "title": "Classe Conf"
+     },
+     "bbox": {
+      "anyOf": [
+       {
+        "prefixItems": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         }
+        ],
+        "type": "array",
+        "maxItems": 4,
+        "minItems": 4
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bbox"
+     },
+     "emplacement": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Emplacement"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "ts",
+     "image_id",
+     "camera",
+     "espece",
+     "espece_conf",
+     "sante",
+     "sante_conf",
+     "classe",
+     "classe_conf",
+     "bbox",
+     "emplacement"
+    ],
+    "title": "DetectionTableau"
+   },
+   "DiffConfig": {
+    "properties": {
+     "de": {
+      "type": "string",
+      "title": "De"
+     },
+     "a": {
+      "type": "string",
+      "title": "A"
+     },
+     "identique": {
+      "type": "boolean",
+      "title": "Identique"
+     },
+     "diff": {
+      "type": "string",
+      "title": "Diff"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "de",
+     "a",
+     "identique",
+     "diff"
+    ],
+    "title": "DiffConfig"
    },
    "Disposition": {
     "properties": {
@@ -4757,6 +6313,82 @@
     ],
     "title": "Disposition",
     "description": "Placement in the game view (docs/13 §3), in tiles of the greenhouse frame. Purely\nvisual: the controller ignores it and it is not exported to serre.yaml."
+   },
+   "Emplacement": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "zone_id": {
+      "type": "string",
+      "title": "Zone Id"
+     },
+     "code": {
+      "type": "string",
+      "title": "Code"
+     },
+     "mode_culture": {
+      "type": "string",
+      "title": "Mode Culture"
+     },
+     "rangee": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rangee"
+     },
+     "colonne": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Colonne"
+     },
+     "contenant_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Contenant Id"
+     },
+     "disposition": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Disposition"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "zone_id",
+     "code",
+     "mode_culture",
+     "rangee",
+     "colonne",
+     "contenant_id",
+     "disposition"
+    ],
+    "title": "Emplacement"
    },
    "EmplacementIn": {
     "properties": {
@@ -4926,6 +6558,235 @@
     "type": "object",
     "title": "EmplacementPatch"
    },
+   "EmplacementPlan": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "zone_id": {
+      "type": "string",
+      "title": "Zone Id"
+     },
+     "code": {
+      "type": "string",
+      "title": "Code"
+     },
+     "mode_culture": {
+      "type": "string",
+      "title": "Mode Culture"
+     },
+     "rangee": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rangee"
+     },
+     "colonne": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Colonne"
+     },
+     "contenant_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Contenant Id"
+     },
+     "disposition": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Disposition"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "contenant": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Contenant"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "plante": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PlantePlacee"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "capteurs": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Capteurs"
+     },
+     "cameras": {
+      "items": {
+       "$ref": "#/components/schemas/CameraVue"
+      },
+      "type": "array",
+      "title": "Cameras"
+     },
+     "vision": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/VisionResume"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "zone_id",
+     "code",
+     "mode_culture",
+     "rangee",
+     "colonne",
+     "contenant_id",
+     "disposition",
+     "contenant",
+     "plante",
+     "capteurs",
+     "cameras",
+     "vision"
+    ],
+    "title": "EmplacementPlan"
+   },
+   "EntreeJournal": {
+    "properties": {
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "type": {
+      "type": "string",
+      "title": "Type"
+     },
+     "contenu": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Contenu"
+     },
+     "modele": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Modele"
+     },
+     "tokens": {
+      "$ref": "#/components/schemas/TokensJournal"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "ts",
+     "type",
+     "contenu",
+     "modele",
+     "tokens"
+    ],
+    "title": "EntreeJournal"
+   },
+   "Etalonnage": {
+    "properties": {
+     "date": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Date"
+     },
+     "methode": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Methode"
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "title": "Etalonnage",
+    "description": "{date, methode, coefficients…}: free form, `date` read for the reminder."
+   },
+   "EtatActionneur": {
+    "properties": {
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "action": {
+      "type": "string",
+      "title": "Action"
+     },
+     "valeur": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Valeur"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "ts",
+     "action",
+     "valeur"
+    ],
+    "title": "EtatActionneur"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -5019,6 +6880,110 @@
     ],
     "title": "Health"
    },
+   "Historique": {
+    "properties": {
+     "plante": {
+      "$ref": "#/components/schemas/Plante"
+     },
+     "affectations": {
+      "items": {
+       "$ref": "#/components/schemas/AffectationPlante"
+      },
+      "type": "array",
+      "title": "Affectations"
+     },
+     "actions": {
+      "items": {
+       "$ref": "#/components/schemas/ActionPlante"
+      },
+      "type": "array",
+      "title": "Actions"
+     },
+     "vision": {
+      "items": {
+       "$ref": "#/components/schemas/VisionResume"
+      },
+      "type": "array",
+      "title": "Vision"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "plante",
+     "affectations",
+     "actions",
+     "vision"
+    ],
+    "title": "Historique"
+   },
+   "Horloge": {
+    "properties": {
+     "maintenant": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Maintenant"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "maintenant"
+    ],
+    "title": "Horloge"
+   },
+   "ImageRecue": {
+    "properties": {
+     "image_id": {
+      "type": "string",
+      "title": "Image Id"
+     },
+     "jpeg": {
+      "type": "boolean",
+      "title": "Jpeg"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "image_id",
+     "jpeg"
+    ],
+    "title": "ImageRecue"
+   },
+   "ImageTableau": {
+    "properties": {
+     "image_id": {
+      "type": "string",
+      "title": "Image Id"
+     },
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "camera": {
+      "type": "string",
+      "title": "Camera"
+     },
+     "detections": {
+      "items": {
+       "$ref": "#/components/schemas/DetectionTableau"
+      },
+      "type": "array",
+      "title": "Detections"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "image_id",
+     "ts",
+     "camera",
+     "detections"
+    ],
+    "title": "ImageTableau"
+   },
    "IngestionSante": {
     "properties": {
      "source": {
@@ -5084,6 +7049,31 @@
     ],
     "title": "IngestionSante"
    },
+   "Jeton": {
+    "properties": {
+     "jeton": {
+      "type": "string",
+      "title": "Jeton"
+     },
+     "utilisateur": {
+      "type": "string",
+      "title": "Utilisateur"
+     },
+     "expire": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Expire"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "jeton",
+     "utilisateur",
+     "expire"
+    ],
+    "title": "Jeton"
+   },
    "Login": {
     "properties": {
      "mot_de_passe": {
@@ -5104,6 +7094,60 @@
      "mot_de_passe"
     ],
     "title": "Login"
+   },
+   "LumiereJour": {
+    "properties": {
+     "jour": {
+      "type": "string",
+      "format": "date",
+      "title": "Jour"
+     },
+     "zone": {
+      "type": "string",
+      "title": "Zone"
+     },
+     "dli_total": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dli Total"
+     },
+     "dli_led": {
+      "type": "number",
+      "title": "Dli Led"
+     },
+     "dli_naturel": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dli Naturel"
+     },
+     "couverture": {
+      "type": "number",
+      "title": "Couverture"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "jour",
+     "zone",
+     "dli_total",
+     "dli_led",
+     "dli_naturel",
+     "couverture"
+    ],
+    "title": "LumiereJour"
    },
    "Manuelle": {
     "properties": {
@@ -5197,6 +7241,276 @@
     ],
     "title": "Message"
    },
+   "MessageAgent": {
+    "properties": {
+     "role": {
+      "type": "string",
+      "enum": [
+       "user",
+       "assistant"
+      ],
+      "title": "Role"
+     },
+     "content": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       }
+      ],
+      "title": "Content"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "role",
+     "content"
+    ],
+    "title": "MessageAgent",
+    "description": "A message of the Claude API, its content blocks as returned (thinking included)."
+   },
+   "Mesures": {
+    "properties": {
+     "zone": {
+      "type": "string",
+      "title": "Zone"
+     },
+     "debut": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Debut"
+     },
+     "fin": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Fin"
+     },
+     "agregat": {
+      "type": "string",
+      "title": "Agregat"
+     },
+     "source": {
+      "type": "string",
+      "title": "Source"
+     },
+     "series": {
+      "items": {
+       "$ref": "#/components/schemas/Serie"
+      },
+      "type": "array",
+      "title": "Series"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "zone",
+     "debut",
+     "fin",
+     "agregat",
+     "source",
+     "series"
+    ],
+    "title": "Mesures"
+   },
+   "Noeud": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "online",
+         "offline"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "status_ts": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status Ts"
+     },
+     "derniere_mesure": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Derniere Mesure"
+     },
+     "zones": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Zones"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "status",
+     "status_ts",
+     "derniere_mesure",
+     "zones"
+    ],
+    "title": "Noeud"
+   },
+   "NoeudArbre": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "type": {
+      "type": "string",
+      "enum": [
+       "serre",
+       "zone",
+       "groupe",
+       "decision",
+       "routine",
+       "action"
+      ],
+      "title": "Type"
+     },
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "children": {
+      "items": {
+       "$ref": "#/components/schemas/NoeudArbre"
+      },
+      "type": "array",
+      "title": "Children"
+     },
+     "debut": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Debut"
+     },
+     "fin": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Fin"
+     },
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "niveau": {
+      "type": "string",
+      "title": "Niveau"
+     },
+     "statut": {
+      "type": "string",
+      "title": "Statut"
+     },
+     "regle": {
+      "type": "string",
+      "title": "Regle"
+     },
+     "resume": {
+      "type": "string",
+      "title": "Resume"
+     },
+     "cible": {
+      "type": "string",
+      "title": "Cible"
+     },
+     "resultat": {
+      "type": "string",
+      "title": "Resultat"
+     },
+     "ts_debut": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts Debut"
+     },
+     "ts_fin": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ts Fin"
+     },
+     "cycles": {
+      "type": "integer",
+      "title": "Cycles"
+     },
+     "actions": {
+      "type": "integer",
+      "title": "Actions"
+     },
+     "confirmees": {
+      "type": "integer",
+      "title": "Confirmees"
+     },
+     "echecs": {
+      "type": "integer",
+      "title": "Echecs"
+     },
+     "duree_on_s": {
+      "type": "number",
+      "title": "Duree On S"
+     },
+     "derniere": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Derniere"
+     },
+     "decisions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Decisions"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "type"
+    ],
+    "title": "NoeudArbre",
+    "description": "A node of the action tree (docs/10 §6). Its keys depend on its `type`: serre (debut,\nfin), zone and groupe (label), decision (ts, niveau, statut, regle, resume), routine\n(regle, cycles, actions, confirmees, echecs, duree_on_s, derniere, decisions), action\n(cible, label, resultat, ts_debut, ts_fin)."
+   },
    "NoeudSante": {
     "properties": {
      "id": {
@@ -5264,6 +7578,71 @@
     ],
     "title": "NoeudSante"
    },
+   "Ok": {
+    "properties": {
+     "ok": {
+      "type": "boolean",
+      "title": "Ok"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "ok"
+    ],
+    "title": "Ok"
+   },
+   "Ordre": {
+    "properties": {
+     "cible": {
+      "type": "string",
+      "pattern": "^(actionneur|camera|plante):[A-Za-z0-9_-]+$",
+      "title": "Cible"
+     },
+     "action": {
+      "type": "string",
+      "title": "Action"
+     },
+     "valeur": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 100.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Valeur"
+     },
+     "duree_s": {
+      "anyOf": [
+       {
+        "type": "number",
+        "exclusiveMinimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Duree S"
+     },
+     "texte": {
+      "type": "string",
+      "title": "Texte",
+      "default": ""
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "cible",
+     "action"
+    ],
+    "title": "Ordre",
+    "description": "Structured order of a decision (docs/10 §3): what runs once the decision is executed.\n\n`cible`: \"actionneur:<Actuator>\" (action on | off | pwm, the future `Command`),\n\"camera:<id>\" (action \"capture\", a `CaptureRequest`) or \"plante:<emplacement>\"\n(action = new health state of the plant, applied by the server: not an MQTT command)."
+   },
    "Periode": {
     "properties": {
      "debut": {
@@ -5283,6 +7662,133 @@
      "fin"
     ],
     "title": "Periode"
+   },
+   "PlagePresence": {
+    "properties": {
+     "debut": {
+      "type": "string",
+      "title": "Debut"
+     },
+     "fin": {
+      "type": "string",
+      "title": "Fin"
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "required": [
+     "debut",
+     "fin"
+    ],
+    "title": "PlagePresence"
+   },
+   "Plante": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "espece": {
+      "type": "string",
+      "title": "Espece"
+     },
+     "variete": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variete"
+     },
+     "date_semis": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Date Semis"
+     },
+     "date_plantation": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Date Plantation"
+     },
+     "stade": {
+      "type": "string",
+      "title": "Stade"
+     },
+     "recette_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Recette Id"
+     },
+     "etat_sante": {
+      "type": "string",
+      "title": "Etat Sante"
+     },
+     "prioritaire": {
+      "type": "boolean",
+      "title": "Prioritaire"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes"
+     },
+     "emplacement": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Emplacement"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "espece",
+     "variete",
+     "date_semis",
+     "date_plantation",
+     "stade",
+     "recette_id",
+     "etat_sante",
+     "prioritaire",
+     "notes",
+     "emplacement"
+    ],
+    "title": "Plante"
    },
    "PlanteIn": {
     "properties": {
@@ -5509,6 +8015,551 @@
     "type": "object",
     "title": "PlantePatch"
    },
+   "PlantePlacee": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "espece": {
+      "type": "string",
+      "title": "Espece"
+     },
+     "variete": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variete"
+     },
+     "date_semis": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Date Semis"
+     },
+     "date_plantation": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Date Plantation"
+     },
+     "stade": {
+      "type": "string",
+      "title": "Stade"
+     },
+     "recette_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Recette Id"
+     },
+     "etat_sante": {
+      "type": "string",
+      "title": "Etat Sante"
+     },
+     "prioritaire": {
+      "type": "boolean",
+      "title": "Prioritaire"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes"
+     },
+     "depuis": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Depuis"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "espece",
+     "variete",
+     "date_semis",
+     "date_plantation",
+     "stade",
+     "recette_id",
+     "etat_sante",
+     "prioritaire",
+     "notes",
+     "depuis"
+    ],
+    "title": "PlantePlacee"
+   },
+   "PreuveCapteur": {
+    "properties": {
+     "topic": {
+      "type": "string",
+      "title": "Topic"
+     },
+     "agregat": {
+      "type": "string",
+      "title": "Agregat",
+      "default": "derniere"
+     },
+     "valeur": {
+      "type": "number",
+      "title": "Valeur"
+     },
+     "unite": {
+      "type": "string",
+      "title": "Unite"
+     },
+     "qualite": {
+      "type": "string",
+      "enum": [
+       "ok",
+       "suspect",
+       "erreur"
+      ],
+      "title": "Qualite",
+      "default": "ok"
+     },
+     "seuil": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seuil"
+     },
+     "emplacement": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Emplacement"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "topic",
+     "valeur",
+     "unite"
+    ],
+    "title": "PreuveCapteur",
+    "description": "Raw measurement or aggregate actually used by the rule (docs/10 §2)."
+   },
+   "PreuvePrevision": {
+    "properties": {
+     "grandeur": {
+      "type": "string",
+      "title": "Grandeur"
+     },
+     "horizon": {
+      "type": "string",
+      "title": "Horizon"
+     },
+     "valeur": {
+      "type": "number",
+      "title": "Valeur"
+     },
+     "modele": {
+      "type": "string",
+      "title": "Modele"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "grandeur",
+     "horizon",
+     "valeur",
+     "modele"
+    ],
+    "title": "PreuvePrevision"
+   },
+   "PreuveVision": {
+    "properties": {
+     "camera": {
+      "type": "string",
+      "title": "Camera"
+     },
+     "image_id": {
+      "type": "string",
+      "title": "Image Id"
+     },
+     "modele": {
+      "type": "string",
+      "title": "Modele"
+     },
+     "classe": {
+      "type": "string",
+      "title": "Classe"
+     },
+     "classe_conf": {
+      "type": "number",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Classe Conf"
+     },
+     "sante": {
+      "type": "string",
+      "enum": [
+       "sain",
+       "anormal"
+      ],
+      "title": "Sante"
+     },
+     "sante_conf": {
+      "type": "number",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Sante Conf"
+     },
+     "espece": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Espece"
+     },
+     "espece_conf": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 1.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Espece Conf"
+     },
+     "bbox": {
+      "anyOf": [
+       {
+        "prefixItems": [
+         {
+          "type": "number",
+          "maximum": 1.0,
+          "minimum": 0.0
+         },
+         {
+          "type": "number",
+          "maximum": 1.0,
+          "minimum": 0.0
+         },
+         {
+          "type": "number",
+          "maximum": 1.0,
+          "minimum": 0.0
+         },
+         {
+          "type": "number",
+          "maximum": 1.0,
+          "minimum": 0.0
+         }
+        ],
+        "type": "array",
+        "maxItems": 4,
+        "minItems": 4
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bbox"
+     },
+     "score_anomalie": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 1.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Score Anomalie"
+     },
+     "emplacement": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Emplacement"
+     },
+     "confirmations": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Confirmations",
+      "default": 1
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "camera",
+     "image_id",
+     "modele",
+     "classe",
+     "classe_conf",
+     "sante",
+     "sante_conf"
+    ],
+    "title": "PreuveVision"
+   },
+   "Preuves": {
+    "properties": {
+     "vision": {
+      "items": {
+       "$ref": "#/components/schemas/PreuveVision"
+      },
+      "type": "array",
+      "title": "Vision"
+     },
+     "capteurs": {
+      "items": {
+       "$ref": "#/components/schemas/PreuveCapteur"
+      },
+      "type": "array",
+      "title": "Capteurs"
+     },
+     "prevision": {
+      "items": {
+       "$ref": "#/components/schemas/PreuvePrevision"
+      },
+      "type": "array",
+      "title": "Prevision"
+     },
+     "consignes": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Consignes"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "Preuves"
+   },
+   "PropositionAgent": {
+    "properties": {
+     "decision_id": {
+      "type": "string",
+      "title": "Decision Id"
+     },
+     "outil": {
+      "type": "string",
+      "title": "Outil"
+     },
+     "statut": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Statut"
+     },
+     "justification": {
+      "type": "string",
+      "title": "Justification"
+     },
+     "preuves_refs": {
+      "items": {},
+      "type": "array",
+      "title": "Preuves Refs"
+     },
+     "consigne": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Consigne"
+     },
+     "appliquee": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Appliquee"
+     },
+     "fin": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fin"
+     },
+     "restauree": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Restauree"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "decision_id",
+     "outil",
+     "statut",
+     "justification",
+     "preuves_refs",
+     "consigne",
+     "appliquee",
+     "fin",
+     "restauree"
+    ],
+    "title": "PropositionAgent"
+   },
+   "Publication": {
+    "properties": {
+     "config_version": {
+      "type": "integer",
+      "title": "Config Version"
+     },
+     "nouvelle": {
+      "type": "boolean",
+      "title": "Nouvelle"
+     },
+     "avertissements": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Avertissements"
+     },
+     "fichier": {
+      "type": "string",
+      "title": "Fichier"
+     },
+     "installee": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Installee"
+     },
+     "rsync": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rsync"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "config_version",
+     "nouvelle",
+     "avertissements",
+     "fichier",
+     "installee",
+     "rsync"
+    ],
+    "title": "Publication"
+   },
+   "Recette": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "espece": {
+      "type": "string",
+      "title": "Espece"
+     },
+     "stades": {
+      "additionalProperties": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "object",
+      "title": "Stades"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "espece",
+     "stades"
+    ],
+    "title": "Recette"
+   },
    "RecetteIn": {
     "properties": {
      "id": {
@@ -5608,6 +8659,48 @@
     ],
     "title": "Region"
    },
+   "RegionCamera": {
+    "properties": {
+     "emplacement_id": {
+      "type": "string",
+      "title": "Emplacement Id"
+     },
+     "bbox": {
+      "anyOf": [
+       {
+        "prefixItems": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         }
+        ],
+        "type": "array",
+        "maxItems": 4,
+        "minItems": 4
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bbox"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "emplacement_id",
+     "bbox"
+    ],
+    "title": "RegionCamera"
+   },
    "Regions": {
     "properties": {
      "regions": {
@@ -5623,6 +8716,26 @@
      "regions"
     ],
     "title": "Regions"
+   },
+   "RegleRef": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "version": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Version"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "version"
+    ],
+    "title": "RegleRef"
    },
    "Reponse": {
     "properties": {
@@ -5663,6 +8776,135 @@
      "humidite_sol"
     ],
     "title": "SensorType"
+   },
+   "Serie": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "title": "Type"
+     },
+     "emplacement": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Emplacement"
+     },
+     "unite": {
+      "type": "string",
+      "title": "Unite"
+     },
+     "n_mesures": {
+      "type": "integer",
+      "title": "N Mesures"
+     },
+     "min": {
+      "type": "number",
+      "title": "Min"
+     },
+     "max": {
+      "type": "number",
+      "title": "Max"
+     },
+     "moyenne": {
+      "type": "number",
+      "title": "Moyenne"
+     },
+     "points": {
+      "items": {
+       "prefixItems": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array",
+       "maxItems": 2,
+       "minItems": 2
+      },
+      "type": "array",
+      "title": "Points"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "type",
+     "emplacement",
+     "unite",
+     "n_mesures",
+     "min",
+     "max",
+     "moyenne",
+     "points"
+    ],
+    "title": "Serie"
+   },
+   "Serre": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "nom": {
+      "type": "string",
+      "title": "Nom"
+     },
+     "fuseau": {
+      "type": "string",
+      "title": "Fuseau"
+     },
+     "tarif_kwh": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tarif Kwh"
+     },
+     "lux_vers_ppfd": {
+      "type": "number",
+      "title": "Lux Vers Ppfd"
+     },
+     "config_version": {
+      "type": "integer",
+      "title": "Config Version"
+     },
+     "parametres": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parametres"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "nom",
+     "fuseau",
+     "tarif_kwh",
+     "lux_vers_ppfd",
+     "config_version",
+     "parametres"
+    ],
+    "title": "Serre"
    },
    "SerreIn": {
     "properties": {
@@ -5803,6 +9045,294 @@
     ],
     "title": "SimulationSante"
    },
+   "StatutAgent": {
+    "properties": {
+     "disponible": {
+      "type": "boolean",
+      "title": "Disponible"
+     },
+     "modele": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Modele"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "disponible",
+     "modele"
+    ],
+    "title": "StatutAgent"
+   },
+   "StatutAuth": {
+    "properties": {
+     "requise": {
+      "type": "boolean",
+      "title": "Requise"
+     },
+     "utilisateur": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Utilisateur"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "requise",
+     "utilisateur"
+    ],
+    "title": "StatutAuth"
+   },
+   "Tableau": {
+    "properties": {
+     "zone": {
+      "$ref": "#/components/schemas/ZoneNom"
+     },
+     "jour": {
+      "type": "boolean",
+      "title": "Jour"
+     },
+     "consignes": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Consignes"
+     },
+     "mesures": {
+      "items": {
+       "$ref": "#/components/schemas/Tuile"
+      },
+      "type": "array",
+      "title": "Mesures"
+     },
+     "actionneurs": {
+      "items": {
+       "$ref": "#/components/schemas/Actionneur"
+      },
+      "type": "array",
+      "title": "Actionneurs"
+     },
+     "image": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ImageTableau"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "alertes": {
+      "items": {
+       "$ref": "#/components/schemas/AlerteResume"
+      },
+      "type": "array",
+      "title": "Alertes"
+     },
+     "propositions": {
+      "items": {
+       "$ref": "#/components/schemas/DecisionResume"
+      },
+      "type": "array",
+      "title": "Propositions"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "zone",
+     "jour",
+     "consignes",
+     "mesures",
+     "actionneurs",
+     "image",
+     "alertes",
+     "propositions"
+    ],
+    "title": "Tableau"
+   },
+   "TokensJournal": {
+    "properties": {
+     "entree": {
+      "type": "integer",
+      "title": "Entree"
+     },
+     "sortie": {
+      "type": "integer",
+      "title": "Sortie"
+     },
+     "cache_lus": {
+      "type": "integer",
+      "title": "Cache Lus"
+     },
+     "cache_ecrits": {
+      "type": "integer",
+      "title": "Cache Ecrits"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "entree",
+     "sortie",
+     "cache_lus",
+     "cache_ecrits"
+    ],
+    "title": "TokensJournal"
+   },
+   "Totaux": {
+    "properties": {
+     "kwh": {
+      "type": "number",
+      "title": "Kwh"
+     },
+     "litres": {
+      "type": "number",
+      "title": "Litres"
+     },
+     "litres_circules": {
+      "type": "number",
+      "title": "Litres Circules"
+     },
+     "ml": {
+      "type": "number",
+      "title": "Ml"
+     },
+     "cout": {
+      "type": "number",
+      "title": "Cout"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "kwh",
+     "litres",
+     "litres_circules",
+     "ml",
+     "cout"
+    ],
+    "title": "Totaux"
+   },
+   "Tuile": {
+    "properties": {
+     "type": {
+      "type": "string",
+      "title": "Type"
+     },
+     "emplacement": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Emplacement"
+     },
+     "valeur": {
+      "type": "number",
+      "title": "Valeur"
+     },
+     "unite": {
+      "type": "string",
+      "title": "Unite"
+     },
+     "qualite": {
+      "type": "string",
+      "title": "Qualite"
+     },
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "plage": {
+      "anyOf": [
+       {
+        "prefixItems": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         }
+        ],
+        "type": "array",
+        "maxItems": 2,
+        "minItems": 2
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plage"
+     },
+     "statut": {
+      "type": "string",
+      "enum": [
+       "ok",
+       "attention",
+       "alerte",
+       "inconnu"
+      ],
+      "title": "Statut"
+     },
+     "points": {
+      "items": {
+       "prefixItems": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array",
+       "maxItems": 2,
+       "minItems": 2
+      },
+      "type": "array",
+      "title": "Points"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "type",
+     "emplacement",
+     "valeur",
+     "unite",
+     "qualite",
+     "ts",
+     "plage",
+     "statut",
+     "points"
+    ],
+    "title": "Tuile"
+   },
    "Upload": {
     "properties": {
      "resultat": {
@@ -5875,6 +9405,293 @@
     ],
     "title": "ValidationError"
    },
+   "VersionConfig": {
+    "properties": {
+     "version": {
+      "type": "integer",
+      "title": "Version"
+     },
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "sha256": {
+      "type": "string",
+      "title": "Sha256"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "version",
+     "ts",
+     "sha256"
+    ],
+    "title": "VersionConfig"
+   },
+   "VisionDetail": {
+    "properties": {
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "image_id": {
+      "type": "string",
+      "title": "Image Id"
+     },
+     "camera": {
+      "type": "string",
+      "title": "Camera"
+     },
+     "espece": {
+      "type": "string",
+      "title": "Espece"
+     },
+     "espece_conf": {
+      "type": "number",
+      "title": "Espece Conf"
+     },
+     "sante": {
+      "type": "string",
+      "title": "Sante"
+     },
+     "sante_conf": {
+      "type": "number",
+      "title": "Sante Conf"
+     },
+     "classe": {
+      "type": "string",
+      "title": "Classe"
+     },
+     "classe_conf": {
+      "type": "number",
+      "title": "Classe Conf"
+     },
+     "bbox": {
+      "anyOf": [
+       {
+        "prefixItems": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         }
+        ],
+        "type": "array",
+        "maxItems": 4,
+        "minItems": 4
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bbox"
+     },
+     "zone": {
+      "type": "string",
+      "title": "Zone"
+     },
+     "emplacement": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Emplacement"
+     },
+     "modele": {
+      "type": "string",
+      "title": "Modele"
+     },
+     "score_anomalie": {
+      "type": "number",
+      "title": "Score Anomalie"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "ts",
+     "image_id",
+     "camera",
+     "espece",
+     "espece_conf",
+     "sante",
+     "sante_conf",
+     "classe",
+     "classe_conf",
+     "bbox",
+     "zone",
+     "emplacement",
+     "modele",
+     "score_anomalie"
+    ],
+    "title": "VisionDetail",
+    "description": "`GET /vision`: one row per detection."
+   },
+   "VisionResume": {
+    "properties": {
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "image_id": {
+      "type": "string",
+      "title": "Image Id"
+     },
+     "camera": {
+      "type": "string",
+      "title": "Camera"
+     },
+     "espece": {
+      "type": "string",
+      "title": "Espece"
+     },
+     "espece_conf": {
+      "type": "number",
+      "title": "Espece Conf"
+     },
+     "sante": {
+      "type": "string",
+      "title": "Sante"
+     },
+     "sante_conf": {
+      "type": "number",
+      "title": "Sante Conf"
+     },
+     "classe": {
+      "type": "string",
+      "title": "Classe"
+     },
+     "classe_conf": {
+      "type": "number",
+      "title": "Classe Conf"
+     },
+     "bbox": {
+      "anyOf": [
+       {
+        "prefixItems": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         }
+        ],
+        "type": "array",
+        "maxItems": 4,
+        "minItems": 4
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bbox"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "ts",
+     "image_id",
+     "camera",
+     "espece",
+     "espece_conf",
+     "sante",
+     "sante_conf",
+     "classe",
+     "classe_conf",
+     "bbox"
+    ],
+    "title": "VisionResume",
+    "description": "Last classification of an emplacement (`serres.vision_summary`)."
+   },
+   "Zone": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "serre_id": {
+      "type": "string",
+      "title": "Serre Id"
+     },
+     "nom": {
+      "type": "string",
+      "title": "Nom"
+     },
+     "cuve_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cuve Id"
+     },
+     "jour_debut": {
+      "type": "string",
+      "title": "Jour Debut"
+     },
+     "presence_autorisee": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/PlagePresence"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Presence Autorisee"
+     },
+     "disposition": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Disposition"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "serre_id",
+     "nom",
+     "cuve_id",
+     "jour_debut",
+     "presence_autorisee",
+     "disposition"
+    ],
+    "title": "Zone"
+   },
    "ZoneIn": {
     "properties": {
      "id": {
@@ -5944,6 +9761,98 @@
     "type": "object",
     "title": "ZoneIn"
    },
+   "ZoneListe": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "serre_id": {
+      "type": "string",
+      "title": "Serre Id"
+     },
+     "nom": {
+      "type": "string",
+      "title": "Nom"
+     },
+     "cuve_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cuve Id"
+     },
+     "jour_debut": {
+      "type": "string",
+      "title": "Jour Debut"
+     },
+     "presence_autorisee": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/PlagePresence"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Presence Autorisee"
+     },
+     "disposition": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Disposition"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "n_emplacements": {
+      "type": "integer",
+      "title": "N Emplacements"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "serre_id",
+     "nom",
+     "cuve_id",
+     "jour_debut",
+     "presence_autorisee",
+     "disposition",
+     "n_emplacements"
+    ],
+    "title": "ZoneListe",
+    "description": "`GET /zones`: with the number of emplacements."
+   },
+   "ZoneNom": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "nom": {
+      "type": "string",
+      "title": "Nom"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "nom"
+    ],
+    "title": "ZoneNom"
+   },
    "ZonePatch": {
     "properties": {
      "nom": {
@@ -6007,6 +9916,35 @@
     },
     "type": "object",
     "title": "ZonePatch"
+   },
+   "ZonePlan": {
+    "properties": {
+     "zone": {
+      "$ref": "#/components/schemas/Zone"
+     },
+     "emplacements": {
+      "items": {
+       "$ref": "#/components/schemas/EmplacementPlan"
+      },
+      "type": "array",
+      "title": "Emplacements"
+     },
+     "cameras": {
+      "items": {
+       "$ref": "#/components/schemas/CameraPlan"
+      },
+      "type": "array",
+      "title": "Cameras"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "zone",
+     "emplacements",
+     "cameras"
+    ],
+    "title": "ZonePlan"
    }
   }
  }

@@ -11,6 +11,7 @@ const emp = (code: string, rangee: number, colonne: number, plante = false): Emp
   colonne,
   contenant_id: null,
   contenant: null,
+  disposition: null,
   capteurs: [],
   cameras: [],
   vision: null,
@@ -26,6 +27,7 @@ const emp = (code: string, rangee: number, colonne: number, plante = false): Emp
         etat_sante: "a_surveiller",
         prioritaire: false,
         notes: null,
+        depuis: "2026-10-01T00:00:00+00:00",
       }
     : null,
 });

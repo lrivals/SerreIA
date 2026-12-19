@@ -28,7 +28,7 @@ import type {
   Serre,
   Tableau,
   TreeNode,
-  VisionRow,
+  VisionDetail,
   Zone,
   ZonePlan,
 } from "./types";
@@ -101,7 +101,7 @@ export const useMesures = (params: Params, enabled = true) =>
   });
 
 export const useVision = (params: Params, enabled = true) =>
-  useQuery({ queryKey: ["vision", params], queryFn: () => api<VisionRow[]>("/vision", { params }), enabled });
+  useQuery({ queryKey: ["vision", params], queryFn: () => api<VisionDetail[]>("/vision", { params }), enabled });
 
 export const useConsommation = (params: Params) =>
   useQuery({ queryKey: ["consommation", params], queryFn: () => api<Consommation>("/consommation", { params }) });
