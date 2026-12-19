@@ -281,4 +281,3 @@ function Photos({ emplacement }: { emplacement: string }) {
     </>
   );
 }
-

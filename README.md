@@ -113,11 +113,11 @@ make ingest                                            # ingestion du broker en 
 
 ### Lancer l'interface (doc 12 §5 et §7)
 
-Une fois : le Makefile appelle `python`, le venv doit donc être actif (sinon `make … PY="uv run python"`) ;
-Node.js ≥ 20 pour le front.
+Le Makefile prend le Python du venv actif, sinon `.venv/bin/python`, sinon `uv run python` : pas besoin
+d'activer le venv (`make … PY=…` pour en forcer un autre). Node.js ≥ 20 pour le front.
 ```bash
-source .venv/bin/activate
 make front-install                                     # dépendances npm
+.venv/bin/pre-commit install                           # vérifications avant commit (ruff, YAML…)
 ```
 
 **Interface + serre simulée** (sans Docker, broker ni Pi ; base SQLite) — le plus simple :
