@@ -1,7 +1,7 @@
 """YOLO detection dataset `data/yolo/` from PlantDoc and PlantVillage (docs/04 §2, §3).
 
 python -m vision.labeling.build_yolo_dataset [--pv-per-class 40] [--preview]
-    [--extra-labels labeling/plantdoc_valides.json]
+    [--extra-labels labeling/plantdoc_valides.json data/serre/annotations.json]
 python -m vision.labeling.build_yolo_dataset --plantdoc-lists   # existing data/yolo/ only
 
 - PlantDoc: VOC boxes, every label -> `feuille`. PlantDoc TEST -> `test`; TRAIN -> train / val
@@ -19,6 +19,10 @@ docs/15: `data_plantdoc.yaml` evaluates on the PlantDoc images of val / test onl
 (`val_plantdoc.txt`, `test_plantdoc.txt`), the comparison metric between YOLO runs (A2).
 `--extra-labels`: Label Studio export of the leaves PlantDoc left unannotated, validated by
 hand (pseudo_labels detector --voc); boxes added to the PlantDoc images of every split (C1).
+An annotated image of an export that is not a PlantDoc image but lies under data/ (greenhouse
+captures imported by `serre_loop importer`, docs/18 V11) becomes a row of source `serre`, in
+the split written in its task (`data.split`, frozen by the loop), with every box class kept
+(feuille / plante / fruit, docs/15 C4); `data_serre.yaml` then lists its val / test images.
 """
 
 import argparse
@@ -26,6 +30,7 @@ import logging
 import os
 import shutil
 import xml.etree.ElementTree as ET
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -47,7 +52,7 @@ from vision.datasets.build_index import (
 from vision.datasets.dataset import read_rgb
 from vision.datasets.near_duplicates import group_near_duplicates
 from vision.datasets.prepare import _safe_name, voc_boxes
-from vision.labeling.label_studio import TO_NAME, local_path, task_boxes
+from vision.labeling.label_studio import TO_NAME, last_annotation, local_path, task_boxes
 from vision.labeling.yolo_format import (
     CLASSES,
     SPLITS,
@@ -66,6 +71,7 @@ log = logging.getLogger(__name__)
 OUT_NAME = "yolo"
 MANIFEST = "manifest.parquet"
 PLANTDOC_YAML = "data_plantdoc.yaml"
+SERRE_YAML = "data_serre.yaml"
 FEUILLE = CLASSES.index("feuille")
 MIN_BOX = 4  # px, smaller boxes are annotation noise
 VAL_FRAC = 0.1
@@ -175,22 +181,49 @@ def link_image(src: Path, dst: Path) -> Path:
     return dst
 
 
+def _annotated(export_json: Path, data_dir: Path) -> list[tuple[str, dict]]:
+    """(image path relative to data_dir, task) of the annotated tasks of an export."""
+    import json
+
+    out = []
+    for task in json.loads(Path(export_json).read_text(encoding="utf-8")):
+        if last_annotation(task) is None:
+            continue
+        src = local_path(task["data"][TO_NAME], data_dir).resolve()
+        try:
+            out.append((str(src.relative_to(data_dir.resolve())), task))
+        except ValueError:
+            log.warning("image hors de %s ignorée : %s", data_dir, task["data"][TO_NAME])
+    return out
+
+
+def serre_rows(exports: list[Path], data_dir: Path, known: set[str]) -> pd.DataFrame:
+    """One row per annotated image of the exports that is not in known (PlantDoc paths):
+    source `serre`, split of the task (`data.split`, default train), boxes as annotated."""
+    rows: dict[str, dict] = {}  # the last export wins
+    for export in exports:
+        for rel, task in _annotated(export, data_dir):
+            if rel in known:
+                continue
+            split = task["data"].get("split", "train")
+            if split not in SPLITS or not (data_dir / rel).exists():
+                log.warning("ignorée (split %r ou image absente) : %s", split, rel)
+                continue
+            with Image.open(data_dir / rel) as im:
+                w, h = im.size
+            boxes = task_boxes(task)
+            rows[rel] = {"path": rel, "split": split, "width": w, "height": h, "boxes": boxes}
+    cols = ["path", "split", "width", "height", "boxes"]
+    return pd.DataFrame(list(rows.values()), columns=cols).assign(source="serre", orig="")
+
+
 def merge_extra_labels(
     df: pd.DataFrame, export_json: Path, data_dir: Path, iou: float = 0.5
 ) -> pd.DataFrame:
     """Validated boxes of a Label Studio export appended to the matching rows (path relative
     to data_dir); a box overlapping an existing one (IoU >= iou) is not duplicated."""
-    import json
-
     extra: dict[str, list] = {}
-    for task in json.loads(Path(export_json).read_text(encoding="utf-8")):
-        if not any(not a.get("was_cancelled") for a in task.get("annotations", [])):
-            continue
-        src = local_path(task["data"][TO_NAME], data_dir).resolve()
-        try:
-            rel = str(src.relative_to(data_dir.resolve()))
-        except ValueError:
-            continue
+    for rel, task in _annotated(export_json, data_dir):
         extra.setdefault(rel, []).extend(task_boxes(task))
     df = df.copy()
     added = 0
@@ -211,27 +244,30 @@ def merge_extra_labels(
     return df
 
 
-def write_plantdoc_lists(out: Path, manifest: pd.DataFrame | None = None) -> Path:
-    """data_plantdoc.yaml + val / test image lists restricted to PlantDoc (docs/15 A2).
+def write_source_lists(out: Path, manifest: pd.DataFrame, source: str, yaml_name: str) -> Path:
+    """<yaml_name> + val / test image lists restricted to one source (docs/15 A2).
 
     Lines start with `./`: Ultralytics resolves them from the folder of the list.
     """
     import yaml
 
-    if manifest is None:
-        manifest = pd.read_parquet(out / MANIFEST)
     cfg: dict = {"train": "images/train"}
     for split in ("val", "test"):
-        imgs = manifest.loc[
-            (manifest["source"] == "plantdoc") & (manifest["split"] == split), "image"
-        ]
-        name = f"{split}_plantdoc.txt"
+        imgs = manifest.loc[(manifest["source"] == source) & (manifest["split"] == split), "image"]
+        name = f"{split}_{source}.txt"
         (out / name).write_text("".join(f"./{p}\n" for p in sorted(imgs)))
         cfg[split] = name
     cfg["names"] = dict(enumerate(CLASSES))
-    path = out / PLANTDOC_YAML
+    path = out / yaml_name
     path.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
     return path
+
+
+def write_plantdoc_lists(out: Path, manifest: pd.DataFrame | None = None) -> Path:
+    """data_plantdoc.yaml + val / test image lists restricted to PlantDoc (docs/15 A2)."""
+    if manifest is None:
+        manifest = pd.read_parquet(out / MANIFEST)
+    return write_source_lists(out, manifest, "plantdoc", PLANTDOC_YAML)
 
 
 def write_dataset(data_dir: Path, out: Path, df: pd.DataFrame) -> pd.DataFrame:
@@ -252,19 +288,33 @@ def write_dataset(data_dir: Path, out: Path, df: pd.DataFrame) -> pd.DataFrame:
     manifest = df.assign(image=images, n_boxes=df["boxes"].map(len)).drop(columns="boxes")
     manifest.to_parquet(out / MANIFEST, index=False)
     write_plantdoc_lists(out, manifest)
+    (out / SERRE_YAML).unlink(missing_ok=True)
+    if (manifest["source"] == "serre").any():
+        write_source_lists(out, manifest, "serre", SERRE_YAML)  # docs/15 C2: greenhouse eval
     return manifest
 
 
 def build(
-    data_dir: Path, out: Path, pv_per_class: int, workers: int, extra_labels: Path | None = None
-) -> pd.DataFrame:
+    data_dir: Path, out: Path, pv_per_class: int, workers: int,
+    extra_labels: Path | Sequence[Path] | None = None,
+) -> pd.DataFrame:  # fmt: skip
+    """extra_labels: Label Studio exports, merged into PlantDoc rows or new `serre` rows."""
+    if extra_labels is None:
+        exports = []
+    elif isinstance(extra_labels, str | Path):
+        exports = [Path(extra_labels)]
+    else:
+        exports = [Path(p) for p in extra_labels]
     pd_rows = plantdoc_rows(data_dir)
-    if extra_labels is not None:
-        pd_rows = merge_extra_labels(pd_rows, extra_labels, data_dir)
+    for export in exports:
+        pd_rows = merge_extra_labels(pd_rows, export, data_dir)
     hashes = hash_images(data_dir, pd_rows["path"].tolist(), workers)
     pd_rows = plantdoc_splits(pd_rows, hashes).assign(source="plantdoc")
     pv_rows = plantvillage_rows(data_dir, pv_per_class).assign(source="plantvillage", orig="")
-    df = pd.concat([pd_rows, pv_rows], ignore_index=True)
+    parts = [pd_rows, pv_rows]
+    if exports:
+        parts.append(serre_rows(exports, data_dir, set(pd_rows["path"])))
+    df = pd.concat([p for p in parts if len(p)], ignore_index=True)
     return write_dataset(data_dir, out, df)
 
 
@@ -322,8 +372,10 @@ def main() -> None:
     parser.add_argument(
         "--extra-labels",
         type=Path,
+        nargs="+",
         default=None,
-        help="export Label Studio des boîtes PlantDoc ajoutées (docs/15 C1)",
+        help="exports Label Studio : boîtes PlantDoc ajoutées (docs/15 C1), captures de serre "
+        "(data/serre/annotations.json, docs/18 V11)",
     )
     parser.add_argument(
         "--plantdoc-lists",

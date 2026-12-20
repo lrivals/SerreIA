@@ -9,6 +9,8 @@ or when its anomaly score is high. At most k (50) per run, diversified: round-ro
 (camera, time-of-day slot) groups, the most uncertain first in each group. Captures already
 queued are listed in `<out dir>/deja_selectionnees.txt` and never proposed twice.
 Output: Label Studio tasks with the detections as pre-annotations (label_studio.write_tasks).
+With `--journal`, each selection is also logged there (vision.labeling.journal); the whole
+loop, up to the retraining sets, is `vision.labeling.serre_loop` (docs/18 V11).
 """
 
 import argparse
@@ -22,6 +24,7 @@ from pathlib import Path
 
 import cv2
 
+from vision.labeling import journal as jr
 from vision.labeling.label_studio import Prediction, to_tasks
 
 log = logging.getLogger(__name__)
@@ -138,6 +141,53 @@ def build_tasks(selected: Sequence[Candidate], archive: Path, url_prefix: str | 
     return tasks
 
 
+def already_selected(out_dir: Path, journal: Path | None = None) -> set[str]:
+    """Image ids queued before: ledger of out_dir, plus the journal's selections."""
+    ledger = out_dir / LEDGER
+    skip = set(ledger.read_text().split()) if ledger.exists() else set()
+    return skip | (jr.image_ids(jr.read(journal), "selection") if journal else set())
+
+
+def write_queue(
+    selected: Sequence[Candidate], archive: Path, out_dir: Path, url_prefix: str | None,
+    journal: Path | None = None, now: datetime | None = None,
+) -> Path:  # fmt: skip
+    """Tasks file `taches_<date>.json` in out_dir, ledger and journal updated."""
+    now = now or datetime.now(UTC)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"taches_{now:%Y%m%dT%H%M%S}.json"
+    n = 1
+    while out.exists():  # two runs in the same second
+        out, n = out_dir / f"taches_{now:%Y%m%dT%H%M%S}_{n}.json", n + 1
+    out.write_text(json.dumps(build_tasks(selected, archive, url_prefix), indent=1,
+                              ensure_ascii=False))  # fmt: skip
+    with (out_dir / LEDGER).open("a") as f:
+        f.writelines(f"{c.image_id}\n" for c in selected)
+    if journal is not None:
+        jr.append(journal, (
+            {"evenement": "selection", "image_id": c.image_id, "camera": c.camera,
+             "ts": c.ts.isoformat(), "modele": c.record["resultat"].get("modele"),
+             "priorite": round(c.priorite, 4), "raisons": c.raisons, "taches": out.name}
+            for c in selected
+        ), now)  # fmt: skip
+    return out
+
+
+def run(
+    archive: Path, out_dir: Path = OUT_DIR, days: float = 7, k: int = 50,
+    url_prefix: str | None = None, journal: Path | None = None, now: datetime | None = None,
+) -> tuple[Path | None, list[Candidate]]:  # fmt: skip
+    """Selection of a week (days=0: whole archive) -> (tasks file or None, selected)."""
+    now = now or datetime.now(UTC)
+    since = now - timedelta(days=days) if days else None
+    cands = load_candidates(archive, since, skip=already_selected(out_dir, journal))
+    selected = select(cands, k)
+    log.info("%d candidates, %d sélectionnées", len(cands), len(selected))
+    if not selected:
+        return None, []
+    return write_queue(selected, archive, out_dir, url_prefix, journal, now), selected
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--archive", type=Path, default=ROOT / "edge" / "archive")
@@ -149,24 +199,14 @@ def main() -> None:
         default=None,
         help="Label Studio local files : /data/local-files/?d=archive/",
     )
+    parser.add_argument("--journal", type=Path, default=None, help="journal JSONL (V11)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-
-    ledger = args.out_dir / LEDGER
-    skip = ledger.read_text().split() if ledger.exists() else []
-    since = datetime.now(UTC) - timedelta(days=args.days) if args.days else None
-    cands = load_candidates(args.archive, since, skip=skip)
-    selected = select(cands, args.k)
-    log.info("%d candidates, %d sélectionnées", len(cands), len(selected))
-    if not selected:
-        return
-    args.out_dir.mkdir(parents=True, exist_ok=True)
-    out = args.out_dir / f"taches_{datetime.now(UTC):%Y%m%dT%H%M%S}.json"
-    out.write_text(json.dumps(build_tasks(selected, args.archive, args.url_prefix), indent=1,
-                              ensure_ascii=False))  # fmt: skip
-    with ledger.open("a") as f:
-        f.writelines(f"{c.image_id}\n" for c in selected)
-    print(f"{len(selected)} tâches -> {out}")
+    out, selected = run(
+        args.archive, args.out_dir, args.days, args.k, args.url_prefix, args.journal
+    )
+    if out is not None:
+        print(f"{len(selected)} tâches -> {out}")
 
 
 if __name__ == "__main__":
