@@ -1,12 +1,16 @@
 """Label Studio pre-annotations and export -> YOLO (docs/04 §2, steps 4 and 5).
 
-Plain JSON, no SDK. Labeling interface expected in the Label Studio project:
+Plain JSON, no SDK. Labeling interface expected in the Label Studio project
+(`label_config`; greenhouse captures add the per-box `classe` choices, docs/18 V11):
 
     <View>
       <Image name="image" value="$image"/>
       <RectangleLabels name="label" toName="image">
         <Label value="feuille"/><Label value="plante"/><Label value="fruit"/>
       </RectangleLabels>
+      <Choices name="classe" toName="image" perRegion="true">   (optional)
+        <Choice value="tomate/sain/sain"/>…
+      </Choices>
     </View>
 
 Import the tasks file (`to_tasks`) with images served by Label Studio (local storage or
@@ -19,6 +23,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import unquote, urlparse
+from xml.sax.saxutils import quoteattr
 
 from vision.labeling.yolo_format import (
     CLASSES,
@@ -30,6 +35,7 @@ from vision.labeling.yolo_format import (
 )
 
 FROM_NAME, TO_NAME = "label", "image"
+CLASSE_NAME = "classe"  # per-region Choices: taxonomy classe of a box (classifier crops)
 
 
 @dataclass
@@ -101,20 +107,53 @@ def local_path(url: str, root: Path) -> Path:
     return Path(unquote(parsed.path)) if parsed.scheme in ("", "file") else root / Path(url).name
 
 
-def task_boxes(task: dict, classes: Sequence[str] = CLASSES) -> list[YoloBox]:
-    """YOLO boxes of the last annotation of an exported task (corrections win)."""
+def label_config(classes: Sequence[str] = CLASSES, classes_clf: Sequence[str] = ()) -> str:
+    """Labeling interface XML; with classes_clf, a taxonomy classe can be chosen per box."""
+    labels = "".join(f"\n    <Label value={quoteattr(c)}/>" for c in classes)
+    xml = [
+        "<View>",
+        f'  <Image name="{TO_NAME}" value="${TO_NAME}"/>',
+        f'  <RectangleLabels name="{FROM_NAME}" toName="{TO_NAME}">{labels}\n  </RectangleLabels>',
+    ]
+    if classes_clf:
+        choices = "".join(f"\n    <Choice value={quoteattr(c)}/>" for c in classes_clf)
+        xml.append(f'  <Choices name="{CLASSE_NAME}" toName="{TO_NAME}" perRegion="true" '
+                   f'showInline="false">{choices}\n  </Choices>')  # fmt: skip
+    return "\n".join([*xml, "</View>"]) + "\n"
+
+
+def last_annotation(task: dict) -> dict | None:
+    """Last annotation not cancelled (corrections win), None if the task is not annotated."""
     anns = [a for a in task.get("annotations", []) if not a.get("was_cancelled")]
-    if not anns:
+    return anns[-1] if anns else None
+
+
+def task_regions(task: dict, classes: Sequence[str] = CLASSES) -> list[tuple[YoloBox, str | None]]:
+    """(YOLO box, taxonomy classe chosen for this box or None) of the last annotation."""
+    ann = last_annotation(task)
+    if ann is None:
         return []
+    chosen = {
+        r["id"]: r["value"]["choices"][0]
+        for r in ann["result"]
+        if r.get("type") == "choices" and r.get("from_name") == CLASSE_NAME and "id" in r
+    }
     out = []
-    for r in anns[-1]["result"]:
+    for r in ann["result"]:
         if r.get("type") != "rectanglelabels":
             continue
         v = r["value"]
         cls = classes.index(v["rectanglelabels"][0])
         w, h = v["width"] / 100, v["height"] / 100
-        out.append((cls, v["x"] / 100 + w / 2, v["y"] / 100 + h / 2, w, h))
+        out.append(
+            ((cls, v["x"] / 100 + w / 2, v["y"] / 100 + h / 2, w, h), chosen.get(r.get("id")))
+        )
     return out
+
+
+def task_boxes(task: dict, classes: Sequence[str] = CLASSES) -> list[YoloBox]:
+    """YOLO boxes of the last annotation of an exported task (corrections win)."""
+    return [box for box, _ in task_regions(task, classes)]
 
 
 def export_to_yolo(
@@ -128,7 +167,7 @@ def export_to_yolo(
     tasks = json.loads(Path(export_json).read_text(encoding="utf-8"))
     n = 0
     for task in tasks:
-        if not any(not a.get("was_cancelled") for a in task.get("annotations", [])):
+        if last_annotation(task) is None:
             continue
         src = local_path(task["data"][TO_NAME], images_root).resolve()
         dst = out / "images" / split / src.name

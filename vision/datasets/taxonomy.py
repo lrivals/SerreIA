@@ -39,6 +39,9 @@ class Taxonomy:
     _lookup: dict[tuple[str, str], ClassInfo]
 
     def lookup(self, source: str, key: str) -> ClassInfo:
+        """Greenhouse images (`serre`) are annotated directly with the taxonomy classe."""
+        if source == "serre" and key in self.classes:
+            return self.classes[key]
         try:
             return self._lookup[(source, key)]
         except KeyError:

@@ -15,6 +15,7 @@ NEEDS_VISION = [
     "test_edge_vision.py",
     "test_growth.py",
     "test_index.py",
+    "test_serre_loop.py",
     "test_taxonomy.py",
 ]
 

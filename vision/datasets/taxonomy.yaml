@@ -3,6 +3,7 @@
 #   plantvillage : nom de dossier dans data/plantvillage/color/
 #   ccmt         : "<Culture>/<classe>" dans data/ccmt/raw/
 #   plantdoc     : label <name> des annotations VOC (à revérifier à chaque téléchargement)
+#   serre        : aucune clé, la classe elle-même (crops de data/serre/crops/, serre_loop)
 # Toute modification incrémente `version`.
 version: 1
 classes:

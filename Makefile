@@ -106,6 +106,21 @@ etiquettes:
 notebooks:
 	python -m tools.notebooks.build
 
+# Greenhouse labeling loop (docs/18 V11, docs/15 C2): uncertain captures -> Label Studio tasks,
+# Label Studio JSON export -> data/serre/, then data/yolo/ and data/index.parquet rebuilt.
+# make serre-import EXPORT=project-1-at-….json ; journal: data/serre/journal.jsonl
+ARCHIVE ?= edge/archive
+EXPORT ?=
+serre-selection:
+	$(PY) -m vision.labeling.serre_loop selectionner --archive $(ARCHIVE)
+
+serre-import:
+	@test -n "$(EXPORT)" || { echo "EXPORT=<export Label Studio .json> requis"; exit 1; }
+	$(PY) -m vision.labeling.serre_loop importer $(EXPORT) --archive $(ARCHIVE)
+
+serre-dataset:
+	$(PY) -m vision.labeling.serre_loop construire --workers 8
+
 # Server stack (docs/09 §7): TimescaleDB + Grafana (+ mosquitto for development).
 # Database URL: $$SERREIA_DB, default postgresql+psycopg://serreia:serreia@localhost:5432/serreia
 COMPOSE := docker compose -f backend/docker-compose.yml --profile broker
@@ -233,4 +248,4 @@ api-historique:
 sim-live:
 	$(PY) -m sim --avec-controleur
 
-.PHONY: artefacts setup check-env cuda-torch test ci test-pg firmware firmware-tables lint pre-commit mlflow harvest harvest-all runs-report notebooks stack-up stack-down db-init db-migrate db-revision db-check ingest api api-sim front-install front-dev front-build front-test openapi e2e agent-eval arbre config-export sim-demo sim-live scenario scenario-figer api-historique hardware etiquettes
+.PHONY: artefacts setup check-env cuda-torch test ci test-pg firmware firmware-tables lint pre-commit mlflow harvest harvest-all runs-report notebooks serre-selection serre-import serre-dataset stack-up stack-down db-init db-migrate db-revision db-check ingest api api-sim front-install front-dev front-build front-test openapi e2e agent-eval arbre config-export sim-demo sim-live scenario scenario-figer api-historique hardware etiquettes

@@ -62,6 +62,12 @@ def iter_source_dirs(data_dir: Path) -> Iterator[SourceDir]:
         for split in sorted(crops.iterdir()):
             for d in sorted(split.iterdir()):
                 yield SourceDir("plantdoc", d.name, d)
+    # Greenhouse crops (vision.labeling.serre_loop): serre/crops/<split>/<espece>/<etat>/<nom>
+    serre = data_dir / "serre" / "crops"
+    if serre.exists():
+        for d in sorted(serre.glob("*/*/*/*")):
+            if d.is_dir():
+                yield SourceDir("serre", "/".join(d.parts[-3:]), d)
 
 
 def list_images(folder: Path) -> list[Path]:
@@ -159,8 +165,14 @@ def compute_hashes(
 
 
 def assign_splits(df: pd.DataFrame) -> pd.Series:
+    """PlantVillage / CCMT: 80 / 10 / 10 grouped folds; greenhouse crops: the split of their
+    folder, frozen by serre_loop (camera/day groups); PlantDoc crops: test_xdomain."""
     split = pd.Series("test_xdomain", index=df.index, dtype=object)
+    serre = df["source"] == "serre"
+    split.loc[serre] = df.loc[serre, "path"].str.split("/").str[2]
     labo = df.index[df["source"].isin(["plantvillage", "ccmt"])]
+    if not len(labo):
+        return split
     sgkf = StratifiedGroupKFold(n_splits=N_FOLDS, shuffle=True, random_state=SEED)
     folds = sgkf.split(labo, df.loc[labo, "classe"], df.loc[labo, "groupe"])
     split.loc[labo] = "train"
@@ -251,6 +263,17 @@ def report(df: pd.DataFrame, rejects: dict[str, str], min_eval: int) -> None:
         print(f"  {p} : {err}")
 
 
+def run(data_dir: Path, workers: int, use_cache: bool = True) -> tuple[pd.DataFrame, dict]:
+    """Builds and writes <data_dir>/index.parquet and the rejects list; (index, rejects)."""
+    df, extra = build_index(data_dir, workers, use_cache)
+    write_index(df, extra["meta"], data_dir / INDEX_NAME)
+    rejects = extra["rejects"]
+    (data_dir / REJECTS_NAME).write_text(
+        "".join(f"{p}\t{e}\n" for p, e in sorted(rejects.items())), encoding="utf-8"
+    )
+    return df, rejects
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR)
@@ -260,15 +283,9 @@ def main() -> None:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
-    df, extra = build_index(args.data_dir, args.workers, not args.no_cache)
-    out = args.data_dir / INDEX_NAME
-    write_index(df, extra["meta"], out)
-    rejects = extra["rejects"]
-    (args.data_dir / REJECTS_NAME).write_text(
-        "".join(f"{p}\t{e}\n" for p, e in sorted(rejects.items())), encoding="utf-8"
-    )
+    df, rejects = run(args.data_dir, args.workers, not args.no_cache)
     report(df, rejects, args.min_eval)
-    print(f"\nÉcrit : {out}")
+    print(f"\nÉcrit : {args.data_dir / INDEX_NAME}")
 
 
 if __name__ == "__main__":
