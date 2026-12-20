@@ -20,13 +20,15 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from common.decision import DecisionRule, load_decision
 from common.mqtt import Actuator, SensorType
+from common.paths import CODE, resolve
 
 from .recipes import PlantStage, Recipe, Setpoints, load_recipes, zone_setpoints
 
 log = logging.getLogger(__name__)
 
-ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CONFIG = Path(__file__).with_name("serre.yaml")
+ROOT = CODE  # root of the code: the checkout, or site-packages (common.paths)
+# serre.yaml of the site in a release (common.paths), else the one of the repository
+DEFAULT_CONFIG = resolve("edge/controller/serre.yaml")
 
 ModeCulture = Literal["terre", "substrat", "hydro_nft", "hydro_dwc", "ebb_flow", "aeroponie"]
 # Longest heating command (docs/18 C1), MAX_HEAT_S of the firmware: renewed by the rule.
@@ -307,7 +309,7 @@ class ReglesCfg(_Cfg):
 def load_vision_rule(regles: ReglesCfg) -> DecisionRule:
     """Per capture rule of the file named by `vision.decision`; defaults if it is absent."""
     path = regles.vision.decision
-    path = path if path.is_absolute() else ROOT / path
+    path = resolve(path)
     if not path.exists():
         log.warning("%s absent : règle de décision vision par défaut", path)
         return DecisionRule()
@@ -412,7 +414,7 @@ class SerreCfg(_Cfg):
         )
 
     def resolve(self, path: Path) -> Path:
-        return path if path.is_absolute() else ROOT / path
+        return resolve(path)
 
     def load_regles(self) -> ReglesCfg:
         if isinstance(self.regles, ReglesCfg):

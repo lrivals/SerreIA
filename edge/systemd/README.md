@@ -37,3 +37,69 @@ alerte `warning` sur `serre/<zone>/alerte` (remontée des erreurs au serveur).
 
 Mise à jour : `edge/deploy.sh [--tag vX] [bundle]` (dernier tag par défaut, uv sync, bascule du modèle,
 redémarrage, contrôle de santé, retour arrière automatique). Retour à la main : `edge/deploy.sh --rollback`.
+
+## Mise à jour par release (docs/18 O4)
+
+Le Pi installe une version construite par la CI au lieu de faire `git checkout` et `uv sync`
+sur place. Les deux modes coexistent : ce sont les surcharges systemd de `edge/systemd/release/`
+qui font tourner les services sur la release ; les retirer revient au mode git (`edge/deploy.sh`).
+
+**Publier une version** (sur le PC) :
+
+```bash
+# version = "X.Y.Z" dans pyproject.toml, commit sur main (CI verte), puis :
+git tag vX.Y.Z && git push origin vX.Y.Z
+```
+
+`.github/workflows/release.yml` construit la wheel `serreia-X.Y.Z-py3-none-any.whl` (code et
+données lues à l'exécution), `serreia-front-X.Y.Z.tar.gz` (le front construit, sous `dist/`) et
+`SHA256SUMS`, puis crée la release GitHub `vX.Y.Z`. Un tag différent de la version de
+`pyproject.toml` est refusé. Lancé à la main (onglet Actions), le workflow construit seulement,
+sans rien publier. En local, `make artefacts` produit les mêmes fichiers dans `dist/`.
+
+**Mise en place** (une fois, sur le Pi) :
+
+```bash
+sudo install -d -o serre -g serre /opt/serreia
+# Fichiers de la serre, hors des versions ($SERREIA_ROOT, common/paths.py) :
+mkdir -p /opt/serreia/site/edge /opt/serreia/site/data
+cp ~/SerreIA/edge/config.yaml /opt/serreia/site/edge/
+install -D ~/SerreIA/edge/controller/serre.yaml /opt/serreia/site/edge/controller/serre.yaml
+cp -a ~/SerreIA/edge/models /opt/serreia/site/edge/          # bundles et lien current
+cp -a ~/SerreIA/data/controleur /opt/serreia/site/data/ 2>/dev/null || true  # état du contrôleur
+~/SerreIA/edge/install_release.sh vX.Y.Z                       # 1re installation
+for u in controller camera vision-alerts; do
+    sudo install -D -m 644 ~/SerreIA/edge/systemd/release/serreia-$u.conf \
+        /etc/systemd/system/serreia-$u.service.d/release.conf
+done
+sudo systemctl daemon-reload && sudo systemctl restart serreia-controller serreia-camera serreia-vision-alerts
+```
+
+`serre.yaml` et `config.yaml` absents du site y sont copiés depuis la release (exemples à
+adapter) ; ceux présents ne sont jamais remplacés. `regles.yaml` et `recettes.yaml` viennent de
+la release, sauf si le site en a sa propre copie. La cible de `make config-export` devient
+`PI_CONFIG=serre@serre.local:/opt/serreia/site/edge/controller/serre.yaml`.
+
+**Mettre à jour, revenir en arrière** :
+
+```bash
+bash /opt/serreia/current/lib/python3*/site-packages/edge/install_release.sh vX.Y.Z  # ou ~/SerreIA/edge/…
+edge/install_release.sh vX.Y.Z --depuis /tmp/dist   # fichiers copiés à la main (make artefacts)
+edge/install_release.sh --rollback                  # version d'avant
+edge/install_release.sh --etat
+```
+
+Le script télécharge les trois fichiers de la release (dépôt public), refuse la version si une
+somme est fausse ou absente, ou si le tarball du front sort de `dist/`, installe un venv neuf
+dans `/opt/serreia/releases/<version>` (`uv`, `--system-site-packages` sur `/usr/bin/python3`
+pour picamera2 et hailo, extras `edge,controle`), bascule le lien `current` de façon atomique,
+redémarre les services, puis attend qu'ils soient actifs et que le contrôleur soit `online` sur
+MQTT ; sinon `current` revient sur la version d'avant. Les trois versions les plus récentes
+restent sur le disque (`SERREIA_GARDER`), dont `precedent` pour `--rollback`. Racines et URL
+se changent par `SERREIA_PREFIX`, `SERREIA_ROOT` et `SERREIA_RELEASES_URL` (tests :
+`tests/test_release.py`).
+
+Les bundles de modèle ne sont pas dans la release : en mode release, `edge/deploy.sh` ne
+s'applique plus, et un bundle se copie à la main dans `/opt/serreia/site/edge/models/<version>`
+(porte anti-régression vérifiée sur le PC, docs/05 §5) avant de basculer `current`, puis de
+redémarrer `serreia-camera`.

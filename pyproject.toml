@@ -85,6 +85,26 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["common", "vision", "edge", "backend", "sim", "tools", "hardware"]
+# Release wheel (docs/18 O4, tools/artefacts.sh): every tracked file of the packages goes in,
+# so the data read at run time with it (regles.yaml, recettes.yaml, serre.yaml and config.yaml
+# as defaults of the site, Alembic migrations, scenarios, taxonomy.yaml, mesures.toml), checked by
+# tests/test_release.py. Ignored files stay out (.gitignore); these are excluded even from a
+# dirty working tree: models, captures, secrets.
+exclude = [
+    "edge/models/*",
+    "edge/archive",
+    "edge/.deploy",
+    "*.onnx",
+    "*.hef",
+    "*.pt",
+    "*.pth",
+    "*.env",
+    "secrets.h",
+    "backend/mosquitto/passwd",
+    "backend/mosquitto/certs",
+    "hardware/build",
+    "hardware/tiers",
+]
 
 [tool.ruff]
 line-length = 100

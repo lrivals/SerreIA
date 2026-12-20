@@ -261,7 +261,7 @@ def _vision_auto(path: Path | None) -> Callable[[str], bool]:
 
 
 def main() -> None:
-    from edge.config import ROOT
+    from common.paths import resolve
     from edge.publisher import make_publisher
     from edge.sdnotify import sd_notify
 
@@ -293,7 +293,7 @@ def main() -> None:
     log.info("seuils vision : %s, HR %g %%", cfg.vision.model_dump(mode="json"), cfg.hr_seuil)
     alerter = VisionAlerter(cfg, vision_auto=_vision_auto(args.config))
     if args.replay:
-        path = args.replay if args.replay.is_absolute() else ROOT / args.replay
+        path = resolve(args.replay)
         alerts = replay(alerter, path, args.zone)
         for (day, cam), n in sorted(summarize(alerts).items()):
             levels = " ".join(f"{k}={n[k]}" for k in ("info", "warning", "critique"))

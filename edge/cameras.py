@@ -11,7 +11,7 @@ from typing import Protocol
 import cv2
 import numpy as np
 
-from .config import ROOT
+from common.paths import resolve
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
 
@@ -92,7 +92,7 @@ def open_camera(source: str, resolution: tuple[int, int] | None = None) -> Camer
     kind, _, arg = source.partition(":")
     if kind == "folder":
         folder = Path(arg)
-        return FolderCamera(folder if folder.is_absolute() else ROOT / folder)
+        return FolderCamera(resolve(folder))
     if kind == "usb":
         return OpenCvCamera(int(arg or 0), resolution)
     if kind == "csi":

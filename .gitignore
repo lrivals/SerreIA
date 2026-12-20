@@ -2,6 +2,8 @@
 data/
 data_archives/
 mlruns/
+# Artefacts d'une version (make artefacts, docs/18 O4)
+/dist/
 reports/*.png
 reports/*/
 *.pt

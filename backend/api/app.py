@@ -16,6 +16,7 @@ Health (docs/18 A5, `sante.py`): `GET /api/health` (authenticated like the rest)
 """
 
 import logging
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -24,6 +25,8 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session, sessionmaker
+
+from common.paths import resolve
 
 from ..config.export import DEFAULT_OUT
 from ..live.bridge import LiveHub, sim_arrete
@@ -44,16 +47,25 @@ from . import agent as agent_routes
 from . import config as config_routes
 
 log = logging.getLogger(__name__)
-ROOT = Path(__file__).resolve().parents[2]
-FRONTEND = ROOT / "frontend" / "dist"
+
+
+def _frontend() -> Path:
+    """Built front: `frontend/dist` of the repository (or of the site, common.paths), else the
+    one unpacked next to the venv of a release (edge/install_release.sh, docs/18 O4)."""
+    path = resolve("frontend/dist")
+    release = Path(sys.prefix) / "frontend" / "dist"
+    return release if not path.is_dir() and release.is_dir() else path
+
+
+FRONTEND = _frontend()
 
 
 @dataclass
 class Settings:
     password: str | None = None  # SERREIA_UI_PASSWORD: authentication of the whole API
-    secret: Path = ROOT / "data" / "ui_secret.key"  # signing key of the session tokens
+    secret: Path = resolve("data/ui_secret.key")  # signing key of the session tokens
     upload_token: str | None = None  # SERREIA_UPLOAD_TOKEN: POST /api/images of the Pi
-    images: Path = ROOT / "data" / "images"  # captures received from the camera_service
+    images: Path = resolve("data/images")  # captures received from the camera_service
     images_quota: int | None = 5 * 1024**3  # bytes under `images`; None: no limit
     config_out: Path = DEFAULT_OUT  # versions of serre.yaml
     config_install: Path | None = None  # local controller: serre.yaml replaced atomically
