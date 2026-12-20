@@ -113,7 +113,7 @@ Produit `data/index.parquet`, une ligne par image :
 | `phash` | uint64 | hash perceptuel (`imagehash.phash`) |
 | `dhash` | uint64 | hash de gradient (`imagehash.dhash`), confirme les paires pHash |
 | `groupe` | int | identifiant de groupe de quasi-doublons |
-| `split` | cat | `train` / `val` / `test` / `test_xdomain` |
+| `split` | cat | `train` / `val` / `test` / `val_xdomain` / `test_xdomain` |
 | `mask_path` | str? | masque PlantVillage `segmented/` si disponible |
 
 Étapes :
@@ -122,16 +122,20 @@ Produit `data/index.parquet`, une ligne par image :
 3. **Groupement des quasi-doublons** : distance de Hamming ≤ 6 entre pHash **et** ≤ 8 entre dHash → même `groupe` (union-find ; candidats trouvés par buckets, principe des tiroirs sur 7 blocs de bits). PlantVillage contient plusieurs prises de la même feuille.
    > **Pourquoi la confirmation dHash ?** Avec le pHash seul, les feuilles PlantVillage sur fond uni se ressemblent assez pour que l'union-find les chaîne en un groupe géant de 4 623 images (distance médiane interne : 26 bits ; soja, oranger, anacardier mélangés). La distance dHash des paires candidates est bimodale : ≤ 8 pour les vrais doublons, au-delà pour le reste. Avec la confirmation, le plus gros groupe compte 21 images.
 4. **Splits groupés et stratifiés** (`StratifiedGroupKFold` sur `classe`, avec `groupe` comme groupe) : 80 / 10 / 10 pour PlantVillage + CCMT.
-5. **PlantDoc → `test_xdomain` uniquement** (jamais vu à l'entraînement en phase 1). Un crop PlantDoc groupé avec une image PlantVillage/CCMT est exclu, car il contaminerait `test_xdomain`, et journalisé avec les rejets (2 cas : des photos de stock sur fond blanc).
+5. **PlantDoc → `val_xdomain` ou `test_xdomain`** (jamais vu à l'entraînement en phase 1). Un crop PlantDoc groupé avec une image PlantVillage/CCMT est exclu, car il contaminerait l'évaluation hors domaine, et journalisé avec les rejets (2 cas : des photos de stock sur fond blanc).
+   - **`val_xdomain`** ([18 V2](18-ameliorations-logicielles.md)) : les crops des scènes PlantDoc TRAIN que `build_yolo_dataset` a mises en `val`, c'est-à-dire le **jeu de réglage** de la règle de décision et de la température ([15 §4](15-ameliorations-detection.md)). La scène d'un crop est le nom de son fichier VOC (`<scène>_<i>.jpg`). Sans `data/yolo/`, 10 % des scènes PlantDoc TRAIN sont tirées au hasard (graine 42), avec un avertissement : ce n'est plus le même jeu que celui de la règle. Les métadonnées du parquet disent lequel (`val_xdomain` : `scenes_val_yolo` ou `tirage_scenes`). Un crop quasi-doublon d'un crop de `test_xdomain` y reste.
+   - **`test_xdomain`** : tout le reste de PlantDoc (TEST et le reste de TRAIN). Avant V2, il contenait aussi les scènes de réglage : le seuil et la température étaient choisis sur une partie du jeu où on les mesurait.
 6. Rapport console : effectifs par source, split et classe ; nombre de groupes ; fichiers rejetés (liste aussi dans `data/index_rejets.txt`). La version de la taxonomie est enregistrée dans les métadonnées du parquet.
 
 ### Résultat (12/10/2026)
 
-| Source | train | val | test | test_xdomain |
-|---|---|---|---|---|
-| PlantVillage | 43 434 | 5 432 | 5 439 | — |
-| CCMT | 20 111 | 2 511 | 2 504 | — |
-| PlantDoc (crops) | — | — | — | 8 704 |
+| Source | train | val | test | val_xdomain | test_xdomain |
+|---|---|---|---|---|---|
+| PlantVillage | 43 434 | 5 432 | 5 439 | — | — |
+| CCMT | 20 111 | 2 511 | 2 504 | — | — |
+| PlantDoc (crops) | — | — | — | 755 | 7 949 |
+
+Colonnes PlantDoc d'après V2 (20/12/2026), calculées à blanc sur l'index existant avec `data/yolo/` : 755 crops de 235 scènes en `val_xdomain` (386 anormaux, 369 sains ; 4 crops quasi-doublons d'un crop de test laissés en `test_xdomain`). L'index n'est pas encore reconstruit (`python -m vision.datasets.build_index`).
 
 Points d'attention :
 - **94 fichiers CCMT corrompus** (Maize 69, Tomato 25 ; dont 4 dans `Tomato/healthy`), exclus.

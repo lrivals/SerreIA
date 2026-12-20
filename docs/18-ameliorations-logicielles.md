@@ -524,9 +524,10 @@ Partie faisable sans GPU ni images de serre. V5 et V6 sont faits avec les axes A
 | V4 | ✅ backbone en `eval()` pendant les `freeze_epochs` (BatchNorm figée), têtes en entraînement ; test synthétique sur `running_mean` |
 | V8 | ✅ manifest `<jeu>.tar.sha256` écrit par `pack`, vérifié par `unpack`/`pull` pendant l'unique lecture (archive corrompue : `data/` inchangé), commandes `verify` et `manifest`, `REQUIRE_SHA256=1` ; `tools/runs_report.py` écrit `reports/runs.md` (runs PC et Colab, bases MLflow lues en lecture seule), `make runs-report`, lancé après `make harvest`. Reste : écrire les manifests des archives déjà sur le Drive |
 | V11 | ✅ (outil) `vision.labeling.serre_loop` (`make serre-selection`, `serre-import EXPORT=…`, `serre-dataset`) : sélection des captures incertaines, interface Label Studio avec classe par boîte, réimport dans `data/serre/` (images, `annotations.json`, crops), split figé par caméra × jour, journal `journal.jsonl`, puis `data/yolo` (`--extra-labels`, source `serre`, `data_serre.yaml`) et crops `serre` de l'index ; testé de bout en bout sur captures synthétiques. Attend les premières captures de serre |
+| V2 | ✅ (code, 20/12/2026) split `val_xdomain` dans l'index : crops des scènes PlantDoc TRAIN du val YOLO, c'est-à-dire le jeu de réglage de la règle et de la température (tirage de 10 % des scènes sans `data/yolo/`) ; `test_xdomain` ne contient plus ces scènes. Checkpoint choisi sur `val_xdomain/sante/rappel_spec85` (rappel « anormal » à spécificité 0,85), retour sur `val` si l'index n'a pas le split ; `cross_domain_eval` choisit le seuil `sante` sur `val_xdomain` (probabilités calibrées) et rapporte rappel et spécificité à ce seuil sur `test_xdomain` ; nouveau critère de sortie « spécificité PlantDoc ≥ 0,85 » dans `ablation_report.py` ([02 §3](02-donnees.md), [03 §4 et §6](03-classifieur.md)). À blanc sur l'index actuel : 755 crops en `val_xdomain` (386 anormaux, 369 sains). Reste : reconstruire l'index (`python -m vision.datasets.build_index`, puis le pousser sur le Drive), puis réentraîner et réévaluer sur GPU |
 
-Restent dans Q4 : V2 (val hors domaine pour seuil, checkpoint et température), puis les
-entraînements (ablations sur GPU, V10).
+Restent dans Q4 : les entraînements sur GPU (index reconstruit pour V2, ablations à
+3 graines, V10).
 
 ## 12. Ce qui demande le matériel
 
