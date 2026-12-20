@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Bundle size budget (docs/18 U2): fails when the entry chunk of the last `vite build`
 // is over the limit (raw, minified, not gzipped; kB = 1000 bytes like Vite prints them).
-// Also prints what the first page load fetches (entry + modulepreload links).
+// Also prints what the first page load fetches (entry + modulepreload links), and checks the
+// PWA (docs/18 U6): manifest linked, service worker emitted, precache without Phaser.
 //   node scripts/check-bundle.mjs [--max-kb 300] [--dist dist]
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -53,9 +54,43 @@ const total = first.reduce((a, f) => ({ raw: a.raw + f.raw, gzip: a.gzip + f.gzi
 });
 console.log(`premier chargement (JS) : ${kb(total.raw)} kB, gzip ${kb(total.gzip)} kB`);
 
+// PWA: what the service worker precaches (`self.__WB_MANIFEST` injected in sw.js).
+const pwa = [];
+if (!/<link[^>]*rel="manifest"[^>]*href="\/manifest\.webmanifest"/.test(html))
+  pwa.push("index.html ne lie pas /manifest.webmanifest");
+for (const f of ["manifest.webmanifest", "sw.js"])
+  if (!existsSync(path.join(dist, f))) pwa.push(`${f} absent`);
+if (!pwa.length) {
+  const manifest = JSON.parse(readFileSync(path.join(dist, "manifest.webmanifest"), "utf8"));
+  for (const [cle, attendu] of [
+    ["start_url", "/"],
+    ["display", "standalone"],
+    ["lang", "fr"],
+  ])
+    if (manifest[cle] !== attendu) pwa.push(`manifest : ${cle} = ${manifest[cle]}`);
+  const tailles = (manifest.icons ?? []).map(
+    (i) => `${i.sizes}${i.purpose ? ` ${i.purpose}` : ""}`,
+  );
+  for (const t of ["192x192", "512x512", "512x512 maskable"])
+    if (!tailles.includes(t)) pwa.push(`manifest : icône ${t} absente`);
+  const urls = [...readFileSync(path.join(dist, "sw.js"), "utf8").matchAll(/"url":"([^"]+)"/g)].map(
+    (m) => m[1],
+  );
+  if (!urls.includes("index.html")) pwa.push("index.html hors du precache");
+  if (!urls.includes(entry.replace(/^\//, ""))) pwa.push("chunk d'entrée hors du precache");
+  const lourds = urls.filter((u) => /phaser-|SerreJeu-|^sprites\//.test(u));
+  if (lourds.length) pwa.push(`precache : ${lourds.join(", ")} (chargés à la demande)`);
+  const octets = urls.reduce((a, u) => a + statSync(path.join(dist, u)).size, 0);
+  console.log(`PWA : precache de ${urls.length} fichiers, ${kb(octets)} kB`);
+}
+
 const { raw } = first[0];
 if (raw > maxKb * 1000) {
   console.error(`check-bundle: ÉCHEC, chunk d'entrée ${kb(raw)} kB > ${maxKb} kB.`);
   process.exit(1);
 }
-console.log(`check-bundle: OK, chunk d'entrée ${kb(raw)} kB <= ${maxKb} kB.`);
+if (pwa.length) {
+  console.error(`check-bundle: ÉCHEC, PWA : ${pwa.join(" ; ")}.`);
+  process.exit(1);
+}
+console.log(`check-bundle: OK, chunk d'entrée ${kb(raw)} kB <= ${maxKb} kB, PWA complète.`);
