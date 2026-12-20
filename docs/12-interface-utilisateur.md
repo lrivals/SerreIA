@@ -211,7 +211,7 @@ Réglages (doc 18 A4) : l'API, l'ingestion et l'agent lisent leurs variables en 
 ou `prod`), `SERREIA_DB`, `SERREIA_MQTT_HOST` / `_PORT` (`--host` / `--port` priment),
 `SERREIA_MQTT_API_*` / `SERREIA_MQTT_INGESTION_*` ou `SERREIA_MQTT_USER` / `_PASSWORD`,
 `SERREIA_MQTT_CA`, `SERREIA_UI_PASSWORD`, `SERREIA_UPLOAD_TOKEN`, `SERREIA_IMAGES_QUOTA_MO`,
-`SERREIA_IMAGES`, `SERREIA_UI_SECRET`, `SERREIA_AGENT_*`, `SERREIA_USD_EUR` ; une variable vide
+`SERREIA_IMAGES`, `SERREIA_UI_SECRET`, `SERREIA_PROXIES` (proxys dont l'en-tête `X-Forwarded-For` donne l'IP du client, `127.0.0.1` par défaut : derrière Caddy ou `tailscale serve` sur le Pi, la limite de connexion et l'accès local à `/metrics` voient le vrai client), `SERREIA_AGENT_*`, `SERREIA_USD_EUR` ; une variable vide
 compte comme absente, une valeur illisible arrête le démarrage en nommant la variable. Avec
 `SERREIA_ENV=prod`, l'API refuse de démarrer sans `SERREIA_UI_PASSWORD`, sur la base du compose
 ou avec son mot de passe connu (`serreia`), ou, avec `--mqtt broker`, sans compte MQTT `api` ;

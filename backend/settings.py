@@ -66,6 +66,10 @@ class Reglages(BaseSettings):
     images_quota_mo: int | None = None  # None: 5 Go (backend.api.app.Settings), 0: no limit
     images: Path = resolve("data/images")
     ui_secret: Path = resolve("data/ui_secret.key")
+    # Reverse proxies whose X-Forwarded-For gives the client IP (uvicorn
+    # forwarded_allow_ips: IPs or networks, comma separated): login rate limit and the
+    # local access to /metrics then see the real client (docs/18 A2).
+    proxies: str = "127.0.0.1"
 
     agent_model: str = "claude-sonnet-5-5"
     agent_effort: str = "medium"

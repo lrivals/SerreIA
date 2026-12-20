@@ -9,7 +9,8 @@
 - `GET /metrics`: text format of Prometheus, written by hand: the same figures, and the
   count and total duration of the requests per route template. No token from the machine
   itself (127.0.0.1, ::1); from elsewhere, the token of the session when the API has a
-  password. Behind a reverse proxy on the same machine every client looks local.
+  password. Behind a reverse proxy on the same machine, the client IP comes from
+  X-Forwarded-For (uvicorn, proxies of `SERREIA_PROXIES`): a remote client is not local.
 
 The controller and the ingestion publish their counters on `serre/<noeud>/sante` (retained,
 `common.mqtt.Sante`): `SanteStore` keeps the last one of each. When the ingestion runs in

@@ -246,3 +246,38 @@ def test_logout_survives_a_restart(tmp_path, caplog):
     with caplog.at_level(logging.ERROR, logger="backend.api.auth"):
         assert broken.client.get("/api/zones", headers=other).status_code == 200
     assert any("révocations illisibles" in m for m in caplog.messages)
+
+
+def test_client_ip_behind_a_local_proxy(tmp_path):
+    """docs/18 A2: behind Caddy or tailscale serve on the Pi (connection from 127.0.0.1), the
+    login rate limit and the local access to /metrics use the IP of X-Forwarded-For, as
+    uvicorn does with the options of backend.api.__main__.http_options."""
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    from backend.api.__main__ import http_options
+    from backend.settings import Reglages
+
+    opts = http_options(Reglages())
+    assert opts == {"proxy_headers": True, "forwarded_allow_ips": "127.0.0.1"}
+    api = make_api(tmp_path, password="tomate")
+    proxied = ProxyHeadersMiddleware(api.client.app, trusted_hosts=opts["forwarded_allow_ips"])
+    c = TestClient(proxied, client=("127.0.0.1", 50000))
+
+    def via(ip: str) -> dict:
+        return {"X-Forwarded-For": ip}
+
+    for _ in range(5):
+        r = c.post("/api/auth/login", json={"mot_de_passe": "x"}, headers=via("203.0.113.5"))
+        assert r.status_code == 401
+    bad = c.post("/api/auth/login", json={"mot_de_passe": "tomate"}, headers=via("203.0.113.5"))
+    assert bad.status_code == 429  # this client is throttled, not the proxy itself
+    ok = c.post("/api/auth/login", json={"mot_de_passe": "tomate"}, headers=via("203.0.113.6"))
+    assert ok.status_code == 200
+    # /metrics: a remote client through the proxy is not local, even if it forges the header
+    # (the proxy appends the address it sees, the rightmost untrusted one is kept).
+    assert c.get("/metrics", headers=via("203.0.113.6")).status_code == 401
+    assert c.get("/metrics", headers=via("127.0.0.1, 203.0.113.6")).status_code == 401
+    assert c.get("/metrics").status_code == 200  # the machine itself, without a proxy
+    # A connection from a host that is not a trusted proxy: its header is ignored.
+    direct = TestClient(proxied, client=("192.0.2.9", 50000))
+    assert direct.get("/metrics", headers=via("127.0.0.1")).status_code == 401
