@@ -512,6 +512,22 @@ Q1 précède toute installation en serre réelle. Q2 précède l'essai de 7 jour
 
 Restent dans Q5 : V10 (O5 écrit, à flasher).
 
+### État du lot Q4 (20/12/2026, en cours)
+
+Partie faisable sans GPU ni images de serre. V5 et V6 sont faits avec les axes A et B de
+[15 §9](15-ameliorations-detection.md#9-état-de-limplémentation) (`common/decision.py`, `CropFilter`).
+
+| Item | État |
+|---|---|
+| V1 | ✅ (code) sans fonds dans `data/backgrounds/`, le collage est désactivé avec un avertissement et `background_effective` est journalisé dans MLflow (un run sans fonds ne passe plus pour l'ablation C) ; chaque config de `configs/` est testée sans données (`tests/test_vision_configs.py`). Reste : constituer `data/backgrounds/` (procédure et licences en [03 §3.2](03-classifieur.md)) |
+| V3 | ✅ (outil) `train_classifier --seeds 42 43 44` ou `seeds:` dans la config, plusieurs runs par ablation dans `reports/ablations.json`, moyenne ± écart type et IC bootstrap à 95 % dans `ablation_report.py` (AUROC `sante` sur PlantDoc et base `A_baseline` par défaut) ; « retenue » seulement si les IC ne se recouvrent pas, « non décidable » sous 2 graines. Reste : notebook 04 multi-graines (régénération) et 3 graines sur Colab |
+| V4 | ✅ backbone en `eval()` pendant les `freeze_epochs` (BatchNorm figée), têtes en entraînement ; test synthétique sur `running_mean` |
+| V8 | ✅ manifest `<jeu>.tar.sha256` écrit par `pack`, vérifié par `unpack`/`pull` pendant l'unique lecture (archive corrompue : `data/` inchangé), commandes `verify` et `manifest`, `REQUIRE_SHA256=1` ; `tools/runs_report.py` écrit `reports/runs.md` (runs PC et Colab, bases MLflow lues en lecture seule), `make runs-report`, lancé après `make harvest`. Reste : écrire les manifests des archives déjà sur le Drive |
+| V11 | ✅ (outil) `vision.labeling.serre_loop` (`make serre-selection`, `serre-import EXPORT=…`, `serre-dataset`) : sélection des captures incertaines, interface Label Studio avec classe par boîte, réimport dans `data/serre/` (images, `annotations.json`, crops), split figé par caméra × jour, journal `journal.jsonl`, puis `data/yolo` (`--extra-labels`, source `serre`, `data_serre.yaml`) et crops `serre` de l'index ; testé de bout en bout sur captures synthétiques. Attend les premières captures de serre |
+
+Restent dans Q4 : V2 (val hors domaine pour seuil, checkpoint et température), puis les
+entraînements (ablations sur GPU, V10).
+
 ## 12. Ce qui demande le matériel
 
 Ces points restent hors de ce plan :
