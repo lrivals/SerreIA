@@ -221,3 +221,28 @@ def test_sim_publisher_queues_the_api_messages():
     runner = Runner()
     QueuedPublisher(runner).publish("serre/z1/decision", {"x": 1})
     assert runner.inbox.get_nowait() == ("serre/z1/decision", {"x": 1})
+
+
+def test_logout_survives_a_restart(tmp_path, caplog):
+    api = make_api(tmp_path, password="tomate")
+    h, other = login(api.client), login(api.client, user="b")
+    assert api.client.post("/api/auth/logout", headers=h).status_code == 200
+    path = tmp_path / "ui_revoques.json"
+    assert path.is_file() and path.stat().st_mode & 0o077 == 0
+    jeton = h["Authorization"].split()[1]
+    assert jeton not in path.read_text()  # only a digest is stored
+    # A restart on the same secret keeps the logout; the other session still works.
+    restarted = make_api(tmp_path, password="tomate")
+    assert restarted.client.get("/api/zones", headers=h).status_code == 401
+    assert restarted.client.get("/api/zones", headers=other).status_code == 200
+    # Expired revocations are purged at the next logout.
+    restarted.at(restarted.clock["t"] + timedelta(days=7, seconds=1))
+    fresh = login(restarted.client)
+    restarted.client.post("/api/auth/logout", headers=fresh)
+    assert len(json.loads(path.read_text())) == 1
+    # An unreadable file is logged and ignored: the API still starts and logs in.
+    path.write_text("{pas du json")
+    broken = make_api(tmp_path, password="tomate")
+    with caplog.at_level(logging.ERROR, logger="backend.api.auth"):
+        assert broken.client.get("/api/zones", headers=other).status_code == 200
+    assert any("révocations illisibles" in m for m in caplog.messages)
