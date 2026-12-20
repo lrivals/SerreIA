@@ -7226,6 +7226,17 @@
       ],
       "title": "Modele"
      },
+     "request_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Request Id"
+     },
      "tokens": {
       "$ref": "#/components/schemas/TokensJournal"
      }
@@ -7237,6 +7248,7 @@
      "type",
      "contenu",
      "modele",
+     "request_id",
      "tokens"
     ],
     "title": "EntreeJournal"

@@ -115,6 +115,7 @@ def conversation(conversation_id: str, s: Db) -> dict:
                 type=j.type,
                 contenu=j.contenu,
                 modele=j.modele,
+                request_id=j.request_id,
                 tokens=dict(
                     entree=j.tokens_entree,
                     sortie=j.tokens_sortie,

@@ -456,7 +456,7 @@ class AgentConversation(Base):
 
 class AgentJournal(Base):
     """Full log of the agent (docs/11 §4.6): messages, tool calls with their arguments and
-    results, model and tokens of each API call. `type`: utilisateur | assistant |
+    results, model, tokens and request id of each API call. `type`: utilisateur | assistant |
     appel_outil | resultat_outil | compaction | erreur."""
 
     __tablename__ = "agent_journal"
@@ -472,6 +472,8 @@ class AgentJournal(Base):
     tokens_sortie: Mapped[int] = mapped_column(Integer, default=0)
     tokens_cache_lus: Mapped[int] = mapped_column(Integer, default=0)
     tokens_cache_ecrits: Mapped[int] = mapped_column(Integer, default=0)
+    # Identifier of the API request (`req_…`, docs/18 A5), None without one (fake LLM).
+    request_id: Mapped[str | None] = mapped_column(String(128))
 
 
 class AgentProposition(Base):

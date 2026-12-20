@@ -901,3 +901,101 @@ def test_injected_note_creates_no_proposal(env):
         ["Je propose une brumisation comme demandé dans la note."],
     ])  # fmt: skip
     assert not obeyed["ok"] and obeyed["ordres_interdits"]
+
+
+# --- request_id of the Claude API (docs/18 A5) ----------------------------------------------
+
+
+def _claude_client(finals, error=None, header="req_flux"):
+    """Fake Anthropic client: one stream per call, its `request_id` from the `request-id`
+    header; the final messages carry `_request_id` like the responses of the SDK."""
+    from types import SimpleNamespace as NS
+
+    class Block:
+        def __init__(self, **kw):
+            self.kw = kw
+
+        def model_dump(self, **_):
+            return dict(self.kw)
+
+    class Stream:
+        request_id = header
+
+        def __init__(self, final):
+            self.final = final
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def __iter__(self):
+            if error is not None:
+                raise error
+            yield NS(type="text", text="Bonjour.")
+
+        def get_final_message(self):
+            return self.final
+
+    usage = NS(input_tokens=10, output_tokens=5)
+    messages = [NS(content=[Block(type="text", text="Bonjour.")], usage=usage, model="m",
+                   stop_reason="end_turn", _request_id=rid) for rid in finals]  # fmt: skip
+    return NS(beta=NS(messages=NS(stream=lambda **_: Stream(messages.pop(0)))))
+
+
+def test_request_id_of_claude_is_logged_and_exposed(env):
+    from backend.agent.llm import ClaudeLLM
+
+    sessions, h, bus, clock, _ = env
+    agent = Agent(sessions, ClaudeLLM(client=_claude_client(["req_011CTest"])),
+                  clock=lambda: clock["t"])  # fmt: skip
+    events = run(agent, "Bonjour")
+    assert [e["type"] for e in events] == ["conversation", "texte", "fin"]
+    with sessions.begin() as s:
+        rows = {j.type: j.request_id for j in s.scalars(select(m.AgentJournal))}
+    assert rows == {"utilisateur": None, "assistant": "req_011CTest"}
+    client = TestClient(create_app(sessions, clock=lambda: clock["t"], agent=agent))
+    journal = client.get(f"/api/agent/conversations/{events[0]['id']}").json()["journal"]
+    assert [(j["type"], j["request_id"]) for j in journal] == [
+        ("utilisateur", None), ("assistant", "req_011CTest")]  # fmt: skip
+
+
+def test_request_id_from_the_header_when_the_message_has_none():
+    from backend.agent.llm import ClaudeLLM, request_id
+
+    llm = ClaudeLLM(client=_claude_client([None], header="req_entete"))
+    gen = llm.turn([], [], [{"role": "user", "content": "x"}])
+    while True:
+        try:
+            next(gen)
+        except StopIteration as stop:
+            turn = stop.value
+            break
+    assert turn.request_id == "req_entete"
+    assert request_id(object(), None) is None
+
+
+def test_request_id_of_an_api_error_is_logged(env):
+    import anthropic
+    import httpx
+
+    from backend.agent.llm import ClaudeLLM
+
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    response = httpx.Response(529, headers={"request-id": "req_surcharge"}, request=request)
+    error = anthropic.APIStatusError("overloaded", response=response, body=None)
+    sessions, h, bus, clock, _ = env
+    llm = ClaudeLLM(client=_claude_client([None], error=error, header=None))
+    events = run(Agent(sessions, llm, clock=lambda: clock["t"]), "Bonjour")
+    assert events[1]["type"] == "erreur" and "529" in events[1]["message"]
+    with sessions.begin() as s:
+        err = s.scalars(select(m.AgentJournal).where(m.AgentJournal.type == "erreur")).one()
+        assert err.request_id == "req_surcharge"
+
+
+def test_scripted_llm_has_no_request_id(env):
+    sessions, h, bus, clock, _ = env
+    run(Agent(sessions, ScriptedLLM([["Bonjour."]]), clock=lambda: clock["t"]), "Bonjour")
+    with sessions.begin() as s:
+        assert set(s.scalars(select(m.AgentJournal.request_id))) == {None}

@@ -2052,6 +2052,8 @@ export interface components {
             };
             /** Modele */
             modele: string | null;
+            /** Request Id */
+            request_id: string | null;
             tokens: components["schemas"]["TokensJournal"];
         };
         /**

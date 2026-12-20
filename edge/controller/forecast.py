@@ -29,6 +29,7 @@ from pathlib import Path
 
 import numpy as np
 
+from common import journaux
 from common.mqtt import Actuator, PreuvePrevision, Preuves, SensorType
 
 from .context import Ctx
@@ -498,7 +499,7 @@ def main() -> None:
     t.add_argument("--device", default="cpu")
     t.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    journaux.configurer()
 
     if args.donnees:
         import pandas as pd

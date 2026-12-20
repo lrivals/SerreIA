@@ -25,6 +25,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
+from common import journaux
 from common.mqtt import Sante, sante_topic
 
 from ..consumption import compute_day
@@ -153,13 +154,13 @@ def main() -> None:
     parser.add_argument("--panne", action="append", default=[], help="--sim : sim/faults.py")
     parser.add_argument("--config", type=Path, help="--sim : serre.yaml du contrôleur")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
     try:
         reg = reglages()
         reg.verifier(db=args.db, mqtt_role=None if args.sim else "ingestion")
     except ReglagesInvalides as e:
         sys.exit(f"backend.ingestion : {e}")
+    journaux.configurer(format=reg.log_format)
     log.info("réglages : %s", reg.resume(db=args.db))
     engine = make_engine(args.db)
     init_db(engine)

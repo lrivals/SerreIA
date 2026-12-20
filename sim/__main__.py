@@ -30,6 +30,8 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
+from common import journaux
+
 from .faults import Faults, parse_fault
 from .simulation import Simulation
 
@@ -55,7 +57,7 @@ def main() -> None:
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="journaliser chaque message")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    journaux.configurer()
 
     scenario = None
     if args.scenario:

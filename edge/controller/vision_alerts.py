@@ -36,6 +36,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
+from common import journaux
 from common.decision import DecisionRule, p_anormal_of
 from common.mqtt import (
     SUBSCRIPTIONS,
@@ -281,7 +282,7 @@ def main() -> None:
     )
     parser.add_argument("--config", type=Path, help="serre.yaml (caméras, risque, regles.yaml)")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    journaux.configurer()
 
     cfg = load_config(args.config, args.edge_config)
     if args.seuil is not None:
