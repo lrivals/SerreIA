@@ -34,7 +34,15 @@ CLF_KEYS = {
     "model": ("backbone",),
     "loss": ("w_classe", "w_espece", "w_sante", "label_smoothing"),
     "optim": ("lr_head", "lr_backbone", "weight_decay"),
-    "train": ("epochs", "freeze_epochs", "warmup_epochs", "batch_size", "amp", "select_metric"),
+    "train": (
+        "epochs",
+        "freeze_epochs",
+        "warmup_epochs",
+        "batch_size",
+        "amp",
+        "select_split",
+        "select_metric",
+    ),
     "mlflow": ("tracking_uri", "experiment"),
 }
 BG_KEYS = ("enabled", "dir", "p", "p_multi", "extra_leaves", "feather", "harmonize")

@@ -61,8 +61,12 @@ def test_known_count(df):
 
 
 def test_plantdoc_only_xdomain(df):
-    assert (df.loc[df["source"] == "plantdoc", "split"] == "test_xdomain").all()
-    assert (df.loc[df["split"] == "test_xdomain", "source"] == "plantdoc").all()
+    xdomain = ["val_xdomain", "test_xdomain"]  # val_xdomain since docs/18 V2
+    assert df.loc[df["source"] == "plantdoc", "split"].isin(xdomain).all()
+    assert (df.loc[df["split"].isin(xdomain), "source"] == "plantdoc").all()
+    # the tuning set only holds PlantDoc TRAIN crops
+    val = df.loc[df["split"] == "val_xdomain", "path"]
+    assert (val.str.split("/").str[2] == "train").all()
 
 
 def test_split_proportions(df):

@@ -74,10 +74,13 @@ Si les cartes d'attention tombent sur le fond ou les bords, le modèle exploite 
 | Jeu | Rôle |
 |---|---|
 | `test` (PV + CCMT) | performance in-domain |
+| `val_xdomain` (crops PlantDoc des scènes de réglage) | choix du checkpoint et du seuil `sante` ([18 V2](18-ameliorations-logicielles.md)) |
 | `test_xdomain` (PlantDoc, crops des bounding boxes) | **métrique de référence** : généralisation au réel |
 
+**Réglage hors domaine** ([18 V2](18-ameliorations-logicielles.md)). Le val in-domain est saturé (≈ 0,99) et ne départage pas les epochs sur ce qui compte. Chaque epoch est donc évaluée aussi sur `val_xdomain` ([02 §3](02-donnees.md)), et le meilleur checkpoint est celui du meilleur **rappel « anormal » à spécificité 0,85** sur ce jeu (`train.select_split: val_xdomain`, `select_metric: sante/rappel_spec85` ; seuil réglé sur le jeu lui-même, donc une mesure optimiste, utile seulement pour comparer les epochs). Avec un index sans `val_xdomain`, la sélection revient sur `val` avec un avertissement (`select_split_effective` dans MLflow). `cross_domain_eval` choisit ensuite le seuil `sante` sur `val_xdomain` (le plus bas qui garde 85 % des crops sains sains, sur les probabilités calibrées par `temperature.json` s'il existe) et le mesure sur `test_xdomain` : `sante/seuil_val_xdomain`, `sante/recall_seuil`, `sante/specificite_seuil` (`seuil_sante` dans `metrics.json`). La température ([15 B4](15-ameliorations-detection.md)) est ajustée sur les boîtes de vérité des mêmes scènes : checkpoint, seuil et température viennent du même jeu de réglage, disjoint du test.
+
 Métriques rapportées :
-- `sante` : **rappel « anormal »** (on ne veut pas rater une plante malade), précision, F1, AUROC ;
+- `sante` : **rappel « anormal »** (on ne veut pas rater une plante malade), spécificité, précision, F1, AUROC, et rappel et spécificité au seuil réglé sur `val_xdomain` ;
 - `espece` : accuracy, F1 macro ;
 - `classe` : F1 macro, top-3 accuracy, sur les classes communes à PlantDoc ;
 - matrices de confusion **par source** ;
@@ -109,9 +112,10 @@ Analyse des premiers résultats et pistes d'amélioration : [14](14-resultats-ph
 ## 6. Critères de sortie de la phase 1
 - F1 `sante` in-domain ≥ 0,97 ;
 - **rappel « anormal » sur PlantDoc ≥ 0,80** (objectif réaliste ; la littérature rapporte de fortes chutes cross-domain) ;
+- **spécificité `sante` sur PlantDoc ≥ 0,85 au seuil réglé sur `val_xdomain`** ([18 V2](18-ameliorations-logicielles.md)), pour que le rappel ne s'obtienne plus en prédisant « anormal » partout ;
 - export ONNX validé (écart < 0,5 point par rapport à PyTorch) : `vision/export/to_onnx.py`.
 
-Ces critères sont atteints mais insuffisants (le rappel seul récompense un biais « anormal ») : voir [14](14-resultats-phase1.md) §5 et §7.
+Les critères d'origine (F1, rappel, ONNX) sont atteints mais insuffisants (le rappel seul récompense un biais « anormal ») : voir [14](14-resultats-phase1.md) §5 et §7. Le critère de spécificité, ajouté par V2, est vérifié par `ablation_report.py` ; il demande de réévaluer les runs sur un index reconstruit.
 
 ## 7. Commandes et notebooks
 

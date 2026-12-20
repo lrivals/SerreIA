@@ -76,10 +76,11 @@ def data_dir(tmp_path):
     rows, g = [], 0
     for classe, (source, espece, etat, sante, ambigu) in ROWS.items():
         color = (40, 160, 40) if sante == "sain" else (150, 120, 30)
-        for split, n in (("train", 6), ("val", 3), ("test", 3), ("test_xdomain", 3)):
-            if split == "test_xdomain" and ambigu:
+        splits = (("train", 6), ("val", 3), ("test", 3), ("val_xdomain", 3), ("test_xdomain", 3))
+        for split, n in splits:
+            if split.endswith("xdomain") and ambigu:
                 continue
-            src = "plantdoc" if split == "test_xdomain" else source
+            src = "plantdoc" if split.endswith("xdomain") else source
             for k in range(n):
                 rel = f"{src}/{classe.replace('/', '_')}/{split}_{k}.png"
                 img, seg = _leaf(color, tuple(int(v) for v in rng.integers(100, 200, 3)))
@@ -430,12 +431,20 @@ def test_end_to_end(data_dir, tmp_path):
     )
     run_dir = run(cfg, torch.device("cpu"), runs_dir=tmp_path / "runs")
     assert (run_dir / "best.pt").exists() and (run_dir / "last.pt").exists()
+    best = torch.load(run_dir / "best.pt", weights_only=False)
+    assert "val_xdomain/sante/rappel_spec85" in best["metrics"]  # selected on it
 
     model, labels, cfg2 = load_checkpoint(run_dir / "best.pt")
     assert cfg2["data"]["size"] == 64
 
     payload = run_eval(run_dir / "best.pt", torch.device("cpu"), out_dir=tmp_path / "rep")
-    assert set(payload["results"]) == {"test", "test_xdomain"}
+    assert set(payload["results"]) == {"test", "val_xdomain", "test_xdomain"}
+    # docs/18 V2: threshold chosen on val_xdomain, measured on test_xdomain
+    seuil = payload["seuil_sante"]
+    assert seuil["temperature"] == 1.0 and seuil["val_xdomain"]["specificite"] >= 0.85
+    xd = payload["results"]["test_xdomain"]["all"]
+    assert xd["sante/seuil_val_xdomain"] == seuil["seuil"]
+    assert 0.0 <= xd["sante/specificite_seuil"] <= 1.0
     assert "ambigu" in payload["results"]["test"]
     assert payload["classes_communes_plantdoc"] == [MILDIOU, SAIN]
     assert (tmp_path / "rep" / "metrics.json").exists()
