@@ -1,13 +1,13 @@
 // Grid plan of a zone (docs/12 §2.1): emplacements by row × column, plants dropped from
 // the palette or dragged from one emplacement to another, "+" cells to add emplacements.
-import { Camera, Plus } from "lucide-react";
-import { useState, type DragEvent } from "react";
+// Drag and drop: GlisserDeposer (@dnd-kit, mouse, finger and keyboard, docs/18 U5), which
+// must surround the plan and the palette.
+import { Camera, GripVertical, Plus } from "lucide-react";
+import { useCallback } from "react";
 import type { EmplacementPlan } from "@/api/types";
 import { especeIcon, gridCode, HEALTH_MARK } from "@/lib/especes";
 import { cn } from "@/lib/utils";
-
-export const DND_ESPECE = "application/x-serreia-espece";
-export const DND_PLANTE = "application/x-serreia-plante";
+import { useCible, useSource } from "./GlisserDeposer";
 
 export interface PlanActions {
   onSelect: (id: string) => void;
@@ -83,47 +83,67 @@ function Cellule({
   onDropEspece,
   onMovePlante,
 }: { e: EmplacementPlan; selected: boolean } & PlanActions) {
-  const [over, setOver] = useState(false);
   const p = e.plante;
   const health = p ? (HEALTH_MARK[p.etat_sante] ?? HEALTH_MARK.sain) : null;
-  const accepts = (ev: DragEvent) =>
-    !p &&
-    (ev.dataTransfer.types.includes(DND_ESPECE) || ev.dataTransfer.types.includes(DND_PLANTE));
+  const cible = useCible(
+    e.id,
+    p ? null : { emplacement: e.id, code: e.code, onDropEspece, onMovePlante },
+  );
+  const source = useSource(
+    `plante-${e.id}`,
+    { type: "plante", plante: p?.id ?? "", espece: p?.espece ?? "", emplacement: e.id },
+    !p,
+  );
+  // Mouse and finger: the whole cell; keyboard: the handle (Enter on the cell selects it).
+  const { onKeyDown: clavier, ...pointeur } = source.listeners ?? {};
+  const { setNodeRef: refCible } = cible;
+  const { setNodeRef: refSource } = source;
+  const ref = useCallback(
+    (node: HTMLElement | null) => {
+      refCible(node);
+      refSource(node);
+    },
+    [refCible, refSource],
+  );
 
   return (
     <div
+      ref={ref}
       role="gridcell"
       tabIndex={0}
       aria-selected={selected}
       data-testid={`emplacement-${e.id}`}
       onClick={() => onSelect(e.id)}
       onKeyDown={(ev) => (ev.key === "Enter" || ev.key === " ") && onSelect(e.id)}
-      draggable={!!p}
-      onDragStart={(ev) => p && ev.dataTransfer.setData(DND_PLANTE, p.id)}
-      onDragOver={(ev) => {
-        if (accepts(ev)) {
-          ev.preventDefault();
-          setOver(true);
-        }
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(ev) => {
-        ev.preventDefault();
-        setOver(false);
-        const espece = ev.dataTransfer.getData(DND_ESPECE);
-        const plante = ev.dataTransfer.getData(DND_PLANTE);
-        if (espece) onDropEspece(e.id, espece);
-        else if (plante) onMovePlante(plante, e.id);
-      }}
+      {...pointeur}
       className={cn(
-        "flex min-h-[84px] cursor-pointer flex-col justify-between rounded-md border bg-card p-2 text-left outline-none hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring/40",
+        "flex min-h-[84px] cursor-pointer touch-manipulation flex-col justify-between rounded-md border bg-card p-2 text-left outline-none select-none [-webkit-touch-callout:none] hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring/40",
         selected && "border-primary ring-2 ring-primary/30",
-        over && "border-primary bg-primary/10",
+        cible.enAttente && "border-dashed border-primary/60",
+        cible.isOver && "border-solid border-primary bg-primary/10",
+        source.isDragging && "opacity-50",
       )}
     >
       <div className="flex items-center justify-between text-xs">
         <span className="font-mono font-medium">{e.code}</span>
         <span className="flex items-center gap-1 text-muted-foreground">
+          {p && (
+            <button
+              type="button"
+              ref={source.setActivatorNodeRef}
+              {...source.attributes}
+              aria-label={`Déplacer ${p.espece} (${e.code})`}
+              title="Déplacer la plante"
+              onClick={(ev) => ev.stopPropagation()}
+              onKeyDown={(ev) => {
+                clavier?.(ev);
+                if (ev.key === "Enter" || ev.key === " ") ev.stopPropagation();
+              }}
+              className="-m-1 inline-flex h-7 w-7 cursor-grab items-center justify-center rounded hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing"
+            >
+              <GripVertical className="h-4 w-4" aria-hidden />
+            </button>
+          )}
           {e.cameras.length > 0 && (
             <Camera
               className={cn("h-3 w-3", e.cameras.some((c) => c.region) ? "text-primary" : "")}

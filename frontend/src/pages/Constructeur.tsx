@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { BandeauCoherence, BoutonPublier } from "@/components/ConfigPublication";
 import { ErrorBox, Loading, PageTitle } from "@/components/common";
 import { EditeurRegions } from "@/components/EditeurRegions";
+import { GlisserDeposer } from "@/components/GlisserDeposer";
 import { Button } from "@/components/ui/button";
 import { ZoneTabs } from "@/components/ZoneTabs";
 import { CamerasZone } from "./constructeur/CamerasZone";
@@ -40,21 +41,25 @@ export function Constructeur() {
       {c.error && <ErrorBox error={c.error} />}
       {c.deplacer.error && <ErrorBox error={c.deplacer.error} />}
       {plan && (
-        <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-          <div className="flex flex-col gap-4">
-            <Plan
-              emplacements={plan.emplacements}
-              selected={c.selected}
-              onSelect={select}
-              onDropEspece={(emplacement, espece) =>
-                setPending({ kind: "plante", emplacement, espece })
-              }
-              onMovePlante={(plante, emplacement) => c.deplacer.mutate({ id: plante, emplacement })}
-              onCreateAt={(code, rangee, colonne) =>
-                setPending({ kind: "emplacement", code, rangee, colonne })
-              }
-            />
-            <Palette especes={c.especes} autre={c.autre} onAutre={c.setAutre} />
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <GlisserDeposer>
+              <Plan
+                emplacements={plan.emplacements}
+                selected={c.selected}
+                onSelect={select}
+                onDropEspece={(emplacement, espece) =>
+                  setPending({ kind: "plante", emplacement, espece })
+                }
+                onMovePlante={(plante, emplacement) =>
+                  c.deplacer.mutate({ id: plante, emplacement })
+                }
+                onCreateAt={(code, rangee, colonne) =>
+                  setPending({ kind: "emplacement", code, rangee, colonne })
+                }
+              />
+              <Palette especes={c.especes} autre={c.autre} onAutre={c.setAutre} />
+            </GlisserDeposer>
             <CamerasZone
               cameras={cameras}
               onRegions={(camera) => setPending({ kind: "regions", camera })}
