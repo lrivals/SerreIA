@@ -46,6 +46,7 @@ from common.paths import resolve
 from edge.controller.config import ReglesCfg
 from edge.controller.recipes import StageSetpoints
 
+from ..config.export import published_regles
 from ..consumption import energy_kwh, water_l
 from ..consumption import summary as consumption_summary
 from ..db import models as m
@@ -617,7 +618,7 @@ class _Ctx:
             raise ToolError(f"règle inconnue {a.regle_id} (voisines : {', '.join(close) or '—'})")
         params = {}
         serre_params = self.serre.parametres or {}
-        regles = load_regles()
+        regles = load_regles(self.s)
         for key in entry.get("parametres", []):
             section, _, name = key.partition(".")
             if section == "regles":
@@ -1104,7 +1105,10 @@ class _Ctx:
 # --- module helpers ----------------------------------------------------------------------
 
 
-def load_regles() -> ReglesCfg:
+def load_regles(s: Session | None = None) -> ReglesCfg:
+    """Thresholds of the version published by the rules editor (docs/18 U8), else the file."""
+    if s is not None and (published := published_regles(s)) is not None:
+        return ReglesCfg.model_validate(published)
     if not REGLES_YAML.exists():
         return ReglesCfg()
     return ReglesCfg.model_validate(yaml.safe_load(REGLES_YAML.read_text()) or {})

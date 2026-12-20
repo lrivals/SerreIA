@@ -211,6 +211,31 @@ class ConfigExport(Base):
     contenu: Mapped[dict] = mapped_column(Json)
 
 
+class ReglesBrouillon(Base):
+    """Draft of a rules document (`regles` or `recettes`, docs/18 U8), as typed in the
+    editor of the UI: YAML text, comments included, checked only at publication."""
+
+    __tablename__ = "regles_brouillon"
+
+    document: Mapped[str] = mapped_column(String(16), primary_key=True)
+    ts: Mapped[datetime] = mapped_column(Ts)
+    contenu: Mapped[str] = mapped_column(Text)
+
+
+class ReglesVersion(Base):
+    """One published version of a rules document (docs/18 U8), with the `config_version`
+    of the serre.yaml exported with it (docs/09 §8)."""
+
+    __tablename__ = "regles_version"
+
+    document: Mapped[str] = mapped_column(String(16), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ts: Mapped[datetime] = mapped_column(Ts)
+    sha256: Mapped[str] = mapped_column(String(64))  # of the text
+    contenu: Mapped[str] = mapped_column(Text)
+    config_version: Mapped[int | None] = mapped_column(Integer)
+
+
 class CameraRegion(Base):
     __tablename__ = "camera_region"
 

@@ -71,6 +71,15 @@ export type Coherence = Schemas["Coherence"];
 export type ConfigDiff = Schemas["DiffConfig"];
 export type Publication = Schemas["Publication"];
 
+// Rules editor (regles.py, docs/18 U8)
+export type DocumentRegles = Schemas["EtatRegles"]["document"];
+export type EtatRegles = Schemas["EtatRegles"];
+export type VerificationRegles = Schemas["VerificationRegles"];
+export type DiffRegles = Schemas["DiffRegles"];
+export type VersionRegles = Schemas["VersionRegles"];
+export type ContenuVersionRegles = Schemas["ContenuVersionRegles"];
+export type PublicationRegles = Schemas["PublicationRegles"];
+
 // Agent (agent.py)
 export type Conversation = Schemas["ConversationResume"];
 export type ConversationDetail = Schemas["ConversationDetail"];

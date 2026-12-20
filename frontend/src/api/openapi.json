@@ -3639,6 +3639,413 @@
      }
     }
    }
+  },
+  "/api/regles/{document}": {
+   "get": {
+    "tags": [
+     "regles"
+    ],
+    "summary": "Etat",
+    "operationId": "etat_api_regles__document__get",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "regles",
+        "recettes"
+       ],
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EtatRegles"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/regles/{document}/brouillon": {
+   "put": {
+    "tags": [
+     "regles"
+    ],
+    "summary": "Enregistrer",
+    "operationId": "enregistrer_api_regles__document__brouillon_put",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "regles",
+        "recettes"
+       ],
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Texte"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EtatRegles"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "regles"
+    ],
+    "summary": "Abandonner",
+    "operationId": "abandonner_api_regles__document__brouillon_delete",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "regles",
+        "recettes"
+       ],
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EtatRegles"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/regles/{document}/verifier": {
+   "post": {
+    "tags": [
+     "regles"
+    ],
+    "summary": "Verifier",
+    "description": "Errors (publication refused) and warnings of a text, by default the saved draft.",
+    "operationId": "verifier_api_regles__document__verifier_post",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "regles",
+        "recettes"
+       ],
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/TexteOptionnel"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VerificationRegles"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/regles/{document}/diff": {
+   "get": {
+    "tags": [
+     "regles"
+    ],
+    "summary": "Diff",
+    "operationId": "diff_api_regles__document__diff_get",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "regles",
+        "recettes"
+       ],
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DiffRegles"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/regles/{document}/versions": {
+   "get": {
+    "tags": [
+     "regles"
+    ],
+    "summary": "Versions",
+    "operationId": "versions_api_regles__document__versions_get",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "regles",
+        "recettes"
+       ],
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/VersionRegles"
+         },
+         "title": "Response Versions Api Regles  Document  Versions Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/regles/{document}/versions/{version}": {
+   "get": {
+    "tags": [
+     "regles"
+    ],
+    "summary": "Version",
+    "operationId": "version_api_regles__document__versions__version__get",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "regles",
+        "recettes"
+       ],
+       "type": "string",
+       "title": "Document"
+      }
+     },
+     {
+      "name": "version",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Version"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ContenuVersionRegles"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/regles/{document}/publier": {
+   "post": {
+    "tags": [
+     "regles"
+    ],
+    "summary": "Publier",
+    "operationId": "publier_api_regles__document__publier_post",
+    "parameters": [
+     {
+      "name": "document",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "regles",
+        "recettes"
+       ],
+       "type": "string",
+       "title": "Document"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PublicationRegles"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -5433,6 +5840,48 @@
     "type": "object",
     "title": "ContenantPatch"
    },
+   "ContenuVersionRegles": {
+    "properties": {
+     "version": {
+      "type": "integer",
+      "title": "Version"
+     },
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "sha256": {
+      "type": "string",
+      "title": "Sha256"
+     },
+     "config_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Config Version"
+     },
+     "contenu": {
+      "type": "string",
+      "title": "Contenu"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "version",
+     "ts",
+     "sha256",
+     "config_version",
+     "contenu"
+    ],
+    "title": "ContenuVersionRegles"
+   },
    "ControleurSante": {
     "properties": {
      "status": {
@@ -6274,6 +6723,35 @@
     ],
     "title": "DiffConfig"
    },
+   "DiffRegles": {
+    "properties": {
+     "de": {
+      "type": "string",
+      "title": "De"
+     },
+     "a": {
+      "type": "string",
+      "title": "A"
+     },
+     "identique": {
+      "type": "boolean",
+      "title": "Identique"
+     },
+     "diff": {
+      "type": "string",
+      "title": "Diff"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "de",
+     "a",
+     "identique",
+     "diff"
+    ],
+    "title": "DiffRegles"
+   },
    "Disposition": {
     "properties": {
      "x": {
@@ -6824,6 +7302,74 @@
      "valeur"
     ],
     "title": "EtatActionneur"
+   },
+   "EtatRegles": {
+    "properties": {
+     "document": {
+      "type": "string",
+      "enum": [
+       "regles",
+       "recettes"
+      ],
+      "title": "Document"
+     },
+     "brouillon": {
+      "type": "string",
+      "title": "Brouillon"
+     },
+     "brouillon_ts": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Brouillon Ts"
+     },
+     "reference": {
+      "type": "string",
+      "title": "Reference"
+     },
+     "de": {
+      "type": "string",
+      "title": "De"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version"
+     },
+     "hors_editeur": {
+      "type": "boolean",
+      "title": "Hors Editeur"
+     },
+     "modifie": {
+      "type": "boolean",
+      "title": "Modifie"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "document",
+     "brouillon",
+     "brouillon_ts",
+     "reference",
+     "de",
+     "version",
+     "hors_editeur",
+     "modifie"
+    ],
+    "title": "EtatRegles"
    },
    "HTTPValidationError": {
     "properties": {
@@ -8570,6 +9116,76 @@
     ],
     "title": "Publication"
    },
+   "PublicationRegles": {
+    "properties": {
+     "document": {
+      "type": "string",
+      "enum": [
+       "regles",
+       "recettes"
+      ],
+      "title": "Document"
+     },
+     "version": {
+      "type": "integer",
+      "title": "Version"
+     },
+     "nouvelle": {
+      "type": "boolean",
+      "title": "Nouvelle"
+     },
+     "config_version": {
+      "type": "integer",
+      "title": "Config Version"
+     },
+     "avertissements": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Avertissements"
+     },
+     "fichier": {
+      "type": "string",
+      "title": "Fichier"
+     },
+     "installee": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Installee"
+     },
+     "rsync": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rsync"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "document",
+     "version",
+     "nouvelle",
+     "config_version",
+     "avertissements",
+     "fichier",
+     "installee",
+     "rsync"
+    ],
+    "title": "PublicationRegles"
+   },
    "Recette": {
     "properties": {
      "id": {
@@ -9209,6 +9825,38 @@
     ],
     "title": "Tableau"
    },
+   "Texte": {
+    "properties": {
+     "contenu": {
+      "type": "string",
+      "maxLength": 200000,
+      "title": "Contenu"
+     }
+    },
+    "type": "object",
+    "required": [
+     "contenu"
+    ],
+    "title": "Texte"
+   },
+   "TexteOptionnel": {
+    "properties": {
+     "contenu": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Contenu"
+     }
+    },
+    "type": "object",
+    "title": "TexteOptionnel"
+   },
    "TokensJournal": {
     "properties": {
      "entree": {
@@ -9443,6 +10091,36 @@
     ],
     "title": "ValidationError"
    },
+   "VerificationRegles": {
+    "properties": {
+     "valide": {
+      "type": "boolean",
+      "title": "Valide"
+     },
+     "erreurs": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Erreurs"
+     },
+     "avertissements": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Avertissements"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "valide",
+     "erreurs",
+     "avertissements"
+    ],
+    "title": "VerificationRegles"
+   },
    "VersionConfig": {
     "properties": {
      "version": {
@@ -9467,6 +10145,43 @@
      "sha256"
     ],
     "title": "VersionConfig"
+   },
+   "VersionRegles": {
+    "properties": {
+     "version": {
+      "type": "integer",
+      "title": "Version"
+     },
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "sha256": {
+      "type": "string",
+      "title": "Sha256"
+     },
+     "config_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Config Version"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "version",
+     "ts",
+     "sha256",
+     "config_version"
+    ],
+    "title": "VersionRegles"
    },
    "VisionDetail": {
     "properties": {
