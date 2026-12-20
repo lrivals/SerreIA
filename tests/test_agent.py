@@ -977,8 +977,9 @@ def test_request_id_from_the_header_when_the_message_has_none():
 
 
 def test_request_id_of_an_api_error_is_logged(env):
-    import anthropic
-    import httpx
+    # Real SDK error classes: skipped where the agent extra (anthropic, httpx) is not installed.
+    anthropic = pytest.importorskip("anthropic")
+    httpx = pytest.importorskip("httpx")
 
     from backend.agent.llm import ClaudeLLM
 
