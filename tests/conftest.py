@@ -17,6 +17,7 @@ NEEDS_VISION = [
     "test_index.py",
     "test_serre_loop.py",
     "test_taxonomy.py",
+    "test_val_xdomain.py",
 ]
 
 collect_ignore = [] if find_spec("torch") and find_spec("albumentations") else NEEDS_VISION
