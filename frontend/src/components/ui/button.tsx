@@ -10,8 +10,8 @@ const button = cva(
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
         outline: "border bg-card hover:bg-muted",
         ghost: "hover:bg-muted",
-        danger: "bg-bad text-white hover:bg-bad/90",
-        ok: "bg-ok text-white hover:bg-ok/90",
+        danger: "bg-bad text-on-status hover:bg-bad/90",
+        ok: "bg-ok text-on-status hover:bg-ok/90",
       },
       // Doigt (`pointer: coarse`, téléphone dans la serre) : cibles d'au moins 44 px (docs/18 U5).
       size: {

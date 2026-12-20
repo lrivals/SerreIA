@@ -58,7 +58,7 @@ export function ImageAnnotee({
               >
                 <span
                   className={cn(
-                    "absolute -top-0.5 left-0 -translate-y-full rounded-sm px-1 text-[10px] text-white",
+                    "absolute -top-0.5 left-0 -translate-y-full rounded-sm px-1 text-[10px] text-on-status",
                     a.sain ? "bg-ok" : "bg-bad",
                   )}
                 >
