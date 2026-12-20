@@ -160,6 +160,13 @@ front-build:
 front-test:
 	cd frontend && npm run typecheck && npm test
 
+# Release artefacts (docs/18 O4), the same as .github/workflows/release.yml: wheel, front
+# tarball and SHA256SUMS in dist/, at the version of pyproject.toml (tools/artefacts.sh).
+# Installed on the Pi by edge/install_release.sh vX.Y.Z --depuis dist/.
+artefacts:
+	cd frontend && npm run build
+	PYTHON="$(PY)" tools/artefacts.sh dist
+
 # Pixel-art atlas of the game view (docs/13 §2): sprites-src/sprites.json + cut sprites →
 # frontend/public/sprites/atlas.{png,json} and frontend/src/game/catalogue.gen.json.
 sprites:
@@ -218,4 +225,4 @@ api-historique:
 sim-live:
 	$(PY) -m sim --avec-controleur
 
-.PHONY: setup check-env cuda-torch test ci test-pg firmware firmware-tables lint pre-commit mlflow harvest harvest-all notebooks stack-up stack-down db-init db-migrate db-revision db-check ingest api api-sim front-install front-dev front-build front-test openapi e2e agent-eval arbre config-export sim-demo sim-live scenario scenario-figer api-historique hardware etiquettes
+.PHONY: artefacts setup check-env cuda-torch test ci test-pg firmware firmware-tables lint pre-commit mlflow harvest harvest-all notebooks stack-up stack-down db-init db-migrate db-revision db-check ingest api api-sim front-install front-dev front-build front-test openapi e2e agent-eval arbre config-export sim-demo sim-live scenario scenario-figer api-historique hardware etiquettes

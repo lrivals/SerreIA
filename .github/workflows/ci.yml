@@ -26,7 +26,7 @@ jobs:
       - run: uv sync --extra backend --extra controle --extra hardware
       - run: uv run ruff format --check .
       - run: uv run ruff check .
-      - run: uvx --from shellcheck-py shellcheck edge/deploy.sh
+      - run: uvx --from shellcheck-py shellcheck edge/deploy.sh edge/install_release.sh tools/artefacts.sh
       - run: uv run pytest -q --ignore tests/test_scenarios.py
 
   scenarios:

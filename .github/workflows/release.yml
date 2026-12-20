@@ -1,0 +1,63 @@
+# Publication d'une version (docs/18 O4) : sur un tag vX.Y.Z (égal à la version de
+# pyproject.toml), la wheel `serreia`, le front construit et SHA256SUMS, publiés en release
+# GitHub ; le Pi l'installe avec edge/install_release.sh. Les mêmes fichiers en local :
+# `make artefacts`. Lancé à la main (workflow_dispatch) : construction seule, fichiers attachés
+# au run, rien n'est publié.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  UV_PYTHON: "3.12"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: frontend
+      # Sur un tag, tools/artefacts.sh refuse un tag différent de la version de pyproject.toml.
+      - run: tools/artefacts.sh dist
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          PYTHON: uv run --no-project python
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # création de la release, ce job seul
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+      - run: sha256sum --check --strict SHA256SUMS
+        working-directory: dist
+      - run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
