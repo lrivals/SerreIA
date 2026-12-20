@@ -148,6 +148,8 @@ class ActuatorNode:
         self.outbox: list[tuple[str, ActuatorState]] = []
         self.refused: list[tuple[str, str]] = []
         self.tank: dict[str, float] = {}  # zone -> tank level seen by the local float switch
+        # zone -> (niveau_cuve %, reception ms): backup of the float switch (tankEmpty())
+        self.tank_mqtt: dict[str, tuple[float, int]] = {}
         # degraded mode (degraded.h): the plan compiled for the node of the first zone
         self.plan = dg.PLANS.get(next(iter(zones), "z1"), dg.PLANS["z1"])
         self.tz = ZoneInfo(dg.TZ)
@@ -196,10 +198,25 @@ class ActuatorNode:
             self.watch.on_status(online, self._ms(t))
 
     def on_reading(self, zone: str, sensor: SensorType, r: SensorReading, t: datetime) -> None:
-        """Temperature of a zone of the node, for the frost protection of the degraded mode."""
-        if self.connected and zone in self.zones and sensor == SensorType.TEMPERATURE:
-            if r.qualite != "erreur":
-                self.temp[zone] = (r.valeur, self._ms(t))
+        """onReading(): temperature of a zone of the node (frost protection of the degraded
+        mode) and its niveau_cuve (backup of the float switch); readings in error ignored."""
+        if not self.connected or zone not in self.zones or r.qualite == "erreur":
+            return
+        if sensor == SensorType.TEMPERATURE:
+            self.temp[zone] = (r.valeur, self._ms(t))
+        elif sensor == SensorType.NIVEAU_CUVE:
+            self.tank_mqtt[zone] = (r.valeur, self._ms(t))
+
+    def tank_empty(self, zone: str, t: datetime) -> bool:
+        """tankEmpty() of the firmware: the local float switch open, or a niveau_cuve received
+        less than VALUE_MAX_AGE_MS ago under TANK_MIN_PCT (an old one is forgotten)."""
+        if self.tank.get(zone, 100.0) < FLOAT_SWITCH_MIN:
+            return True
+        if zone not in self.tank_mqtt:  # never received (also before start())
+            return False
+        value, at = self.tank_mqtt[zone]
+        pct = dg.fresh_value(value, at, self._ms(t), dg.VALUE_MAX_AGE_MS)
+        return pct is not None and pct < dg.TANK_MIN_PCT
 
     def on_command(self, topic: str, payload: bytes, t: datetime) -> None:
         parsed = parse_topic(topic)
@@ -229,7 +246,7 @@ class ActuatorNode:
             if cmd.duree_s > max_s:
                 self.refused.append((topic, f"duree_s > {max_s:g}"))
                 return
-            if self.tank.get(zone, 100.0) < FLOAT_SWITCH_MIN:
+            if self.tank_empty(zone, t):
                 self.refused.append((topic, "cuve vide"))
                 return
         duree_s = cmd.duree_s
@@ -242,7 +259,7 @@ class ActuatorNode:
         for (zone, a), r in list(self.running.items()):
             if r.state.action == "off":
                 continue
-            empty = a.is_pump and self.tank.get(zone, 100.0) < FLOAT_SWITCH_MIN
+            empty = a.is_pump and self.tank_empty(zone, t)
             if (r.until is not None and t >= r.until) or empty:
                 self._set(zone, a, ActuatorState(ts=t, action="off"), None)
         self._degraded(t)
@@ -285,7 +302,7 @@ class ActuatorNode:
             for a in acts:
                 until = None
                 if a == Actuator.POMPE_NUTRI:
-                    want = water and self.tank.get(zone, 100.0) >= FLOAT_SWITCH_MIN
+                    want = water and not self.tank_empty(zone, t)
                 elif a == Actuator.VENTILO:
                     want = vent
                 elif a == Actuator.CHAUFFAGE:
