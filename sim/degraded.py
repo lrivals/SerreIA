@@ -106,6 +106,7 @@ TZ = "Europe/Paris"  # TZ_POSIX of secrets.h: local time of the hourly plan
 MQTT_LOST_MS = 120_000  # MQTT_LOST_DEGRADED_MS
 CONTROLLER_LOST_MS = 120_000
 VALUE_MAX_AGE_MS = 300_000  # MQTT_VALUE_MAX_AGE_MS: niveau_cuve and temperature received
+TANK_MIN_PCT = 10.0  # TANK_MIN_PCT: pumps off under this niveau_cuve received by MQTT
 FROST = FrostPlan(below_c=5.0, hysteresis_c=1.0, max_on_s=1800, rest_s=600)  # FROST_*
 PLANS = {  # DEGRADED_*, compiled with ACTUATORS_Z1 (soil) and ACTUATORS_Z2 (NFT)
     "z1": DegradedPlan((7, 13, 19), 30, 10, 18, 10),

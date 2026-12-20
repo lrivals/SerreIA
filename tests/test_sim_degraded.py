@@ -139,6 +139,7 @@ def test_constants_match_node_config(zone):
     assert dg.MQTT_LOST_MS == num(d["MQTT_LOST_DEGRADED_MS"])
     assert dg.CONTROLLER_LOST_MS == num(d["CONTROLLER_LOST_MS"])
     assert dg.VALUE_MAX_AGE_MS == num(d["MQTT_VALUE_MAX_AGE_MS"])
+    assert dg.TANK_MIN_PCT == num(d["TANK_MIN_PCT"])
     # the node watches the status topic of the controller, named after its client id
     assert d["CONTROLLER_STATUS_TOPIC"] == f'"{status_topic(service.NODE)}"'
     assert dg.CONTROLLER_NODE == service.NODE
@@ -250,3 +251,59 @@ def test_controller_crash_in_the_simulator():
         assert cause == "entree: contrôleur absent" and out == "sortie"
         assert timedelta(minutes=12) < enter - T0 <= timedelta(minutes=12, seconds=10)
         assert timedelta(minutes=30) <= leave - T0 <= timedelta(minutes=30, seconds=10)
+
+
+def tank_reading(pct: float, qualite: str = "ok"):
+    from common.mqtt import SensorReading
+
+    return SensorReading(ts=T0, noeud="esp32-03", valeur=pct, unite="%", qualite=qualite)
+
+
+def test_tank_level_received_by_mqtt_backs_up_the_float_switch():
+    """tankEmpty(): float switch closed (tank 50 %) but niveau_cuve under TANK_MIN_PCT."""
+    from common.mqtt import SensorType
+
+    pump = Actuator.POMPE_NUTRI
+    n = node()
+    n.tank["z1"] = 50.0
+    t = T0 + timedelta(seconds=10)
+
+    def order(at):
+        return json.dumps(
+            {"v": 1, "ts": at.isoformat(), "action": "on", "duree_s": 60, "source": "regle"}
+        ).encode()
+
+    topic = "serre/z1/cmd/pompe_nutri"
+    n.on_command(topic, order(t), t)
+    assert n.level("z1", pump) == 1.0
+    # A low level received: the running pump stops, a new order is refused.
+    n.on_reading("z1", SensorType.NIVEAU_CUVE, tank_reading(8.0), t)
+    n.step(t)
+    assert n.level("z1", pump) == 0 and n.tank_empty("z1", t)
+    n.on_command(topic, order(t), t)
+    assert n.refused[-1] == (topic, "cuve vide")
+    # A reading in error is ignored; 5 min later the low level is forgotten.
+    n.on_reading("z1", SensorType.NIVEAU_CUVE, tank_reading(90.0, "erreur"), t)
+    assert n.tank_empty("z1", t)
+    later = t + timedelta(milliseconds=dg.VALUE_MAX_AGE_MS + 1)
+    assert not n.tank_empty("z1", later)
+    n.on_command(topic, order(later), later)
+    assert n.level("z1", pump) == 1.0
+    # At 10 % and above, the pumps may run.
+    n.on_reading("z1", SensorType.NIVEAU_CUVE, tank_reading(dg.TANK_MIN_PCT), later)
+    assert not n.tank_empty("z1", later)
+
+
+def test_degraded_watering_respects_the_mqtt_tank_level():
+    from common.mqtt import SensorType
+
+    n = node()
+    n.tank["z1"] = 50.0
+    n.on_status(False, T0)
+    n.on_reading("z1", SensorType.NIVEAU_CUVE, tank_reading(5.0), T0)
+    n.plan = dg.DegradedPlan((), 0, 10, 18, 10, cycle_s=60, cycle_on_s=60)  # always watering
+    run(n, 200)
+    assert n.degraded_since is not None and n.level("z1", Actuator.POMPE_NUTRI) == 0
+    n.on_reading("z1", SensorType.NIVEAU_CUVE, tank_reading(60.0), T0 + timedelta(seconds=200))
+    run(n, 210)
+    assert n.level("z1", Actuator.POMPE_NUTRI) == 1.0
