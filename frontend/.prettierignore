@@ -5,6 +5,7 @@ src/game/catalogue.gen.json
 public/
 # Sorties de build, de tests et de couverture.
 dist/
+dev-dist/
 coverage/
 test-results/
 playwright-report/

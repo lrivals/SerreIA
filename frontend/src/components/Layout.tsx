@@ -22,6 +22,7 @@ import { api, ApiError, getToken, setToken } from "@/api/client";
 import { useAuth } from "@/api/hooks";
 import { RECONNECT_EVENT, useLive } from "@/live/LiveProvider";
 import { cn } from "@/lib/utils";
+import { libelleCache, usePwa } from "@/pwa/etat";
 import { SimBanner } from "./SimBanner";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
@@ -131,23 +132,26 @@ function LiveStatus() {
   );
 }
 
-/** Banner of the real time when it is lost (docs/18 U3): next attempt, or login needed. */
+/** Banner of the real time when it is lost (docs/18 U3): next attempt, or login needed; and
+ * of the API answers read from the cache of the service worker (U6). */
 function LiveBanner() {
   const { connected, reconnect, unauthorized } = useLive();
+  const { cache } = usePwa();
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!reconnect) return;
     const t = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(t);
   }, [reconnect]);
-  if (connected || (!reconnect && !unauthorized)) return null;
+  const live = !connected && (reconnect || unauthorized);
+  if (!live && !cache) return null;
   const wait = reconnect ? Math.max(0, Math.ceil((reconnect.at - now) / 1000)) : 0;
   return (
     <div
       role="status"
-      className="flex items-center gap-3 border-b bg-muted px-4 py-1.5 text-xs text-muted-foreground"
+      className="flex flex-wrap items-center gap-x-3 border-b bg-muted px-4 py-1.5 text-xs text-muted-foreground"
     >
-      {unauthorized ? (
+      {!live ? null : unauthorized ? (
         <span>Temps réel interrompu : connexion requise.</span>
       ) : (
         <>
@@ -163,6 +167,7 @@ function LiveBanner() {
           </button>
         </>
       )}
+      {cache && <span>{libelleCache(cache)}</span>}
     </div>
   );
 }

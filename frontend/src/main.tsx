@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router-dom";
 import { App } from "./App";
 import { ApiError } from "./api/client";
 import "./index.css";
+import { MiseAJour } from "./pwa/MiseAJour";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -21,6 +22,10 @@ createRoot(document.getElementById("root")!).render(
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <App />
       </BrowserRouter>
+      <MiseAJour />
     </QueryClientProvider>
   </StrictMode>,
 );
+
+// Service worker of the read-only PWA (docs/18 U6), in its own chunk, after the first render.
+void import("./pwa/enregistrer").then((m) => m.enregistrerSw());

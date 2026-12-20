@@ -1,6 +1,7 @@
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 
 // Development: `npm run dev` with `python -m backend.api` on :8000 (docs/12 §5).
@@ -16,8 +17,55 @@ const VENDOR_CHUNKS: [string, RegExp][] = [
   ["phaser", /\/node_modules\/phaser\//],
 ];
 
+// Read-only PWA (docs/18 U6): web manifest and service worker `src/sw.ts` (injectManifest: the
+// API cache has its own rules, `src/pwa/regles.ts`, tested by Vitest). Precache: the shell and
+// the lazy pages, without Phaser, the `/jeu` page, its font and the sprites (cached when the
+// game view is opened). New version on demand (registerType "prompt", `src/pwa/MiseAJour.tsx`).
+// Service worker off with `npm run dev`, unless `SERREIA_PWA_DEV=1`.
+const pwa = VitePWA({
+  strategies: "injectManifest",
+  srcDir: "src",
+  filename: "sw.ts",
+  registerType: "prompt",
+  injectRegister: false, // registered by src/pwa/enregistrer.ts
+  manifest: {
+    name: "SerreIA — serre pilotée",
+    short_name: "SerreIA",
+    description: "Suivi de la serre : mesures, alertes, décisions, en lecture hors ligne.",
+    lang: "fr",
+    dir: "ltr",
+    start_url: "/",
+    scope: "/",
+    display: "standalone",
+    theme_color: "#006e30", // --primary of the light theme (oklch(0.47 0.13 150))
+    background_color: "#f8faf7", // --background
+    icons: [
+      { src: "/icons/pwa-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icons/pwa-512.png", sizes: "512x512", type: "image/png" },
+      {
+        src: "/icons/pwa-maskable-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
+      },
+      { src: "/icons/icone.svg", sizes: "any", type: "image/svg+xml" },
+    ],
+  },
+  injectManifest: {
+    globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+    globIgnores: [
+      "**/phaser-*.js",
+      "**/SerreJeu-*.{js,css}",
+      "**/press-start-*",
+      "sprites/**",
+      "icons/icone-maskable.svg",
+    ],
+  },
+  devOptions: { enabled: process.env.SERREIA_PWA_DEV === "1", type: "module" },
+});
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), pwa],
   resolve: { alias: { "@": path.resolve(__dirname, "src") } },
   server: {
     proxy: {

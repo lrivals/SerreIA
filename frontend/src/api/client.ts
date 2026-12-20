@@ -1,4 +1,5 @@
 // HTTP client of the API (docs/12 §3): JSON, session token, readable errors.
+import { signalerReponse, viderCacheApi } from "@/pwa/etat";
 
 const TOKEN_KEY = "serreia.jeton";
 
@@ -17,6 +18,8 @@ export function setToken(token: string | null) {
   } catch {
     /* private mode: the session lasts as long as the page */
   }
+  // The answers stored by the service worker belong to the previous session (docs/18 U6).
+  void viderCacheApi();
   window.dispatchEvent(new Event("serreia:auth"));
 }
 
@@ -59,14 +62,16 @@ export async function api<T = unknown>(
     if (Array.isArray(v)) v.forEach((x) => url.searchParams.append(k, String(x)));
     else url.searchParams.set(k, String(v));
   }
+  const method = init.method ?? (init.body !== undefined ? "POST" : "GET");
   const res = await fetch(url, {
-    method: init.method ?? (init.body !== undefined ? "POST" : "GET"),
+    method,
     headers: {
       ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
       ...authHeaders(),
     },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
+  if (method === "GET") signalerReponse(res);
   if (res.status === 204) return undefined as T;
   const body = await res.json().catch(() => null);
   if (!res.ok && !init.ok?.includes(res.status)) {
