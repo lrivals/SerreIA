@@ -8,23 +8,13 @@ import { z } from "zod";
 import { useActionManuelle } from "@/api/hooks";
 import type { Actionneur } from "@/api/types";
 import { ACTUATOR_LABELS } from "@/lib/format";
+import { commandeSchema } from "@/lib/formulaires";
 import { ErrorBox } from "./common";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
 import { Field, Input, Select } from "./ui/input";
 
-const schema = z
-  .object({
-    action: z.enum(["on", "off", "pwm"]),
-    valeur: z.union([z.coerce.number().min(0).max(100), z.literal("")]).optional(),
-    duree_s: z.union([z.coerce.number().positive("durée > 0"), z.literal("")]).optional(),
-    justification: z.string().trim().min(1, "justification obligatoire"),
-  })
-  .refine((f) => f.action !== "pwm" || (f.valeur !== "" && f.valeur !== undefined), {
-    message: "valeur PWM (0–100 %) requise",
-    path: ["valeur"],
-  });
-type Form = z.input<typeof schema>;
+type Form = z.input<typeof commandeSchema>;
 
 export function CommandeManuelle({
   actionneur,
@@ -35,7 +25,7 @@ export function CommandeManuelle({
 }) {
   const send = useActionManuelle();
   const { register, handleSubmit, watch, formState } = useForm<Form>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(commandeSchema),
     defaultValues: {
       action: "on",
       valeur: "",
@@ -49,7 +39,7 @@ export function CommandeManuelle({
   const done = send.data as { id: string } | undefined;
 
   const submit = (raw: Form) => {
-    const f = schema.parse(raw);
+    const f = commandeSchema.parse(raw);
     send.mutate({
       zone: actionneur.zone_id,
       actionneur: actionneur.type as never,
