@@ -64,9 +64,17 @@ export class ModeConstruction {
     const m = this.monde();
     if (!m) return;
     const T = tilePx();
-    const ok = largeur > 1 || hauteur > 1 ? zoneLibre(m, x, y, largeur, hauteur) : caseLibre(m, x, y, ignorer?.entite.ref).ok;
-    this.fantome.clear().fillStyle(ok ? OK : INTERDIT, 0.35).fillRect(x * T, y * T, largeur * T, hauteur * T);
-    this.fantome.lineStyle(2, ok ? OK : INTERDIT, 0.9).strokeRect(x * T, y * T, largeur * T, hauteur * T);
+    const ok =
+      largeur > 1 || hauteur > 1
+        ? zoneLibre(m, x, y, largeur, hauteur)
+        : caseLibre(m, x, y, ignorer?.entite.ref).ok;
+    this.fantome
+      .clear()
+      .fillStyle(ok ? OK : INTERDIT, 0.35)
+      .fillRect(x * T, y * T, largeur * T, hauteur * T);
+    this.fantome
+      .lineStyle(2, ok ? OK : INTERDIT, 0.9)
+      .strokeRect(x * T, y * T, largeur * T, hauteur * T);
   }
 
   // --- pointer gestures (called by the scene) ---------------------------------------
@@ -106,13 +114,15 @@ export class ModeConstruction {
       const { objet } = this.glisse;
       objet.conteneur.setAlpha(1);
       objet.maj(objet.entite); // back in place until the data says otherwise
-      if (c.x !== objet.entite.x || c.y !== objet.entite.y) this.bus.emit("objet:deplace", { ref: objet.entite.ref, ...c });
+      if (c.x !== objet.entite.x || c.y !== objet.entite.y)
+        this.bus.emit("objet:deplace", { ref: objet.entite.ref, ...c });
       this.glisse = null;
     } else if (this.rect) {
       const r = normaliser(this.rect);
       this.rect = null;
       const m = this.monde();
-      if (r.largeur >= 4 && r.hauteur >= 4 && m && zoneLibre(m, r.x, r.y, r.largeur, r.hauteur)) this.bus.emit("construction:zone", r);
+      if (r.largeur >= 4 && r.hauteur >= 4 && m && zoneLibre(m, r.x, r.y, r.largeur, r.hauteur))
+        this.bus.emit("construction:zone", r);
     }
     this.fantome.clear();
   }
@@ -125,7 +135,19 @@ function normaliser(r: { x0: number; y0: number; x1: number; y1: number }) {
 }
 
 /** A new zone (with its walls) must not overlap an existing one. */
-export function zoneLibre(m: Monde, x: number, y: number, largeur: number, hauteur: number): boolean {
+export function zoneLibre(
+  m: Monde,
+  x: number,
+  y: number,
+  largeur: number,
+  hauteur: number,
+): boolean {
   if (x < 0 || y < 0) return false;
-  return !m.zones.some((z) => x < z.x + z.largeur + 1 && x + largeur + 1 > z.x && y < z.y + z.hauteur + 1 && y + hauteur + 1 > z.y);
+  return !m.zones.some(
+    (z) =>
+      x < z.x + z.largeur + 1 &&
+      x + largeur + 1 > z.x &&
+      y < z.y + z.hauteur + 1 &&
+      y + hauteur + 1 > z.y,
+  );
 }

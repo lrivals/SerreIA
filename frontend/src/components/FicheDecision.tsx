@@ -33,7 +33,9 @@ export function ruleWindow(p: PreuveCapteur, ts: string): [number, number] {
 
 function consigneRange(consignes: Record<string, unknown>, type: string): [number, number] | null {
   const v = consignes[type];
-  return Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === "number") ? (v as [number, number]) : null;
+  return Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === "number")
+    ? (v as [number, number])
+    : null;
 }
 
 function CourbePreuve({ d, p }: { d: DecisionRecord; p: PreuveCapteur }) {
@@ -47,8 +49,11 @@ function CourbePreuve({ d, p }: { d: DecisionRecord; p: PreuveCapteur }) {
     fin: new Date(t + 12 * H).toISOString(),
     agregat: "moy_15min",
   });
-  const serie = data?.series.find((s) => s.type === type && (s.emplacement ?? null) === (p.emplacement ?? null)) ?? data?.series[0];
-  const unite = p.unite === "h" ? serie?.unite ?? "" : p.unite;
+  const serie =
+    data?.series.find(
+      (s) => s.type === type && (s.emplacement ?? null) === (p.emplacement ?? null),
+    ) ?? data?.series[0];
+  const unite = p.unite === "h" ? (serie?.unite ?? "") : p.unite;
   return (
     <div className="border-b pb-3 last:border-0">
       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2 text-sm">
@@ -88,10 +93,15 @@ const RESULT_ICON: Record<string, JSX.Element> = {
 
 function ActionLine({ a }: { a: ActionDetail }) {
   const [open, setOpen] = useState(false);
-  const target = a.cible.startsWith("actionneur:") ? ACTUATOR_LABELS[a.cible.slice(11)] ?? a.cible : a.cible;
+  const target = a.cible.startsWith("actionneur:")
+    ? (ACTUATOR_LABELS[a.cible.slice(11)] ?? a.cible)
+    : a.cible;
   return (
     <li className="text-sm">
-      <button className="flex w-full cursor-pointer flex-wrap items-center gap-2 text-left" onClick={() => setOpen(!open)}>
+      <button
+        className="flex w-full cursor-pointer flex-wrap items-center gap-2 text-left"
+        onClick={() => setOpen(!open)}
+      >
         {RESULT_ICON[a.resultat] ?? <XCircle className="h-4 w-4 text-bad" />}
         <span className="font-medium">{a.label}</span>
         <span className="text-xs text-muted-foreground">{target}</span>
@@ -102,7 +112,9 @@ function ActionLine({ a }: { a: ActionDetail }) {
         </span>
       </button>
       {open && a.commande && (
-        <pre className="mt-1 ml-6 overflow-x-auto rounded bg-muted p-2 text-xs">{JSON.stringify(a.commande, null, 2)}</pre>
+        <pre className="mt-1 ml-6 overflow-x-auto rounded bg-muted p-2 text-xs">
+          {JSON.stringify(a.commande, null, 2)}
+        </pre>
       )}
     </li>
   );
@@ -138,7 +150,9 @@ export function FicheDecision({ d }: { d: DecisionRecord }) {
               size="sm"
               variant="outline"
               onClick={() =>
-                navigate(`/agent?message=${encodeURIComponent(`Explique la décision ${d.id} : ${why}`)}`)
+                navigate(
+                  `/agent?message=${encodeURIComponent(`Explique la décision ${d.id} : ${why}`)}`,
+                )
               }
             >
               <Bot className="h-3.5 w-3.5" /> Demander à l'agent
@@ -156,7 +170,12 @@ export function FicheDecision({ d }: { d: DecisionRecord }) {
             action={
               d.preuves.vision.length > 0 && (
                 <label className="flex items-center gap-1.5 text-xs">
-                  <input type="checkbox" checked={gradcam} onChange={(e) => setGradcam(e.target.checked)} /> Grad-CAM
+                  <input
+                    type="checkbox"
+                    checked={gradcam}
+                    onChange={(e) => setGradcam(e.target.checked)}
+                  />{" "}
+                  Grad-CAM
                 </label>
               )
             }
@@ -168,7 +187,13 @@ export function FicheDecision({ d }: { d: DecisionRecord }) {
                 <ImageAnnotee
                   imageId={v.image_id}
                   gradcam={gradcam}
-                  annotations={[{ bbox: v.bbox, label: `${v.emplacement ?? ""} ${v.classe}`, sain: v.sante === "sain" }]}
+                  annotations={[
+                    {
+                      bbox: v.bbox,
+                      label: `${v.emplacement ?? ""} ${v.classe}`,
+                      sain: v.sante === "sain",
+                    },
+                  ]}
                 />
                 <table className="text-sm">
                   <tbody>
@@ -211,7 +236,9 @@ export function FicheDecision({ d }: { d: DecisionRecord }) {
             {d.preuves.prevision.length > 0 && (
               <div className="text-sm">
                 <span className="font-medium">Prévision</span>{" "}
-                {d.preuves.prevision.map((p) => `${p.grandeur} ${p.horizon} = ${fmtNum(p.valeur, 1)} (${p.modele})`).join(" · ")}
+                {d.preuves.prevision
+                  .map((p) => `${p.grandeur} ${p.horizon} = ${fmtNum(p.valeur, 1)} (${p.modele})`)
+                  .join(" · ")}
               </div>
             )}
             {consignes.length > 0 && (
@@ -239,7 +266,9 @@ export function FicheDecision({ d }: { d: DecisionRecord }) {
           )}
           {d.commandes.length > 0 && (
             <details className="mt-3 text-sm">
-              <summary className="cursor-pointer text-muted-foreground">{d.commandes.length} commande(s) MQTT</summary>
+              <summary className="cursor-pointer text-muted-foreground">
+                {d.commandes.length} commande(s) MQTT
+              </summary>
               <ul className="mt-1 space-y-0.5 font-mono text-xs">
                 {d.commandes.map((c) => (
                   <li key={c.ts + c.actionneur}>

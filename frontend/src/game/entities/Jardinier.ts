@@ -47,10 +47,22 @@ export class Jardinier {
     private surTache: (t: Tache | null) => void,
   ) {
     const premier = animJardinier("attendre", "down");
-    this.sprite = scene.add.sprite(0, 0, ATLAS, premier?.frames[0]).setOrigin(0.5, 1).setInteractive({ useHandCursor: true });
-    this.bulle = scene.add.image(0, 0, ATLAS, frameBulle("thinking") ?? undefined).setOrigin(0.5, 1).setVisible(false);
+    this.sprite = scene.add
+      .sprite(0, 0, ATLAS, premier?.frames[0])
+      .setOrigin(0.5, 1)
+      .setInteractive({ useHandCursor: true });
+    this.bulle = scene.add
+      .image(0, 0, ATLAS, frameBulle("thinking") ?? undefined)
+      .setOrigin(0.5, 1)
+      .setVisible(false);
     this.etiquette = scene.add
-      .text(0, 0, "", { fontFamily: '"Press Start 2P"', fontSize: "8px", color: "#F3E5C8", backgroundColor: "#49352Bcc", padding: { x: 2, y: 2 } })
+      .text(0, 0, "", {
+        fontFamily: '"Press Start 2P"',
+        fontSize: "8px",
+        color: "#F3E5C8",
+        backgroundColor: "#49352Bcc",
+        padding: { x: 2, y: 2 },
+      })
       .setOrigin(0.5, 1)
       .setResolution(4)
       .setVisible(false);
@@ -62,7 +74,9 @@ export class Jardinier {
   setMonde(m: Monde) {
     const premierMonde = !this.monde;
     this.monde = m;
-    const grille = Array.from({ length: m.hauteur }, (_, y) => Array.from({ length: m.largeur }, (_, x) => (m.bloques.has(cleCase(x, y)) ? 1 : 0)));
+    const grille = Array.from({ length: m.hauteur }, (_, y) =>
+      Array.from({ length: m.largeur }, (_, x) => (m.bloques.has(cleCase(x, y)) ? 1 : 0)),
+    );
     this.astar.setGrid(grille);
     if (premierMonde) {
       this.x = m.banc.x;
@@ -189,7 +203,9 @@ export class Jardinier {
     const a = animJardinier(action, this.direction);
     if (!a) return;
     // sprite sheets draw the right side only: left = mirror (docs/13 §2)
-    const mirroir = a.flip_x || (this.direction === "left" && !a.nom.endsWith("_left") && !a.nom.startsWith("walk"));
+    const mirroir =
+      a.flip_x ||
+      (this.direction === "left" && !a.nom.endsWith("_left") && !a.nom.startsWith("walk"));
     this.sprite.setFlipX(mirroir);
     this.sprite.play(cleAnim(this.scene, a.frames, a.fps), true);
     if (action === "dormir") this.sprite.anims.timeScale = 0.3;
@@ -200,10 +216,18 @@ export class Jardinier {
     const frame = t.bulle ? frameBulle(t.bulle) : null;
     if (frame) {
       this.bulle.setFrame(frame).setVisible(true).setScale(1);
-      if (!this.reduireAnimations) this.scene.tweens.add({ targets: this.bulle, scale: { from: 0.4, to: 1 }, ease: "Back.Out", duration: 300 });
+      if (!this.reduireAnimations)
+        this.scene.tweens.add({
+          targets: this.bulle,
+          scale: { from: 0.4, to: 1 },
+          ease: "Back.Out",
+          duration: 300,
+        });
     }
     const texte = [t.compteur > 1 ? `×${t.compteur}` : "", t.texte].filter(Boolean).join(" ");
-    this.etiquette.setText(texte.length > 38 ? `${texte.slice(0, 36)}…` : texte).setVisible(!!texte);
+    this.etiquette
+      .setText(texte.length > 38 ? `${texte.slice(0, 36)}…` : texte)
+      .setVisible(!!texte);
     this.suivre();
   }
 
@@ -222,6 +246,8 @@ export class Jardinier {
     const h = CATALOGUE.personnages.gardener?.taille[1] ?? 48;
     this.sprite.setDepth(this.sprite.y * 10 + 5);
     this.bulle.setPosition(this.sprite.x, this.sprite.y - h - 2).setDepth(100_000);
-    this.etiquette.setPosition(this.sprite.x, this.bulle.y - (this.bulle.visible ? this.bulle.height : 0) - 2).setDepth(100_001);
+    this.etiquette
+      .setPosition(this.sprite.x, this.bulle.y - (this.bulle.visible ? this.bulle.height : 0) - 2)
+      .setDepth(100_001);
   }
 }

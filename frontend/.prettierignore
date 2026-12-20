@@ -1,0 +1,12 @@
+# Fichiers générés (make openapi, make sprites, démo) : laissés tels qu'écrits.
+src/api/schema.d.ts
+src/api/openapi.json
+src/game/catalogue.gen.json
+public/
+# Sorties de build, de tests et de couverture.
+dist/
+coverage/
+test-results/
+playwright-report/
+node_modules/
+package-lock.json

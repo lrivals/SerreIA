@@ -21,12 +21,17 @@ const decision: DecisionSummary = {
 afterEach(() => vi.unstubAllGlobals());
 
 test("validate and reject a proposal", async () => {
-  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...decision, statut: "validee" })));
+  const fetch = vi
+    .fn()
+    .mockResolvedValue(new Response(JSON.stringify({ ...decision, statut: "validee" })));
   vi.stubGlobal("fetch", fetch);
   renderWithProviders(<CarteProposition decision={decision} />);
 
   expect(screen.getByText("ventilo on 900 s")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "z1-A1" })).toHaveAttribute("href", "/constructeur?zone=z1&emplacement=z1-A1");
+  expect(screen.getByRole("link", { name: "z1-A1" })).toHaveAttribute(
+    "href",
+    "/constructeur?zone=z1&emplacement=z1-A1",
+  );
 
   fireEvent.click(screen.getByRole("button", { name: /Valider/ }));
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
@@ -35,7 +40,9 @@ test("validate and reject a proposal", async () => {
   expect(init.method).toBe("POST");
 
   fireEvent.click(screen.getByRole("button", { name: /Rejeter/ }));
-  fireEvent.change(screen.getByPlaceholderText("motif (optionnel)"), { target: { value: "porte ouverte" } });
+  fireEvent.change(screen.getByPlaceholderText("motif (optionnel)"), {
+    target: { value: "porte ouverte" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Confirmer le rejet" }));
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   expect(String(fetch.mock.calls[1][0])).toMatch(/\/rejeter$/);

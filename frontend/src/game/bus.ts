@@ -13,7 +13,12 @@ export type Evenements = {
   "donnees:maj": Monde;
   "live:evenement": { evenement: LiveEvent; ts: number };
   "mode:construction": { actif: boolean; outil: Outil };
-  "construction:survol": { clientX: number; clientY: number; largeur?: number; hauteur?: number } | null;
+  "construction:survol": {
+    clientX: number;
+    clientY: number;
+    largeur?: number;
+    hauteur?: number;
+  } | null;
   "horloge:heure": { heure: number } | null; // replay: hour of the simulated clock (null: live)
   "jardinier:enveloppe": void;
   "reduire:animations": boolean;

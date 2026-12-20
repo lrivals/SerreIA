@@ -3,7 +3,8 @@
 # Tout le dépôt : `make pre-commit`.
 #
 # Les notebooks de notebooks/ gardent leurs sorties (exécutions de l'utilisateur) : pas de
-# nbstripout, et ils sont exclus du contrôle de taille. Prettier et ESLint viendront avec U4.
+# nbstripout, et ils sont exclus du contrôle de taille. Prettier et ESLint (U4) utilisent
+# frontend/node_modules : lancer `npm ci` dans frontend/ avant.
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.0
@@ -23,3 +24,17 @@ repos:
         args: [--maxkb=5120]
         exclude: '^(sprites-src/|notebooks/)'
       - id: check-merge-conflict
+  # Front (docs/18 U4) : outils installés par npm, configuration dans frontend/.
+  - repo: local
+    hooks:
+      - id: prettier
+        name: prettier (front)
+        language: system
+        entry: bash -c 'cd frontend && npx --no-install prettier --check "${@#frontend/}"' --
+        files: ^frontend/
+        types_or: [ts, tsx, javascript, json, css, markdown, html]
+      - id: eslint
+        name: eslint (front)
+        language: system
+        entry: bash -c 'cd frontend && npx --no-install eslint --max-warnings 0 --no-warn-ignored "${@#frontend/}"' --
+        files: ^frontend/.*\.(ts|tsx|js|mjs)$

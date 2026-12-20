@@ -52,8 +52,12 @@ export function chronologie(arbre: TreeNode, mesures: Mesures[] = []): Chronolog
               statut: d.statut === "proposee" ? "proposee" : "executee",
               regle: { id: d.regle },
               explication: d.resume,
-              emplacements: enfants.filter((a) => a.cible?.startsWith("plante:")).map((a) => a.cible!.split(":")[1]),
-              ordres: enfants.filter((a) => a.cible).map((a) => ({ cible: a.cible!, action: "on" })),
+              emplacements: enfants
+                .filter((a) => a.cible?.startsWith("plante:"))
+                .map((a) => a.cible!.split(":")[1]),
+              ordres: enfants
+                .filter((a) => a.cible)
+                .map((a) => ({ cible: a.cible!, action: "on" })),
             },
           },
         });
@@ -63,8 +67,14 @@ export function chronologie(arbre: TreeNode, mesures: Mesures[] = []): Chronolog
           const d0 = t(a.ts_debut);
           const d1 = a.ts_fin ? t(a.ts_fin) : d0 + 60_000;
           actions.push({ zone: zone.id, type, debut: d0, fin: d1 });
-          evenements.push({ ts: d0, evenement: { kind: "etat", zone: zone.id, subject: type, payload: { action: "on" } } });
-          evenements.push({ ts: d1, evenement: { kind: "etat", zone: zone.id, subject: type, payload: { action: "off" } } });
+          evenements.push({
+            ts: d0,
+            evenement: { kind: "etat", zone: zone.id, subject: type, payload: { action: "on" } },
+          });
+          evenements.push({
+            ts: d1,
+            evenement: { kind: "etat", zone: zone.id, subject: type, payload: { action: "off" } },
+          });
         }
       }
     }
@@ -81,7 +91,9 @@ export function chronologie(arbre: TreeNode, mesures: Mesures[] = []): Chronolog
 
 /** Actuators on at time `ts` ("zone:type"). */
 export function actifsA(c: Chronologie, ts: number): Set<string> {
-  return new Set(c.actions.filter((a) => a.debut <= ts && ts < a.fin).map((a) => `${a.zone}:${a.type}`));
+  return new Set(
+    c.actions.filter((a) => a.debut <= ts && ts < a.fin).map((a) => `${a.zone}:${a.type}`),
+  );
 }
 
 /** Last value of a series at time `ts` (null before the first point). */

@@ -10,7 +10,10 @@ export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>)
 }
 export const Th = ({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) => (
   <th
-    className={cn("border-b px-3 py-2 text-left text-xs font-medium whitespace-nowrap text-muted-foreground", className)}
+    className={cn(
+      "border-b px-3 py-2 text-left text-xs font-medium whitespace-nowrap text-muted-foreground",
+      className,
+    )}
     {...props}
   />
 );

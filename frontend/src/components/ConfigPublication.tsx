@@ -33,7 +33,10 @@ export function BandeauCoherence() {
         ))}
       </ul>
       {items.length > 2 && (
-        <button className="mt-1 ml-6 cursor-pointer text-xs underline" onClick={() => setOpen(!open)}>
+        <button
+          className="mt-1 ml-6 cursor-pointer text-xs underline"
+          onClick={() => setOpen(!open)}
+        >
           {open ? "réduire" : `voir les ${items.length}`}
         </button>
       )}
@@ -53,7 +56,13 @@ export function BoutonPublier() {
   );
 }
 
-function DialoguePublication({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+function DialoguePublication({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
   const diff = useConfigDiff(open);
   const publier = usePublier();
   const done = publier.data;

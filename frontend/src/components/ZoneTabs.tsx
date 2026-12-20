@@ -12,8 +12,13 @@ export function ZoneTabs({
   all?: boolean;
 }) {
   const { data: zones } = useZones();
-  const items = [...(all ? [{ id: undefined as string | undefined, label: "Toutes" }] : []),
-    ...(zones ?? []).map((z) => ({ id: z.id as string | undefined, label: z.nom ? `${z.id} · ${z.nom}` : z.id }))];
+  const items = [
+    ...(all ? [{ id: undefined as string | undefined, label: "Toutes" }] : []),
+    ...(zones ?? []).map((z) => ({
+      id: z.id as string | undefined,
+      label: z.nom ? `${z.id} · ${z.nom}` : z.id,
+    })),
+  ];
   return (
     <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1">
       {items.map((z) => (

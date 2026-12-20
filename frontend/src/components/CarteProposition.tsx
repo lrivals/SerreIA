@@ -22,18 +22,25 @@ export function CarteProposition({
   const [rejet, setRejet] = useState(false);
   const [motif, setMotif] = useState("");
   const current = statut ?? decision.statut;
-  const proposals = decision.actions.filter((a) => a.startsWith("proposee:")).map((a) => a.slice(9));
+  const proposals = decision.actions
+    .filter((a) => a.startsWith("proposee:"))
+    .map((a) => a.slice(9));
   const estimation = ("estimation" in decision ? decision.estimation : undefined) as
-    | { kwh?: number; litres?: number; ml?: number }
-    | undefined;
+    { kwh?: number; litres?: number; ml?: number } | undefined;
   const [why, what] = decision.explication.split(" → ");
 
   return (
-    <div className="rounded-lg border border-info/40 bg-info/5 p-3 text-sm" data-testid="proposition">
+    <div
+      className="rounded-lg border border-info/40 bg-info/5 p-3 text-sm"
+      data-testid="proposition"
+    >
       <div className="mb-1.5 flex flex-wrap items-center gap-2">
         <NiveauBadge niveau={decision.niveau} />
         <StatutBadge statut={current} />
-        <Link to={`/decisions/${decision.id}`} className="font-mono text-xs text-muted-foreground hover:underline">
+        <Link
+          to={`/decisions/${decision.id}`}
+          className="font-mono text-xs text-muted-foreground hover:underline"
+        >
           {decision.id}
         </Link>
         {decision.expire && current === "proposee" && (
@@ -42,9 +49,7 @@ export function CarteProposition({
           </span>
         )}
       </div>
-      <p className="font-medium">
-        {proposals.length ? proposals.join(" · ") : what}
-      </p>
+      <p className="font-medium">{proposals.length ? proposals.join(" · ") : what}</p>
       <p className="mt-1 text-muted-foreground">
         <RefText text={why} />
       </p>
@@ -72,13 +77,17 @@ export function CarteProposition({
                 placeholder="motif (optionnel)"
                 value={motif}
                 onChange={(e) => setMotif(e.target.value)}
+                // Champ révélé par le clic sur « Rejeter » : le focus le suit.
+                // eslint-disable-next-line jsx-a11y/no-autofocus
                 autoFocus
               />
               <Button
                 size="sm"
                 variant="danger"
                 disabled={repondre.isPending}
-                onClick={() => repondre.mutate({ id: decision.id, verbe: "rejeter", commentaire: motif })}
+                onClick={() =>
+                  repondre.mutate({ id: decision.id, verbe: "rejeter", commentaire: motif })
+                }
               >
                 Confirmer le rejet
               </Button>

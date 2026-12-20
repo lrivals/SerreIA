@@ -32,10 +32,17 @@ export function useDonneesApi(construction: boolean): Source {
   const zones = useZones();
   const ids = (zones.data ?? []).map((z) => z.id);
   const plans = useQueries({
-    queries: ids.map((id) => ({ queryKey: ["plan", id], queryFn: () => api<ZonePlan>(`/zones/${id}/plan`) })),
+    queries: ids.map((id) => ({
+      queryKey: ["plan", id],
+      queryFn: () => api<ZonePlan>(`/zones/${id}/plan`),
+    })),
   });
   const tableaux = useQueries({
-    queries: ids.map((id) => ({ queryKey: ["tableau", id], queryFn: () => api<Tableau>(`/zones/${id}/tableau`), refetchInterval: 60_000 })),
+    queries: ids.map((id) => ({
+      queryKey: ["tableau", id],
+      queryFn: () => api<Tableau>(`/zones/${id}/tableau`),
+      refetchInterval: 60_000,
+    })),
   });
   const actionneurs = useActionneurs();
   const capteurs = useCapteurs();
@@ -49,7 +56,8 @@ export function useDonneesApi(construction: boolean): Source {
 
   const bases = [serres, zones, actionneurs, capteurs, cameras];
   // first load only: a zone added later must not unmount the game while its plan loads
-  const chargement = bases.some((q) => q.isLoading) || (ids.length > 0 && plans.every((q) => !q.data));
+  const chargement =
+    bases.some((q) => q.isLoading) || (ids.length > 0 && plans.every((q) => !q.data));
   const erreur = bases.find((q) => q.error)?.error ?? null;
   const donnees: Donnees | null =
     chargement || erreur
@@ -66,7 +74,9 @@ export function useDonneesApi(construction: boolean): Source {
           tableaux: Object.fromEntries(ids.map((id, i) => [id, tableaux[i]?.data])),
           alertes: alertes.data ?? [],
           propositions: propositions.data ?? [],
-          avertissements: construction ? [...(coherence.data?.erreurs ?? []), ...(coherence.data?.avertissements ?? [])] : [],
+          avertissements: construction
+            ? [...(coherence.data?.erreurs ?? []), ...(coherence.data?.avertissements ?? [])]
+            : [],
         };
   return { donnees, conso: conso.data, chargement, erreur, lectureSeule: false };
 }
@@ -83,7 +93,9 @@ const BASE = import.meta.env.BASE_URL ?? "/";
 /** File of an offline demonstration: "1" the hand-made one, a name the frozen history of
  * that scenario (`sim --scenario <nom> --figer`, copied by `make scenario-figer`). */
 export function fichierDemo(nom: string): string {
-  return nom === "1" || !/^[a-z0-9_-]+$/.test(nom) ? "demo/serre-demo.json" : `demo/scenario-${nom}.json`;
+  return nom === "1" || !/^[a-z0-9_-]+$/.test(nom)
+    ? "demo/serre-demo.json"
+    : `demo/scenario-${nom}.json`;
 }
 
 export function useDonneesDemo(nom = "1"): Source & { evenements: Demo["evenements"] } {
@@ -91,7 +103,8 @@ export function useDonneesDemo(nom = "1"): Source & { evenements: Demo["evenemen
     queryKey: ["jeu", "demo", nom],
     queryFn: async () => {
       const r = await fetch(`${BASE}${fichierDemo(nom)}`);
-      if (!r.ok) throw new Error(`${fichierDemo(nom)} : ${r.status} (make scenario-figer NOM=${nom})`);
+      if (!r.ok)
+        throw new Error(`${fichierDemo(nom)} : ${r.status} (make scenario-figer NOM=${nom})`);
       return (await r.json()) as Demo;
     },
     staleTime: Infinity,

@@ -24,8 +24,19 @@ const arbre: TreeNode = {
               regle: "maladie.mildiou.ventilation",
               resume: "mildiou",
               children: [
-                { id: "a1", type: "action", cible: "actionneur:ventilo", ts_debut: "2026-10-16T02:31:00Z", ts_fin: "2026-10-16T02:46:00Z" },
-                { id: "a2", type: "action", cible: "plante:z1-A1", ts_debut: "2026-10-16T02:31:00Z" },
+                {
+                  id: "a1",
+                  type: "action",
+                  cible: "actionneur:ventilo",
+                  ts_debut: "2026-10-16T02:31:00Z",
+                  ts_fin: "2026-10-16T02:46:00Z",
+                },
+                {
+                  id: "a2",
+                  type: "action",
+                  cible: "plante:z1-A1",
+                  ts_debut: "2026-10-16T02:31:00Z",
+                },
               ],
             },
           ],
@@ -44,7 +55,21 @@ describe("replay", () => {
       debut: "",
       fin: "",
       agregat: "moy_15min",
-      series: [{ type: "humidite", emplacement: null, unite: "%", n_mesures: 2, min: 0, max: 0, moyenne: 0, points: [["2026-10-16T02:00:00Z", 92], ["2026-10-16T03:00:00Z", 70]] }],
+      series: [
+        {
+          type: "humidite",
+          emplacement: null,
+          unite: "%",
+          n_mesures: 2,
+          min: 0,
+          max: 0,
+          moyenne: 0,
+          points: [
+            ["2026-10-16T02:00:00Z", 92],
+            ["2026-10-16T03:00:00Z", 70],
+          ],
+        },
+      ],
     },
   ]);
 

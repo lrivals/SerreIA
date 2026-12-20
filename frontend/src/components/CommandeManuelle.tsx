@@ -26,11 +26,24 @@ const schema = z
   });
 type Form = z.input<typeof schema>;
 
-export function CommandeManuelle({ actionneur, onClose }: { actionneur: Actionneur; onClose: () => void }) {
+export function CommandeManuelle({
+  actionneur,
+  onClose,
+}: {
+  actionneur: Actionneur;
+  onClose: () => void;
+}) {
   const send = useActionManuelle();
   const { register, handleSubmit, watch, formState } = useForm<Form>({
     resolver: zodResolver(schema),
-    defaultValues: { action: "on", valeur: "", duree_s: actionneur.duree_max_s ? String(Math.min(600, actionneur.duree_max_s)) as never : "600" as never, justification: "" },
+    defaultValues: {
+      action: "on",
+      valeur: "",
+      duree_s: actionneur.duree_max_s
+        ? (String(Math.min(600, actionneur.duree_max_s)) as never)
+        : ("600" as never),
+      justification: "",
+    },
   });
   const action = watch("action");
   const done = send.data as { id: string } | undefined;
@@ -59,7 +72,11 @@ export function CommandeManuelle({ actionneur, onClose }: { actionneur: Actionne
           <p className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-ok" /> Décision envoyée au contrôleur :
           </p>
-          <Link className="font-mono text-primary hover:underline" to={`/decisions/${done.id}`} onClick={onClose}>
+          <Link
+            className="font-mono text-primary hover:underline"
+            to={`/decisions/${done.id}`}
+            onClick={onClose}
+          >
             {done.id}
           </Link>
           <Button className="self-end" onClick={onClose}>
@@ -88,8 +105,15 @@ export function CommandeManuelle({ actionneur, onClose }: { actionneur: Actionne
               <Input {...register("duree_s")} inputMode="numeric" />
             </Field>
           )}
-          <Field label="Justification" error={formState.errors.justification?.message} className="col-span-2">
-            <Input {...register("justification")} placeholder="ex. test après remplacement du ventilateur" />
+          <Field
+            label="Justification"
+            error={formState.errors.justification?.message}
+            className="col-span-2"
+          >
+            <Input
+              {...register("justification")}
+              placeholder="ex. test après remplacement du ventilateur"
+            />
           </Field>
           {send.error && (
             <div className="col-span-2">

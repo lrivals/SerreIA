@@ -10,11 +10,13 @@ CATALOGUE = Path(__file__).parents[1] / "frontend/src/impression/catalogue.ts"
 
 
 def _cotes_params() -> dict[str, float]:
+    # Un objet `{ cle: …, params: true, nominal: … }` par cote, sur une ou plusieurs lignes
+    # selon la largeur que lui laisse Prettier (docs/18 U4).
     out = {}
-    for line in CATALOGUE.read_text().splitlines():
-        if line.lstrip().startswith("{ cle:") and "params: true" in line:
-            m = re.search(r'cle: "(\w+)".*?nominal: ([\d.]+)', line)
-            assert m, line
+    for bloc in re.findall(r"\{\s*cle:[^{}]*\}", CATALOGUE.read_text()):
+        if re.search(r"params: true\b", bloc):
+            m = re.search(r'cle: "(\w+)".*?nominal: ([\d.]+)', bloc, re.DOTALL)
+            assert m, bloc
             out[m[1]] = float(m[2])
     return out
 

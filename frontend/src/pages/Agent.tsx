@@ -20,7 +20,12 @@ export function Agent() {
       <Card className="hidden flex-col overflow-hidden lg:flex">
         <div className="flex items-center justify-between border-b px-3 py-2">
           <span className="text-sm font-semibold">Conversations</span>
-          <Button size="icon" variant="ghost" title="Nouvelle conversation" onClick={() => setParams({})}>
+          <Button
+            size="icon"
+            variant="ghost"
+            title="Nouvelle conversation"
+            onClick={() => setParams({})}
+          >
             <MessageSquarePlus className="h-4 w-4" />
           </Button>
         </div>
@@ -29,7 +34,10 @@ export function Agent() {
             <button
               key={c.id}
               onClick={() => setParams({ conversation: c.id })}
-              className={cn("block w-full cursor-pointer border-b px-3 py-2 text-left text-sm hover:bg-muted", c.id === conversationId && "bg-muted")}
+              className={cn(
+                "block w-full cursor-pointer border-b px-3 py-2 text-left text-sm hover:bg-muted",
+                c.id === conversationId && "bg-muted",
+              )}
             >
               <div className="line-clamp-2">{c.titre || c.id}</div>
               <div className="text-xs text-muted-foreground">

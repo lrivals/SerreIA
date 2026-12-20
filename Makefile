@@ -33,7 +33,8 @@ ci:
 	$(PY) -m pytest -q
 	$(MAKE) scenario NOM=sonde_muette_chauffage
 	$(MAKE) openapi && git diff --exit-code frontend/src/api
-	cd frontend && npm run typecheck && npm test && npm run build && npm run check-bundle
+	cd frontend && npm run typecheck && npm run lint && npm run format:check && npm run test:coverage \
+		&& npm run build && npm run check-bundle
 
 # Database tests on a throwaway TimescaleDB (docs/18 D6).
 PG_TEST := serreia-test-pg

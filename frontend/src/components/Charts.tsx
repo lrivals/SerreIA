@@ -30,11 +30,24 @@ export function MiniCourbe({
   return (
     <div className="h-10" aria-hidden>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 2, right: 0, bottom: 2, left: 0 }}>
+        {/* Décoratif (aria-hidden) : pas de calque clavier de recharts, qui rendrait le SVG focusable. */}
+        <LineChart
+          data={data}
+          margin={{ top: 2, right: 0, bottom: 2, left: 0 }}
+          accessibilityLayer={false}
+        >
           <XAxis dataKey="t" type="number" domain={["dataMin", "dataMax"]} hide />
           <YAxis hide domain={["auto", "auto"]} />
-          {plage && <ReferenceArea y1={plage[0]} y2={plage[1]} fill="var(--ok)" fillOpacity={0.1} />}
-          <Line dataKey="v" stroke={color} strokeWidth={1.5} dot={false} isAnimationActive={false} />
+          {plage && (
+            <ReferenceArea y1={plage[0]} y2={plage[1]} fill="var(--ok)" fillOpacity={0.1} />
+          )}
+          <Line
+            dataKey="v"
+            stroke={color}
+            strokeWidth={1.5}
+            dot={false}
+            isAnimationActive={false}
+          />
         </LineChart>
       </ResponsiveContainer>
     </div>
@@ -42,7 +55,10 @@ export function MiniCourbe({
 }
 
 /** Y domain that keeps the threshold and the setpoint range in view (with a margin). */
-export function yDomain(values: number[], extra: (number | null | undefined)[]): [number, number] | undefined {
+export function yDomain(
+  values: number[],
+  extra: (number | null | undefined)[],
+): [number, number] | undefined {
   const all = [...values, ...extra.filter((v): v is number => v !== null && v !== undefined)];
   if (all.length === 0) return undefined;
   const lo = Math.min(...all);
@@ -69,7 +85,10 @@ export function Courbe({
   height?: number;
 }) {
   const data = toPoints(points);
-  const domain = yDomain(data.map((d) => d.v), [seuil, plage?.[0], plage?.[1]]);
+  const domain = yDomain(
+    data.map((d) => d.v),
+    [seuil, plage?.[0], plage?.[1]],
+  );
   return (
     <div style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
@@ -93,17 +112,31 @@ export function Courbe({
           <Tooltip
             labelFormatter={(t) => fmtDateTime(new Date(Number(t)).toISOString())}
             formatter={(v) => [`${fmtNum(Number(v), 2)} ${unite}`, ""]}
-            contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", fontSize: 12 }}
+            contentStyle={{
+              background: "var(--card)",
+              border: "1px solid var(--border)",
+              fontSize: 12,
+            }}
           />
-          {plage && <ReferenceArea y1={plage[0]} y2={plage[1]} fill="var(--ok)" fillOpacity={0.08} />}
+          {plage && (
+            <ReferenceArea y1={plage[0]} y2={plage[1]} fill="var(--ok)" fillOpacity={0.08} />
+          )}
           {fenetre && (
             <ReferenceArea x1={fenetre[0]} x2={fenetre[1]} fill="var(--warn)" fillOpacity={0.15} />
           )}
           {seuil !== undefined && seuil !== null && (
             <ReferenceLine y={seuil} stroke="var(--bad)" strokeDasharray="4 3" />
           )}
-          {instant && <ReferenceLine x={Date.parse(instant)} stroke="var(--foreground)" strokeWidth={1.5} />}
-          <Line dataKey="v" stroke="var(--primary)" strokeWidth={1.75} dot={false} isAnimationActive={false} />
+          {instant && (
+            <ReferenceLine x={Date.parse(instant)} stroke="var(--foreground)" strokeWidth={1.5} />
+          )}
+          <Line
+            dataKey="v"
+            stroke="var(--primary)"
+            strokeWidth={1.75}
+            dot={false}
+            isAnimationActive={false}
+          />
         </LineChart>
       </ResponsiveContainer>
     </div>

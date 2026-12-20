@@ -21,16 +21,20 @@ let html;
 try {
   html = readFileSync(path.join(dist, "index.html"), "utf8");
 } catch {
-  console.error(`check-bundle: ${path.join(dist, "index.html")} introuvable, lancer d'abord \`npm run build\`.`);
+  console.error(
+    `check-bundle: ${path.join(dist, "index.html")} introuvable, lancer d'abord \`npm run build\`.`,
+  );
   process.exit(2);
 }
 
 const entry = html.match(/<script[^>]*type="module"[^>]*src="([^"]+)"/)?.[1];
 if (!entry) {
-  console.error("check-bundle: pas de <script type=\"module\"> dans index.html.");
+  console.error('check-bundle: pas de <script type="module"> dans index.html.');
   process.exit(2);
 }
-const preloads = [...html.matchAll(/<link[^>]*rel="modulepreload"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+const preloads = [...html.matchAll(/<link[^>]*rel="modulepreload"[^>]*href="([^"]+)"/g)].map(
+  (m) => m[1],
+);
 
 const kb = (n) => (n / 1000).toFixed(2);
 const measure = (url) => {
@@ -39,8 +43,14 @@ const measure = (url) => {
 };
 
 const first = [entry, ...preloads].map(measure);
-for (const f of first) console.log(`${f === first[0] ? "entrée " : "préchargé"}  ${kb(f.raw).padStart(9)} kB  gzip ${kb(f.gzip).padStart(8)} kB  ${f.url}`);
-const total = first.reduce((a, f) => ({ raw: a.raw + f.raw, gzip: a.gzip + f.gzip }), { raw: 0, gzip: 0 });
+for (const f of first)
+  console.log(
+    `${f === first[0] ? "entrée " : "préchargé"}  ${kb(f.raw).padStart(9)} kB  gzip ${kb(f.gzip).padStart(8)} kB  ${f.url}`,
+  );
+const total = first.reduce((a, f) => ({ raw: a.raw + f.raw, gzip: a.gzip + f.gzip }), {
+  raw: 0,
+  gzip: 0,
+});
 console.log(`premier chargement (JS) : ${kb(total.raw)} kB, gzip ${kb(total.gzip)} kB`);
 
 const { raw } = first[0];

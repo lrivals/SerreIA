@@ -30,7 +30,14 @@ export function SpriteIcone({
 }) {
   const { data } = useAtlas();
   const f = frame ? data?.frames[frame]?.frame : undefined;
-  if (!f || !data) return <span className={cn("inline-block h-8 w-8", className)} aria-label={label} role={label ? "img" : undefined} />;
+  if (!f || !data)
+    return (
+      <span
+        className={cn("inline-block h-8 w-8", className)}
+        aria-label={label}
+        role={label ? "img" : undefined}
+      />
+    );
   return (
     <span
       role={label ? "img" : undefined}

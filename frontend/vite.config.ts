@@ -47,5 +47,15 @@ export default defineConfig({
     globals: true,
     setupFiles: ["src/test-setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // `npm run test:coverage` (docs/18 U4) : seuils juste sous la couverture mesurée, pour
+    // qu’une baisse casse la CI (mesuré sans les démos de public/, absentes de la CI : 43,4 à 44,2 %
+    // des lignes). Les remonter quand la couverture progresse.
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/**/*.test-utils.ts", "src/test-*", "src/**/*.d.ts"],
+      reporter: ["text-summary", "html"],
+      thresholds: { lines: 43, statements: 43, functions: 68, branches: 77 },
+    },
   },
 });

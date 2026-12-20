@@ -7,16 +7,28 @@ import { Badge, type Tone } from "./ui/badge";
 
 export function Loading({ label = "Chargement…" }: { label?: string }) {
   return (
-    <div role="status" aria-live="polite" className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex items-center gap-2 p-4 text-sm text-muted-foreground"
+    >
       <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {label}
     </div>
   );
 }
 
 export function ErrorBox({ error }: { error: unknown }) {
-  const msg = error instanceof ApiError ? error.detail : error instanceof Error ? error.message : String(error);
+  const msg =
+    error instanceof ApiError
+      ? error.detail
+      : error instanceof Error
+        ? error.message
+        : String(error);
   return (
-    <div role="alert" className="flex items-start gap-2 rounded-md border border-bad/40 bg-bad/10 p-3 text-sm text-bad">
+    <div
+      role="alert"
+      className="flex items-start gap-2 rounded-md border border-bad/40 bg-bad/10 p-3 text-sm text-bad"
+    >
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {msg}
     </div>
   );
@@ -93,7 +105,11 @@ export function RefText({ text }: { text: string }) {
         if (i % 2 === 0) return <Fragment key={i}>{p}</Fragment>;
         if (p.startsWith("dec-"))
           return (
-            <Link key={i} to={`/decisions/${p}`} className="font-mono text-primary underline-offset-2 hover:underline">
+            <Link
+              key={i}
+              to={`/decisions/${p}`}
+              className="font-mono text-primary underline-offset-2 hover:underline"
+            >
               {p}
             </Link>
           );
@@ -108,7 +124,13 @@ export function RefText({ text }: { text: string }) {
             </Link>
           );
         return (
-          <a key={i} href={imageUrl(p)} target="_blank" rel="noreferrer" className="font-mono text-primary hover:underline">
+          <a
+            key={i}
+            href={imageUrl(p)}
+            target="_blank"
+            rel="noreferrer"
+            className="font-mono text-primary hover:underline"
+          >
             {p}
           </a>
         );

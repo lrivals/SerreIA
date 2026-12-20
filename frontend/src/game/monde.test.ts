@@ -13,7 +13,10 @@ describe("construireMonde", () => {
       expect(cases.has(k), `${e.ref.id} on an occupied tile`).toBe(false);
       cases.add(k);
       const z = m.zones.find((x) => x.id === e.zone)!;
-      expect(e.x > z.x && e.x < z.x + z.largeur - 1 && e.y > z.y && e.y < z.y + z.hauteur - 1, `${e.ref.id} inside ${z.id}`).toBe(true);
+      expect(
+        e.x > z.x && e.x < z.x + z.largeur - 1 && e.y > z.y && e.y < z.y + z.hauteur - 1,
+        `${e.ref.id} inside ${z.id}`,
+      ).toBe(true);
       expect(m.bloques.has(k)).toBe(true);
     }
     expect(m.largeur).toBeGreaterThanOrEqual(b.x + b.largeur);
@@ -31,7 +34,12 @@ describe("construireMonde", () => {
     d.zones[1].disposition = { x: 40, y: 2, largeur: 10, hauteur: 8 };
     m = construireMonde(d);
     expect(m.entites.find((e) => e.ref.id === "z1-A1")).toMatchObject({ x: 4, y: 9 });
-    expect(m.zones.find((z) => z.id === "z2")).toMatchObject({ x: 40, y: 2, largeur: 10, hauteur: 8 });
+    expect(m.zones.find((z) => z.id === "z2")).toMatchObject({
+      x: 40,
+      y: 2,
+      largeur: 10,
+      hauteur: 8,
+    });
   });
 
   it("shows the data: plant layers, bubbles, ambience, offline sensors", () => {
@@ -39,7 +47,10 @@ describe("construireMonde", () => {
     d.noeuds[1].status = "offline";
     const m = construireMonde(d);
     const a1 = m.entites.find((e) => e.ref.id === "z1-A1")!;
-    expect(a1.couches.map((c) => c.frame)).toEqual(["containers/plastic_pot", "plants/tomato/flowering/sick"]);
+    expect(a1.couches.map((c) => c.frame)).toEqual([
+      "containers/plastic_pot",
+      "plants/tomato/flowering/sick",
+    ]);
     expect(a1.bulle).toBe("thinking"); // proposal waiting on z1-A1
     expect(m.entites.find((e) => e.ref.id === "z1-A4")!.bulle).toBe("heart"); // harvest ready
     expect(m.entites.find((e) => e.ref.id === "z1-B3")!.overlay).toBe("cloche");
@@ -50,7 +61,9 @@ describe("construireMonde", () => {
     const sht = m.entites.find((e) => e.ref.id === "sht41-z1")!;
     expect(sht.couvre).toContain("z1-B4"); // one box for the two channels
     expect(m.entites.filter((e) => e.ref.id === "sht41-z1")).toHaveLength(1);
-    expect(m.entites.find((e) => e.ref.genre === "cuve")?.couches[0].frame).toBe("sensors/water_tank/half/0");
+    expect(m.entites.find((e) => e.ref.genre === "cuve")?.couches[0].frame).toBe(
+      "sensors/water_tank/half/0",
+    );
   });
 
   it("names the objects of the consistency warnings", () => {

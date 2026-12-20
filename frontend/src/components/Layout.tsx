@@ -70,10 +70,23 @@ export function Layout({ children }: { children: ReactNode }) {
           ))}
         </nav>
       </aside>
-      {menu && <div className="fixed inset-0 z-20 bg-black/30 md:hidden" onClick={() => setMenu(false)} />}
+      {menu && (
+        <button
+          type="button"
+          aria-label="Fermer le menu"
+          className="fixed inset-0 z-20 cursor-default bg-black/30 md:hidden"
+          onClick={() => setMenu(false)}
+        />
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-12 items-center justify-between gap-2 border-b bg-card px-4">
-          <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setMenu(true)} aria-label="Menu">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="md:hidden"
+            onClick={() => setMenu(true)}
+            aria-label="Menu"
+          >
             <Menu className="h-4 w-4" />
           </Button>
           <div className="ml-auto flex items-center gap-3">
@@ -92,8 +105,13 @@ export function Layout({ children }: { children: ReactNode }) {
 function LiveStatus() {
   const { connected } = useLive();
   return (
-    <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Relais MQTT → WebSocket">
-      <span className={cn("h-2 w-2 rounded-full", connected ? "bg-ok" : "bg-muted-foreground/40")} />
+    <span
+      className="flex items-center gap-1.5 text-xs text-muted-foreground"
+      title="Relais MQTT → WebSocket"
+    >
+      <span
+        className={cn("h-2 w-2 rounded-full", connected ? "bg-ok" : "bg-muted-foreground/40")}
+      />
       {connected ? "temps réel" : "hors ligne"}
     </span>
   );
@@ -111,15 +129,22 @@ function LiveBanner() {
   if (connected || (!reconnect && !unauthorized)) return null;
   const wait = reconnect ? Math.max(0, Math.ceil((reconnect.at - now) / 1000)) : 0;
   return (
-    <div role="status" className="flex items-center gap-3 border-b bg-muted px-4 py-1.5 text-xs text-muted-foreground">
+    <div
+      role="status"
+      className="flex items-center gap-3 border-b bg-muted px-4 py-1.5 text-xs text-muted-foreground"
+    >
       {unauthorized ? (
         <span>Temps réel interrompu : connexion requise.</span>
       ) : (
         <>
           <span>
-            Hors ligne : reconnexion {wait > 0 ? `dans ${wait} s` : "en cours"} (essai {reconnect!.attempt}).
+            Hors ligne : reconnexion {wait > 0 ? `dans ${wait} s` : "en cours"} (essai{" "}
+            {reconnect!.attempt}).
           </span>
-          <button className="underline" onClick={() => window.dispatchEvent(new Event(RECONNECT_EVENT))}>
+          <button
+            className="underline"
+            onClick={() => window.dispatchEvent(new Event(RECONNECT_EVENT))}
+          >
             Réessayer
           </button>
         </>
@@ -169,7 +194,13 @@ function AuthButton() {
   );
 }
 
-function LoginDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+function LoginDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
   const [user, setUser] = useState("ui");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -204,6 +235,9 @@ function LoginDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
+            // Dans la boîte de connexion qui vient d'être ouverte, l'utilisateur est prérempli :
+            // le focus va directement au mot de passe.
+            // eslint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
           />
         </Field>

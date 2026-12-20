@@ -5,7 +5,12 @@ export const Tabs = T.Root;
 export const TabsContent = T.Content;
 
 export function TabsList({ className, ...props }: T.TabsListProps) {
-  return <T.List className={cn("inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1", className)} {...props} />;
+  return (
+    <T.List
+      className={cn("inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1", className)}
+      {...props}
+    />
+  );
 }
 
 export function TabsTrigger({ className, ...props }: T.TabsTriggerProps) {

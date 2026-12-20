@@ -11,7 +11,16 @@ import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
 
 type Box = [number, number, number, number];
-const COLORS = ["#16a34a", "#2563eb", "#d97706", "#dc2626", "#7c3aed", "#0891b2", "#db2777", "#65a30d"];
+const COLORS = [
+  "#16a34a",
+  "#2563eb",
+  "#d97706",
+  "#dc2626",
+  "#7c3aed",
+  "#0891b2",
+  "#db2777",
+  "#65a30d",
+];
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
 export function EditeurRegions({
@@ -47,7 +56,15 @@ export function EditeurRegions({
   const move = (ev: PointerEvent) => {
     if (!draft) return;
     const [x, y] = point(ev);
-    setDraft({ ...draft, box: [Math.min(x, draft.x0), Math.min(y, draft.y0), Math.abs(x - draft.x0), Math.abs(y - draft.y0)] });
+    setDraft({
+      ...draft,
+      box: [
+        Math.min(x, draft.x0),
+        Math.min(y, draft.y0),
+        Math.abs(x - draft.x0),
+        Math.abs(y - draft.y0),
+      ],
+    });
   };
   const up = () => {
     if (draft && active && draft.box[2] > 0.01 && draft.box[3] > 0.01) {
@@ -81,7 +98,7 @@ export function EditeurRegions({
             {camera.derniere_image && !imgFailed ? (
               <img
                 src={imageUrl(camera.derniere_image.image_id)}
-                alt="dernière image"
+                alt={`Dernière vue de ${camera.id}`}
                 className="pointer-events-none block w-full"
                 draggable={false}
                 onError={() => setImgFailed(true)}
@@ -91,20 +108,33 @@ export function EditeurRegions({
                 pas d'image : tracer sur le cadre vide
               </div>
             )}
-            {[...shown, ...(draft && active ? [[active, draft.box] as [string, Box]] : [])].map(([id, [x, y, w, h]], i) => (
-              <div
-                key={`${id}-${i}`}
-                className="pointer-events-none absolute border-2"
-                style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%`, borderColor: color(id) }}
-              >
-                <span className="absolute top-0 left-0 px-1 text-[10px] text-white" style={{ background: color(id) }}>
-                  {id}
-                </span>
-              </div>
-            ))}
+            {[...shown, ...(draft && active ? [[active, draft.box] as [string, Box]] : [])].map(
+              ([id, [x, y, w, h]], i) => (
+                <div
+                  key={`${id}-${i}`}
+                  className="pointer-events-none absolute border-2"
+                  style={{
+                    left: `${x * 100}%`,
+                    top: `${y * 100}%`,
+                    width: `${w * 100}%`,
+                    height: `${h * 100}%`,
+                    borderColor: color(id),
+                  }}
+                >
+                  <span
+                    className="absolute top-0 left-0 px-1 text-[10px] text-white"
+                    style={{ background: color(id) }}
+                  >
+                    {id}
+                  </span>
+                </div>
+              ),
+            )}
           </div>
           {camera.derniere_image && (
-            <p className="mt-1 text-xs text-muted-foreground">image du {fmtDateTime(camera.derniere_image.ts)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              image du {fmtDateTime(camera.derniere_image.ts)}
+            </p>
           )}
         </div>
         <div className="flex flex-col gap-1.5">
@@ -113,7 +143,10 @@ export function EditeurRegions({
             return (
               <div
                 key={e.id}
-                className={cn("flex items-center gap-2 rounded-md border px-2 py-1 text-sm", active === e.id && "border-primary bg-primary/5")}
+                className={cn(
+                  "flex items-center gap-2 rounded-md border px-2 py-1 text-sm",
+                  active === e.id && "border-primary bg-primary/5",
+                )}
               >
                 <input
                   type="checkbox"
@@ -128,11 +161,16 @@ export function EditeurRegions({
                     })
                   }
                 />
-                <button className="flex flex-1 cursor-pointer items-center gap-1.5 text-left" onClick={() => setActive(e.id)}>
+                <button
+                  className="flex flex-1 cursor-pointer items-center gap-1.5 text-left"
+                  onClick={() => setActive(e.id)}
+                >
                   <span className="h-2.5 w-2.5 rounded-sm" style={{ background: color(e.id) }} />
                   <span className="font-mono">{e.id}</span>
                 </button>
-                <span className="text-xs text-muted-foreground">{regions[e.id] ? "région ✓" : visible ? "visible" : ""}</span>
+                <span className="text-xs text-muted-foreground">
+                  {regions[e.id] ? "région ✓" : visible ? "visible" : ""}
+                </span>
               </div>
             );
           })}
@@ -144,7 +182,10 @@ export function EditeurRegions({
               save.mutate(
                 {
                   camera: camera.id,
-                  regions: Object.entries(regions).map(([emplacement_id, bbox]) => ({ emplacement_id, bbox })),
+                  regions: Object.entries(regions).map(([emplacement_id, bbox]) => ({
+                    emplacement_id,
+                    bbox,
+                  })),
                 },
                 { onSuccess: () => onOpenChange(false) },
               )

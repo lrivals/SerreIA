@@ -8,11 +8,19 @@ import { LiveProvider } from "./live/LiveProvider";
 // query client, live feed); recharts only comes with the curves, React Flow with /arbre,
 // Phaser with /jeu.
 const Dashboard = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })));
-const Consommation = lazy(() => import("./pages/Consommation").then((m) => ({ default: m.Consommation })));
-const Constructeur = lazy(() => import("./pages/Constructeur").then((m) => ({ default: m.Constructeur })));
-const Equipements = lazy(() => import("./pages/Equipements").then((m) => ({ default: m.Equipements })));
+const Consommation = lazy(() =>
+  import("./pages/Consommation").then((m) => ({ default: m.Consommation })),
+);
+const Constructeur = lazy(() =>
+  import("./pages/Constructeur").then((m) => ({ default: m.Constructeur })),
+);
+const Equipements = lazy(() =>
+  import("./pages/Equipements").then((m) => ({ default: m.Equipements })),
+);
 const Decisions = lazy(() => import("./pages/Decisions").then((m) => ({ default: m.Decisions })));
-const FicheDecisionPage = lazy(() => import("./pages/FicheDecisionPage").then((m) => ({ default: m.FicheDecisionPage })));
+const FicheDecisionPage = lazy(() =>
+  import("./pages/FicheDecisionPage").then((m) => ({ default: m.FicheDecisionPage })),
+);
 const Agent = lazy(() => import("./pages/Agent").then((m) => ({ default: m.Agent })));
 const Systeme = lazy(() => import("./pages/Systeme").then((m) => ({ default: m.Systeme })));
 const Arbre = lazy(() => import("./pages/Arbre")); // React Flow: loaded on demand

@@ -13,10 +13,10 @@ const ICONS: Record<string, string> = {
   melon: "🍈",
   roquette: "🥬",
   epinard: "🥬",
-  "épinard": "🥬",
+  épinard: "🥬",
   blette: "🥬",
   kale: "🥬",
-  "mâche": "🥬",
+  mâche: "🥬",
   menthe: "🌿",
 };
 
