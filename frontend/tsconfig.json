@@ -14,7 +14,13 @@
     "noEmit": true,
     "allowImportingTsExtensions": false,
     "resolveJsonModule": true,
-    "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom", "node"],
+    "types": [
+      "vite/client",
+      "vite-plugin-pwa/client",
+      "vitest/globals",
+      "@testing-library/jest-dom",
+      "node"
+    ],
     "baseUrl": ".",
     "paths": { "@/*": ["src/*"] }
   },

@@ -26,6 +26,7 @@ Interface web pour **constituer sa serre** (zones, emplacements, plantes, pots, 
 - Hébergé sur le **serveur / PC** (pas sur le Pi) : si le serveur tombe, la serre continue ([01 §1](01-architecture.md#principes)).
 - En production, FastAPI sert le build statique du front (`frontend/dist`) : un seul processus, un seul port.
 - Accès local (LAN) ; authentification simple par mot de passe + jeton de session dès qu'une action peut être déclenchée depuis l'UI : si `SERREIA_UI_PASSWORD` est défini, toute requête de l'API, lectures comprises, demande `Authorization: Bearer <jeton>` (`POST /api/auth/login`), et `WS /ws/live` comme les images le prennent en `?jeton=` ; le dépôt d'images du `camera_service` (`POST /api/images`) a son propre jeton, `SERREIA_UPLOAD_TOKEN`. Jetons signés, 7 jours, qui survivent au redémarrage (doc 18 A2).
+- PWA en lecture (doc 18 U6) : installable (manifest), coquille et dernières réponses GET de l'API gardées par un service worker, consultables hors ligne avec un bandeau « Données en cache ». Un service worker n'est accepté que dans un contexte sécurisé : `http://localhost` ou `127.0.0.1` sur le serveur lui-même, sinon HTTPS. L'API sert le front en HTTP (uvicorn, `--http-host`), sans proxy TLS dans le dépôt : depuis un téléphone du LAN, la page marche mais ne s'installe pas et rien n'est gardé hors ligne tant qu'un proxy HTTPS (Caddy avec certificat interne, `tailscale serve`…) n'est pas posé devant `:8000`.
 
 ### Stack front
 | Besoin | Bibliothèque |
