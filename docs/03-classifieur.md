@@ -94,6 +94,8 @@ Métriques rapportées :
 
 Configurations : `configs/ablations/{A_baseline,B_strong_aug,C_background,D_ccmt,E_convnext}.yaml` (chacune hérite de la précédente ; D = configuration principale).
 
+**Variance** ([18 V3](18-ameliorations-logicielles.md)) : l'écart entre deux runs identiques (≈ 0,02, [14 §1](14-resultats-phase1.md)) est du même ordre que la plupart des effets mesurés. Chaque ablation se lance donc sur plusieurs graines (`--seeds 42 43 44`, ou une liste `seeds:` dans la config), un run par graine, inscrits sous le même nom dans `reports/ablations.json` (`"B_strong_aug": ["<run 42>", "<run 43>", "<run 44>"]`, `add_run` de `ablation_report.py` ; une chaîne seule reste acceptée). Le rapport affiche « moyenne ± écart-type » et un IC bootstrap 95 % de la moyenne sur la métrique de décision (par défaut AUROC `sante` sur PlantDoc, `--metric split:métrique`). Une ablation n'est **retenue** que si son IC ne recouvre pas celui de la base (`--base`, défaut `A_baseline`) ; avec moins de 2 graines d'un côté, elle est « non décidable ». Avec 3 graines, l'IC reste grossier (il ne sort pas de l'étendue des valeurs) : c'est un garde-fou contre les faux gains, pas une mesure fine.
+
 Sorties de l'évaluation : `reports/<run_id>/metrics.json`, `summary.md` (tableau prêt à coller), matrices de confusion `sante` et `classe` par jeu et par source. Les classes ambiguës sont rapportées à part (`sante`, `espece`). Sur `test_xdomain`, la métrique `classe` ne porte que sur les classes communes à PlantDoc et aux sources d'entraînement du run.
 
 Livrable : `reports/phase1.md`, avec le tableau des ablations, les matrices et une planche Grad-CAM.
@@ -131,7 +133,8 @@ python -m vision.train.train_classifier --config configs/ablations/A_baseline.ya
 python -m vision.eval.cross_domain_eval --run <run_id>      # reports/<run_id>/
 python -m vision.eval.gradcam --run <run_id> [--save-cams]
 python -m vision.export.to_onnx --run <run_id>              # runs/<run_id>/model.onnx
-python -m vision.eval.ablation_report                       # reports/ablations.json → reports/phase1.md
+python -m vision.train.train_classifier --config configs/ablations/B_strong_aug.yaml --seeds 42 43 44
+python -m vision.eval.ablation_report [--base A_baseline]   # reports/ablations.json → reports/phase1.md
 # smoke test CPU : --subset 512 --limit-batches 5 --device cpu --set train.epochs=2
 ```
 Chaque run écrit `runs/<run_id>/{best,last}.pt` (poids, config, vocabulaires des têtes, version de taxonomie) et enregistre dans MLflow (SQLite `mlruns/mlflow.db`, le stockage fichier étant refusé par MLflow 3) la config aplatie, la version de la taxonomie, le sha256 de `index.parquet` et le commit git.

@@ -478,6 +478,6 @@ def test_phase1_report(tmp_path):
     assert load_registry(tmp_path / "ablations.json") == runs
 
     text = write_phase1_report(reports_dir=tmp_path).read_text(encoding="utf-8")
-    assert "| A_baseline | `run_a` | 0.980 | 0.900 | 0.850 |" in text
+    assert "| A_baseline | `run_a` | 1 | 0.980 | 0.900 | 0.850 |" in text
     assert "**A_baseline** : ✅" in text and "❌ rappel" in text
     assert "C_background (absent)" in text

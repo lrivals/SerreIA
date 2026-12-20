@@ -1,6 +1,7 @@
 """Train the multi-head classifier (docs/03-classifieur.md §2), tracked in MLflow.
 
 python -m vision.train.train_classifier --config configs/clf_effnet_b0.yaml [--set train.epochs=5]
+Several seeds (docs/18 V3), one run each: --seeds 42 43 44 (or a `seeds:` list in the config)
 Smoke test: --subset 512 --limit-batches 5 --device cpu
 """
 
@@ -43,6 +44,14 @@ def seed_everything(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+
+
+def seed_configs(cfg: dict, seeds: list[int] | None = None) -> list[dict]:
+    """One config per seed (docs/18 V3): `seeds` argument, else the config's `seeds:` list,
+    else its single `seed`. Each copy has `seed` set and no `seeds` list."""
+    seeds = seeds or cfg.get("seeds") or [cfg["seed"]]
+    base = {k: v for k, v in cfg.items() if k != "seeds"}
+    return [{**base, "seed": int(s)} for s in dict.fromkeys(seeds)]
 
 
 def _worker_init(worker_id: int) -> None:
@@ -314,11 +323,17 @@ def main() -> None:
     parser.add_argument("--device", default=None)
     parser.add_argument("--subset", type=int, default=0, help="nb d'images train (smoke test)")
     parser.add_argument("--limit-batches", type=int, default=0, help="batches max par epoch")
+    parser.add_argument("--seeds", type=int, nargs="+", help="un run par graine (docs/18 V3)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
     cfg = apply_overrides(load_config(args.config), args.set)
-    run(cfg, pick_device(args.device), args.subset, args.limit_batches)
+    device = pick_device(args.device)
+    run_dirs = [
+        run(c, device, args.subset, args.limit_batches) for c in seed_configs(cfg, args.seeds)
+    ]
+    if len(run_dirs) > 1:  # to list under the ablation's name in reports/ablations.json
+        log.info("runs : %s", " ".join(d.name for d in run_dirs))
 
 
 if __name__ == "__main__":
