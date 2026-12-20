@@ -14,7 +14,7 @@ import { ErrorBox, Loading } from "@/components/common";
 import { FicheEmplacement } from "@/components/FicheEmplacement";
 import { Dialog } from "@/components/ui/dialog";
 import { useLive, type LiveEvent } from "@/live/LiveProvider";
-import { NouvelEmplacement, NouvellePlante, NouvelleZone } from "@/pages/Constructeur";
+import { NouvelEmplacement, NouvellePlante, NouvelleZone } from "@/pages/constructeur/Dialogues";
 import { creerBus, type Outil } from "./bus";
 import { useDonneesApi, useDonneesDemo, type Source } from "./donnees";
 import { portraitJardinier } from "./mapping";
