@@ -131,7 +131,7 @@ export function FicheDecision({ d }: { d: DecisionRecord }) {
       <Card>
         <CardBody className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-mono">{d.id}</span>
+            <span className="font-mono break-all">{d.id}</span>
             <NiveauBadge niveau={d.niveau} />
             <span className="text-muted-foreground">
               règle {d.regle.id} v{d.regle.version}
@@ -141,7 +141,7 @@ export function FicheDecision({ d }: { d: DecisionRecord }) {
               {d.type} · {d.origine} · {fmtDateTime(d.ts)}
             </span>
           </div>
-          <p className="text-base">
+          <p className="text-base break-words">
             <RefText text={d.explication} />
           </p>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -163,7 +163,7 @@ export function FicheDecision({ d }: { d: DecisionRecord }) {
 
       {d.statut === "proposee" && <CarteProposition decision={d} />}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Card>
           <CardHeader
             title="Vision"
@@ -219,7 +219,7 @@ export function FicheDecision({ d }: { d: DecisionRecord }) {
                     </tr>
                   </tbody>
                 </table>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs break-all text-muted-foreground">
                   {v.camera} · {v.modele} · <span className="font-mono">{v.image_id}</span>
                 </p>
               </div>
@@ -269,7 +269,7 @@ export function FicheDecision({ d }: { d: DecisionRecord }) {
               <summary className="cursor-pointer text-muted-foreground">
                 {d.commandes.length} commande(s) MQTT
               </summary>
-              <ul className="mt-1 space-y-0.5 font-mono text-xs">
+              <ul className="mt-1 space-y-0.5 font-mono text-xs break-all">
                 {d.commandes.map((c) => (
                   <li key={c.ts + c.actionneur}>
                     {fmtDateTime(c.ts)} cmd/{c.actionneur} {c.action}

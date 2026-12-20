@@ -18,7 +18,19 @@ test("parcours constructeur puis validation d'une proposition", async ({ page, r
   const cell = page.getByTestId("emplacement-z3-A1");
   await expect(cell).toContainText("vide");
 
-  await page.getByTestId("palette-tomate").dragTo(cell);
+  // Glisser à la souris (@dnd-kit, docs/18 U5) : quelques pixels avant que le glisser démarre,
+  // puis un déplacement par étapes jusqu'à la cellule.
+  const depart = (await page.getByTestId("palette-tomate").boundingBox())!;
+  const arrivee = (await cell.boundingBox())!;
+  await page.mouse.move(depart.x + depart.width / 2, depart.y + depart.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(depart.x + depart.width / 2 + 10, depart.y + depart.height / 2, {
+    steps: 2,
+  });
+  await page.mouse.move(arrivee.x + arrivee.width / 2, arrivee.y + arrivee.height / 2, {
+    steps: 10,
+  });
+  await page.mouse.up();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Nouvelle plante sur z3-A1");
   await verifierAccessibilite(page, "la boîte « Nouvelle plante »");

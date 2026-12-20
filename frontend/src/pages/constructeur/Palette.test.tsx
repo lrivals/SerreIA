@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { DND_ESPECE } from "@/components/PlanSerre";
 import { Palette } from "./Palette";
 
 function PaletteEtat({ especes }: { especes: string[] }) {
@@ -9,24 +8,21 @@ function PaletteEtat({ especes }: { especes: string[] }) {
 }
 
 describe("Palette", () => {
-  it("one draggable entry per species, carrying the species", () => {
+  it("one draggable entry per species, reachable with the keyboard", () => {
     render(<PaletteEtat especes={["basilic", "tomate"]} />);
     expect(screen.getByText("Palette")).toBeInTheDocument();
-    const tomate = screen.getByTestId("palette-tomate");
-    expect(tomate).toHaveAttribute("draggable", "true");
-    const setData = vi.fn();
-    fireEvent.dragStart(tomate, { dataTransfer: { setData } });
-    expect(setData).toHaveBeenCalledWith(DND_ESPECE, "tomate");
+    const tomate = screen.getByRole("button", { name: "Espèce tomate" });
+    expect(tomate).toBe(screen.getByTestId("palette-tomate"));
+    expect(tomate).toHaveAttribute("aria-roledescription", "élément à glisser");
+    expect(tomate).toHaveAttribute("tabindex", "0");
   });
 
   it("another species typed in becomes draggable, in lower case", () => {
     render(<PaletteEtat especes={[]} />);
     expect(screen.queryByText(/fraise/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText("autre espèce"), { target: { value: "Fraise" } });
-    const fraise = screen.getByText(/fraise/);
-    expect(fraise).toHaveAttribute("draggable", "true");
-    const setData = vi.fn();
-    fireEvent.dragStart(fraise, { dataTransfer: { setData } });
-    expect(setData).toHaveBeenCalledWith(DND_ESPECE, "fraise");
+    const fraise = screen.getByTestId("palette-autre");
+    expect(fraise).toHaveAccessibleName("Espèce fraise");
+    expect(fraise).toHaveAttribute("aria-roledescription", "élément à glisser");
   });
 });

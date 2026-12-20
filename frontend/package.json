@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@dagrejs/dagre": "^1.1.4",
+    "@dnd-kit/core": "^6.3.1",
     "@fontsource/press-start-2p": "^5.2.5",
     "@hookform/resolvers": "^3.9.1",
     "@radix-ui/react-collapsible": "^1.1.2",

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Camera, EmplacementPlan, Recette, Zone, ZonePlan } from "@/api/types";
-import { DND_ESPECE } from "@/components/PlanSerre";
+import { glisserClavier, placer } from "@/test-dnd";
 import { appels, json, mockApi, renderWithProviders } from "@/test-utils";
 import { Constructeur } from "./Constructeur";
 
@@ -60,11 +60,10 @@ const api = (extra: Record<string, unknown> = {}) =>
     ...extra,
   });
 
-function dataTransfer(type: string, value: string) {
-  return { types: [type], getData: (t: string) => (t === type ? value : ""), setData: () => {} };
-}
-
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 test("plan, palette and cameras of the first zone", async () => {
   api();
@@ -86,9 +85,14 @@ test("dropping a species on an emplacement plants it with its recipe", async () 
   const fetch = api({ "POST /plantes": { id: "tomate-2", emplacement: "z1-A2" } });
   renderWithProviders(<Constructeur />);
 
-  const cible = await screen.findByTestId("emplacement-z1-A2");
-  fireEvent.dragOver(cible, { dataTransfer: dataTransfer(DND_ESPECE, "tomate") });
-  fireEvent.drop(cible, { dataTransfer: dataTransfer(DND_ESPECE, "tomate") });
+  placer({
+    "emplacement-z1-A1": [0, 0, 100, 90],
+    "emplacement-z1-A2": [110, 0, 100, 90],
+    "palette-tomate": [150, 300, 80, 32],
+  });
+  await screen.findByTestId("emplacement-z1-A2");
+  // Au clavier : la tomate de la palette, flèche vers le haut (A2, le plus proche), Espace.
+  await glisserClavier(screen.getByTestId("palette-tomate"), ["ArrowUp"]);
 
   const dialog = await screen.findByRole("dialog", { name: "Nouvelle plante sur z1-A2" });
   expect(within(dialog).getByLabelText("Espèce")).toHaveValue("tomate");
