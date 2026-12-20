@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installation d'une release sur le Pi (docs/18 O4, docs/05 §6) : la wheel `serreia` et le front
 # construits par la CI (.github/workflows/release.yml), sommes SHA-256 vérifiées, venv versionné,
-# bascule atomique, redémarrage des trois services, contrôle de santé, et retour automatique à
+# bascule atomique, redémarrage des services, contrôle de santé, et retour automatique à
 # la version précédente en échec. Remplace le `git checkout` + `uv sync` de edge/deploy.sh.
 #
 #   edge/install_release.sh v0.2.0                 # téléchargée depuis la release GitHub
@@ -16,9 +16,20 @@
 #                        edge/config.yaml, edge/controller/serre.yaml, edge/models, data/…
 # Les unités systemd lisent current/ et site/ par les surcharges de edge/systemd/release/.
 # Les bundles de modèle restent déployés par edge/deploy.sh (mode git) : voir docs/05 §6.
+#
+# Contrôle de santé, le même que edge/deploy.sh (docs/18 A5) : services actifs et stables,
+# contrôleur `online` sur MQTT s'il est déployé, `GET /healthz` de l'API (curl) si elle l'est.
+# Variables : SERREIA_DEPLOY_SERVICES (unités séparées par des espaces, les trois du Pi par
+# défaut ; serveur : « serreia-api » avec SERREIA_EXTRAS=backend,controle), SERREIA_HEALTHZ_URL
+# (http://127.0.0.1:8000/healthz), HEALTHZ_ESSAIS (10) et HEALTHZ_DELAI_S (3).
 set -euo pipefail
 
-SERVICES=(serreia-controller serreia-camera serreia-vision-alerts)
+read -ra SERVICES <<<"${SERREIA_DEPLOY_SERVICES:-serreia-controller serreia-camera serreia-vision-alerts}"
+CONTROLEUR=serreia-controller
+API=serreia-api
+HEALTHZ_URL=${SERREIA_HEALTHZ_URL:-http://127.0.0.1:8000/healthz}
+HEALTHZ_ESSAIS=${HEALTHZ_ESSAIS:-10}
+HEALTHZ_DELAI_S=${HEALTHZ_DELAI_S:-3}
 STATUS_TOPIC=serre/pi-controller/status
 MQTT_AUTH=(${SERREIA_MQTT_USER:+-u "$SERREIA_MQTT_USER" -P "${SERREIA_MQTT_PASSWORD:-}"})
 PREFIX=${SERREIA_PREFIX:-/opt/serreia}
@@ -102,7 +113,23 @@ tous_actifs() {
     for s in "${SERVICES[@]}"; do systemctl is-active --quiet "$s" || return 1; done
 }
 
-redemarrer() {  # vrai si tout est actif, le reste, et si le contrôleur est en ligne sur MQTT
+deploye() {  # <unité> : fait partie des services déployés
+    local s
+    for s in "${SERVICES[@]}"; do [[ $s == "$1" ]] && return 0; done
+    return 1
+}
+
+api_saine() {  # GET /healthz répond 2xx (base joignable), en quelques essais
+    local i
+    for ((i = 1; i <= HEALTHZ_ESSAIS; i++)); do
+        if curl -fsS --max-time 5 -o /dev/null "$HEALTHZ_URL"; then return 0; fi
+        if ((i < HEALTHZ_ESSAIS)); then sleep "$HEALTHZ_DELAI_S"; fi
+    done
+    return 1
+}
+
+redemarrer() {  # vrai si tout est actif, le reste, si le contrôleur est en ligne sur MQTT
+                # et si l'API répond sur /healthz (chacun s'il est déployé)
     local fin=$((SECONDS + ATTENTE_S))
     sudo systemctl restart "${SERVICES[@]}" || return 1
     until tous_actifs; do
@@ -111,10 +138,16 @@ redemarrer() {  # vrai si tout est actif, le reste, et si le contrôleur est en 
     done
     sleep "$STABLE_S"
     tous_actifs || { echo "un service s'est arrêté après son démarrage" >&2; return 1; }
-    until [[ $(mosquitto_sub -h localhost "${MQTT_AUTH[@]}" -t "$STATUS_TOPIC" -C 1 -W 5 2>/dev/null) == online ]]; do
-        ((SECONDS < fin)) || { echo "contrôleur absent de MQTT ($STATUS_TOPIC)" >&2; return 1; }
-        sleep 1
-    done
+    if deploye "$CONTROLEUR"; then
+        # Le statut est retenu : `offline` (dernière volonté) si le contrôleur est tombé.
+        until [[ $(mosquitto_sub -h localhost "${MQTT_AUTH[@]}" -t "$STATUS_TOPIC" -C 1 -W 5 2>/dev/null) == online ]]; do
+            ((SECONDS < fin)) || { echo "contrôleur absent de MQTT ($STATUS_TOPIC)" >&2; return 1; }
+            sleep 1
+        done
+    fi
+    if deploye "$API"; then
+        api_saine || { echo "API en échec sur $HEALTHZ_URL après $HEALTHZ_ESSAIS essais" >&2; return 1; }
+    fi
 }
 
 mettre_en_service() {  # <version> <version à rétablir en échec, ou vide>
@@ -157,7 +190,10 @@ main() {
         echo "précédente : $(version_de precedent)"
         return
     fi
-    command -v mosquitto_sub >/dev/null || die "mosquitto_sub absent : sudo apt install mosquitto-clients"
+    if deploye "$CONTROLEUR"; then
+        command -v mosquitto_sub >/dev/null || die "mosquitto_sub absent : sudo apt install mosquitto-clients"
+    fi
+    if deploye "$API"; then command -v curl >/dev/null || die "curl absent : sudo apt install curl"; fi
 
     if ((rollback)); then
         local prec
