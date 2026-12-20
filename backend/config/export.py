@@ -130,10 +130,12 @@ def build_config(session: Session) -> dict:
         for a in session.scalars(select(m.Actionneur).order_by(m.Actionneur.id))
     ]
 
+    regles = published_regles(session)
     return dict(
         nom=serre.nom,
         fuseau=serre.fuseau,
         tarif_kwh=serre.tarif_kwh,
+        **({"regles": regles} if regles is not None else {}),
         recettes={
             r.id: {"espece": r.espece, "stades": r.stades}
             for r in session.scalars(select(m.Recette).order_by(m.Recette.id))
@@ -148,6 +150,19 @@ def build_config(session: Session) -> dict:
         cameras=_cameras(session),
         **{k: v for k, v in params.items() if k in PARAMETRES},
     )
+
+
+def published_regles(session: Session) -> dict | None:
+    """Thresholds of the last version of `regles.yaml` published by the rules editor
+    (docs/18 U8), inlined in serre.yaml; None before any publication: the controller then
+    reads its own `edge/controller/regles.yaml`."""
+    text = session.scalars(
+        select(m.ReglesVersion.contenu)
+        .where(m.ReglesVersion.document == "regles")
+        .order_by(m.ReglesVersion.version.desc())
+        .limit(1)
+    ).first()
+    return None if text is None else yaml.safe_load(text) or {}
 
 
 def _capteurs(session: Session) -> list[dict]:
@@ -279,6 +294,10 @@ def _list(dumper: yaml.SafeDumper, data: list):
 _Dumper.add_representer(list, _list)
 
 
+def to_yaml(data) -> str:
+    return yaml.dump(data, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=100)
+
+
 def render(cfg: SerreCfg) -> str:
     data = cfg.model_dump(mode="json", exclude_defaults=True)
     data = {"config_version": cfg.config_version, **data}
@@ -286,7 +305,7 @@ def render(cfg: SerreCfg) -> str:
         f"# serre.yaml v{cfg.config_version}, généré par python -m backend.config.export "
         "(docs/09 §8) :\n# modifier la base (seed, puis UI en G2), pas ce fichier.\n"
     )
-    return header + yaml.dump(data, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=100)
+    return header + to_yaml(data)
 
 
 def install(text: str, path: Path) -> None:
