@@ -10,6 +10,8 @@ runs on two threads. `pannes`: faults of sim/faults.py, in minutes from the star
 catch-up (e.g. a mildew seen on z1-A1, for a proposal to validate). `scenario`: a scripted
 scenario (sim/scenario.py, docs/16) played from its own start: `prefill_h` hours of it
 caught up, then live; the forcings stop at its end, the greenhouse keeps running.
+`modele`: the model of the zones (`simple`, `physique`, sim/model.py, docs/18 S3); by
+default the scenario's, otherwise the simple one.
 Once live, the counters of the controller are published on `serre/pi-controller/sante` as
 the service does on the Pi, and `GET /api/health` reports a simulation thread that stopped
 (docs/18 A5, A7); `on_stop` callbacks then get its error (event `sim_arrete` on the WS,
@@ -51,7 +53,7 @@ class QueuedPublisher:
 class SimRunner:
     def __init__(self, sessions, config: Path | None = None, accel: float = 1.0,
                  prefill_h: float = 24.0, seed: int = 0, pannes: list[str] = (),
-                 scenario=None):  # fmt: skip
+                 scenario=None, modele: str | None = None):  # fmt: skip
         from edge.controller.config import DEFAULT_CONFIG
         from edge.controller.service import NODE as CONTROLLER
         from edge.controller.service import build
@@ -75,7 +77,8 @@ class SimRunner:
         self.ctl_pub = LoopbackPublisher(CONTROLLER, self.bus)
         self.controller = controller = build(config or DEFAULT_CONFIG, self.ctl_pub)
         self.sim = Simulation(LoopbackPublisher("sim", self.bus), start, seed, faults,
-                              controller=controller, scenario=scenario)  # fmt: skip
+                              controller=controller, scenario=scenario,
+                              modele=modele)  # fmt: skip
         self.api = LoopbackPublisher("backend-api", self.bus)
         self.job = ConsumptionJob(sessions)
         self.stop = threading.Event()

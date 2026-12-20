@@ -11,6 +11,7 @@
       temperature: [{de: J0 22:00, a: J1 07:00, valeur: -5}]     # outside T° (°C), held
       humidite: [{de: J0 11:00, a: J0 18:00, valeur: 25}]        # outside HR (%), held
     modele: {z1: {hausse_chauffage: 25}}       # parameters of a zone model (sim/model.py)
+    modele_physique: true      # the physical model (docs/18 S3) instead of the simple one
     pannes:                                    # syntax of sim/faults.py (minutes), or:
       - fige:z1/temperature@840-930
       - {panne: "deconnexion:esp32-02", de: J1 13:00, a: J1 13:40}
@@ -36,7 +37,9 @@ zone model, not on the readings, so the controller still regulates against them:
 `valeur` overrides the state, a `derive` is added to its dynamics (on a quantity that
 relaxes, T° or HR, the net effect is smaller than the drift). `meteo` overrides the synthetic
 weather in its windows (cloud cover, outside T° and HR, held values); `modele` changes the
-parameters of a zone model (`ZoneParams`, e.g. a heater sized for the frost of `hiver_gel`).
+parameters of a zone model (`ZoneParams`, e.g. a heater sized for the frost of `hiver_gel`);
+`modele_physique: true` runs the physical model of the zones (`ZoneModelPhysique`, docs/18
+S3) instead of the simple one, which the other scenarios are written for (`--modele` wins).
 With `redemarrages`, the
 controller keeps its state in a temporary directory (`edge/controller/persist.py`): it is
 saved at the stop and read back by the new controller, which receives no message while
@@ -175,6 +178,7 @@ class Scenario:
     validations: list[Validation] = field(default_factory=list)
     configs: list[ConfigEdit] = field(default_factory=list)
     modele: dict[str, dict[str, float]] = field(default_factory=dict)  # zone -> ZoneParams
+    modele_physique: bool = False  # ZoneModelPhysique au lieu de ZoneModel (docs/18 S3)
     path: Path | None = None
 
     @classmethod
@@ -243,6 +247,7 @@ class Scenario:
             validations=sorted(validations, key=lambda v: v.t),
             configs=sorted(configs, key=lambda c: c.t),
             modele=modele,
+            modele_physique=bool(raw.get("modele_physique", False)),
             path=path,
         )
         sc.faults()  # validates the fault syntax early

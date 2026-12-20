@@ -171,7 +171,7 @@ Choix d'implémentation :
 | Fichier | Rôle |
 |---|---|
 | `weather.py` | météo synthétique : saison, jour, soleil, nuages, pression (fronts) |
-| `model.py` | `ZoneModel` du 1er ordre : T°, HR, CO₂, lux, sol par emplacement, pH, EC, T° eau, niveau de cuve, présence. `step()` sert d'API pour le niveau 3 |
+| `model.py` | `ZoneModel` du 1er ordre : T°, HR, CO₂, lux, sol par emplacement, pH, EC, T° eau, niveau de cuve, présence. `step()` sert d'API pour le niveau 3. `ZoneModelPhysique` (`--modele physique`, [16 §2](16-test-systeme-simule.md)) : humidité absolue, chaleur latente, retards des actionneurs, évaporation et appoint de la cuve |
 | `nodes.py` | nœuds émulés : bruit, `qualite`, présence au changement, nœud actionneurs (refus sans `duree_s`, échéance, flotteur local), caméras (`VisionResult` sans image toutes les 10 min et sur `cmd/capture`) |
 | `faults.py` | `fige:z1/temperature@30-90`, `aberrant:z1/humidite@60`, `deconnexion:esp32-02@10-40`, `cuve_vide:z2@120`, `valeur:z1/humidite=92@0-240` (valeur forcée), `maladie:z1-A1/tomate/maladie/mildiou@30-180` (classe vue par la caméra), `actionneur_hs:z1/chauffage@60-600` (actionneur en panne : état `on`, sans effet sur la zone) |
 | `simulation.py` | disposition de `serre.yaml` (z1 terre : esp32-01, 02 ; z2 hydro : esp32-03, 05 ; actionneurs : esp32-04 pour z1, esp32-06 pour z2) |

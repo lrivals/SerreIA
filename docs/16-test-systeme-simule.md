@@ -99,12 +99,14 @@ vision:                                                  # événements vision f
   dépasser le max de la recette d'environ 1 °C.
 - `nuages` remplace la couverture de la météo synthétique (et donc le rayonnement) ;
   `temperature` et `humidite` remplacent la T° et l'HR extérieures dans leur fenêtre.
-- `modele` change les paramètres du modèle physique d'une zone (`ZoneParams` de `sim/model.py`).
+- `modele` change les paramètres du modèle d'une zone (`ZoneParams` de `sim/model.py`) ;
+  `modele_physique: true` fait tourner le modèle physique (voir plus bas) au lieu du simple.
 - La panne `actionneur_hs:z1/chauffage` (`sim/faults.py`) laisse le nœud accepter les commandes
   et publier l'état `on`, sans effet sur la zone (relais collé, résistance coupée).
 - Un événement vision donne un `VisionResult` valide (`common/mqtt/schemas.py`), avec une détection
   centrée dans la région de l'emplacement.
-- `--debut`, `--duree-h` et `--seed` remplacent ceux du scénario ; `--panne` ajoute des pannes.
+- `--debut`, `--duree-h` et `--seed` remplacent ceux du scénario ; `--panne` ajoute des pannes ;
+  `--modele simple|physique` remplace son modèle.
 
 ### Attendus et test automatique
 - `sim/scenarios/<nom>.attendus.yaml` (`sim/attendus.py`) : chaque entrée `attendus` doit trouver
@@ -151,6 +153,29 @@ la matrice `scenarios` de la CI, avec ceux de S1.
 Le contrôleur ne compare pas la T° à l'effet attendu du chauffage. Un chauffage en marche sans
 effet n'est donc vu qu'à travers l'alerte T° min, une fois la zone gelée : c'est l'écart connu
 (`connu`) de `hiver_gel`.
+
+### Modèle des zones : `simple` ou `physique` ([18 S3](18-ameliorations-logicielles.md))
+`sim/model.py` a deux modèles, choisis par `--modele` (`python -m sim`, `python -m backend.api
+--mqtt sim`), par `modele_physique: true` dans un scénario, ou par `Simulation(modele=…)`.
+**`simple` reste le défaut partout** : les attendus des scénarios de la CI sont écrits pour lui
+et ne changent pas.
+
+| | `simple` (`ZoneModel`) | `physique` (`ZoneModelPhysique`) |
+|---|---|---|
+| T° | 1er ordre : T° extérieure, soleil, chauffage, ventilation | idem, plus la chaleur latente de la brumisation (−) et de la condensation (+) |
+| Humidité | HR relaxée vers un équilibre empirique ; la brumisation ajoute des % d'HR | **humidité absolue** (g/m³) conservée : l'HR est recalculée à chaque T° (Magnus-Tetens), elle baisse quand on chauffe ; fuites et ventilation échangent de l'humidité absolue avec l'air extérieur ; transpiration ∝ VPD × lumière (15 % la nuit) ; au-delà de 100 %, l'eau condense |
+| Brumisation | +0,05 % d'HR/s, même dans l'air saturé | 0,01 g/m³/s, limités à ce que l'air peut évaporer ; chaque g/m³ évaporé refroidit de 2450 / 3600 ≈ 0,7 °C (capacité thermique effective : air + feuilles + surfaces, ~3 × l'air seul) |
+| Ventilateur | immédiat | rampe de 10 s (`retard_ventilo_s`) à la montée et à l'arrêt |
+| Chauffage | immédiat | 1er ordre de 300 s (`inertie_chauffage_s`) : monte lentement, chauffe encore après l'arrêt |
+| Cuve | −3 %/jour (absorption et évaporation confondues) | absorption (−3 %/jour) + évaporation ∝ (p_sat(T° eau) − pression de vapeur de l'air), qui **concentre l'EC** ; flotteur d'appoint si `appoint_flotteur_bas` > 0 (ouvre en dessous, referme à `appoint_flotteur_haut`, 2 %/min d'eau claire qui **dilue l'EC**) |
+| VPD | `vpd` et `humidite_absolue` exposés dans l'état du modèle (pas dans le contrat MQTT) | idem, et `ventilo`, `chauffage` (niveaux effectifs), `brume_g_m3`, `condensation_g_m3`, `evaporation_cuve`, `appoint_cuve` |
+
+Les paramètres sont dans `ZoneParams` et réglables par `modele:` dans un scénario (ex.
+`modele: {z2: {appoint_flotteur_bas: 40}}`). L'appoint manuel est un forçage `niveau_cuve`
+(`valeur` + `de` seul), sans dilution de l'EC. Le VPD n'est pas une mesure MQTT : le contrôleur
+le calcule depuis T° et HR (`edge/controller/psychro.py`, même formule, écrite séparément).
+Tests : `tests/test_sim_physique.py` (psychrométrie, chaleur latente, échanges de ventilation,
+transpiration, retards, cuve, choix du modèle).
 
 ## 3. Scénario 1 — « Journée capteurs »
 

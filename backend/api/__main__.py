@@ -65,6 +65,9 @@ def main() -> None:
     parser.add_argument("--panne", action="append", default=[],
                         help="--mqtt sim : panne de sim/faults.py")  # fmt: skip
     parser.add_argument("--scenario", help="--mqtt sim : scénario de sim/scenarios/ (docs/16)")
+    parser.add_argument("--modele", choices=["simple", "physique"],
+                        help="--mqtt sim : modèle des zones (docs/18 S3), défaut : celui du "
+                             "scénario, sinon simple")  # fmt: skip
     parser.add_argument("--sim-fatal", action="store_true",
                         help="--mqtt sim : arrêter l'API (code 1) si la simulation "
                              "s'arrête sur une erreur")  # fmt: skip
@@ -164,7 +167,7 @@ def _simulation(sessions, args):
              scenario.debut if scenario else None)  # fmt: skip
     prefill = args.prefill_h if args.prefill_h is not None else (0.0 if scenario else 24.0)
     runner = SimRunner(sessions, args.config, args.accel, prefill, pannes=args.panne,
-                       scenario=scenario)  # fmt: skip
+                       scenario=scenario, modele=args.modele)  # fmt: skip
     if args.sim_fatal:
         fatal_on_stop(runner)  # before the start: a death during the catch-up counts too
     runner.start()
