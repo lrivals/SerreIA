@@ -28,7 +28,7 @@ export function ZoneTabs({
           aria-selected={value === z.id}
           onClick={() => onChange(z.id)}
           className={cn(
-            "cursor-pointer rounded-md px-3 py-1 text-sm text-muted-foreground",
+            "cursor-pointer rounded-md px-3 py-1 text-sm text-muted-foreground pointer-coarse:py-2.5",
             value === z.id && "bg-card text-foreground shadow-sm",
           )}
         >

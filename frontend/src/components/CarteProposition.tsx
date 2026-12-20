@@ -39,7 +39,7 @@ export function CarteProposition({
         <StatutBadge statut={current} />
         <Link
           to={`/decisions/${decision.id}`}
-          className="font-mono text-xs text-muted-foreground hover:underline"
+          className="font-mono text-xs break-all text-muted-foreground hover:underline"
         >
           {decision.id}
         </Link>
@@ -49,8 +49,8 @@ export function CarteProposition({
           </span>
         )}
       </div>
-      <p className="font-medium">{proposals.length ? proposals.join(" · ") : what}</p>
-      <p className="mt-1 text-muted-foreground">
+      <p className="font-medium break-words">{proposals.length ? proposals.join(" · ") : what}</p>
+      <p className="mt-1 break-words text-muted-foreground">
         <RefText text={why} />
       </p>
       {estimation && Object.keys(estimation).length > 0 && (
@@ -73,8 +73,9 @@ export function CarteProposition({
           {rejet ? (
             <>
               <Input
-                className="h-7 w-48 py-0.5 text-xs"
+                className="h-7 w-full py-0.5 text-xs sm:w-48 pointer-coarse:h-11"
                 placeholder="motif (optionnel)"
+                aria-label="Motif du rejet"
                 value={motif}
                 onChange={(e) => setMotif(e.target.value)}
                 // Champ révélé par le clic sur « Rejeter » : le focus le suit.

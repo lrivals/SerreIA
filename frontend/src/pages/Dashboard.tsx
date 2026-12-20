@@ -80,9 +80,9 @@ export function Dashboard() {
       {isLoading && <Loading />}
       {error && <ErrorBox error={error} />}
       {data && (
-        <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               {data.jour ? <Sun className="h-4 w-4 text-warn" /> : <Moon className="h-4 w-4" />}
               {data.jour ? "Jour (photopériode)" : "Nuit"}
               {data.consignes && (
@@ -96,7 +96,7 @@ export function Dashboard() {
                 <Empty>Aucune mesure sur les dernières 24 h.</Empty>
               </Card>
             ) : (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(180px,100%),1fr))] gap-3">
                 {data.mesures.map((t) => (
                   <TuileMesure key={`${t.type}-${t.emplacement}`} t={t} />
                 ))}
@@ -104,7 +104,7 @@ export function Dashboard() {
             )}
             <Card>
               <CardHeader title="Actionneurs" />
-              <CardBody className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-2">
+              <CardBody className="grid grid-cols-[repeat(auto-fill,minmax(min(170px,100%),1fr))] gap-2">
                 {data.actionneurs.map((a) => {
                   const on = a.etat && a.etat.action !== "off";
                   return (
@@ -158,7 +158,7 @@ export function Dashboard() {
           <div className="flex flex-col gap-4">
             <Card>
               <CardHeader title={`Propositions en attente (${data.propositions.length})`} />
-              <CardBody className="flex flex-col gap-2">
+              <CardBody className="flex flex-col gap-2 max-sm:px-3">
                 {data.propositions.length === 0 && <Empty>Rien à valider.</Empty>}
                 {data.propositions.map((d) => (
                   <CarteProposition key={d.id} decision={d} />
@@ -171,7 +171,7 @@ export function Dashboard() {
                 {data.alertes.length === 0 && <Empty>Aucune alerte.</Empty>}
                 {data.alertes.map((a) => (
                   <div key={a.id} className="flex items-start justify-between gap-2 text-sm">
-                    <div>
+                    <div className="min-w-0 break-words">
                       <Badge
                         tone={
                           a.niveau === "critique" ? "bad" : a.niveau === "warning" ? "warn" : "info"
@@ -188,6 +188,7 @@ export function Dashboard() {
                       size="icon"
                       variant="ghost"
                       title="Acquitter"
+                      aria-label="Acquitter l'alerte"
                       onClick={() => acquitter.mutate(a.id)}
                     >
                       <BellOff className="h-4 w-4" />

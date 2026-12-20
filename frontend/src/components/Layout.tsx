@@ -41,12 +41,22 @@ const NAV = [
 
 export function Layout({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false);
+  // Small screens (docs/18 U5): the menu is a drawer, closed with Escape, the backdrop or a link.
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu]);
   return (
     <div className="flex min-h-screen">
       <aside
+        id="menu-principal"
+        aria-label="Menu principal"
         className={cn(
-          "fixed inset-y-0 left-0 z-30 w-56 border-r bg-card p-3 transition-transform md:static md:translate-x-0",
-          menu ? "translate-x-0" : "-translate-x-full",
+          "fixed inset-y-0 left-0 z-30 w-56 overflow-y-auto border-r bg-card p-3 transition-[transform,visibility] md:static md:visible md:translate-x-0",
+          // Closed on a small screen: out of view, of the tab order and of the accessibility tree.
+          menu ? "visible translate-x-0" : "invisible -translate-x-full",
         )}
       >
         <div className="mb-5 flex items-center gap-2 px-2 pt-1 text-lg font-semibold">
@@ -60,7 +70,7 @@ export function Layout({ children }: { children: ReactNode }) {
               onClick={() => setMenu(false)}
               className={({ isActive }) =>
                 cn(
-                  "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted",
+                  "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted pointer-coarse:py-3",
                   isActive && "bg-muted font-medium text-primary",
                 )
               }
@@ -79,13 +89,15 @@ export function Layout({ children }: { children: ReactNode }) {
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-12 items-center justify-between gap-2 border-b bg-card px-4">
+        <header className="flex min-h-12 items-center justify-between gap-2 border-b bg-card px-4">
           <Button
             variant="ghost"
             size="icon"
             className="md:hidden"
             onClick={() => setMenu(true)}
             aria-label="Menu"
+            aria-expanded={menu}
+            aria-controls="menu-principal"
           >
             <Menu className="h-4 w-4" />
           </Button>
@@ -96,7 +108,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </header>
         <LiveBanner />
         <SimBanner />
-        <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
+        <main className="min-w-0 flex-1 p-3 sm:p-4 md:p-6">{children}</main>
       </div>
     </div>
   );

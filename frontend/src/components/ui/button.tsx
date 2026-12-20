@@ -13,7 +13,12 @@ const button = cva(
         danger: "bg-bad text-white hover:bg-bad/90",
         ok: "bg-ok text-white hover:bg-ok/90",
       },
-      size: { default: "h-9 px-3", sm: "h-7 px-2 text-xs", icon: "h-8 w-8" },
+      // Doigt (`pointer: coarse`, téléphone dans la serre) : cibles d'au moins 44 px (docs/18 U5).
+      size: {
+        default: "h-9 px-3 pointer-coarse:h-11",
+        sm: "h-7 px-2 text-xs pointer-coarse:h-11 pointer-coarse:px-3",
+        icon: "h-8 w-8 pointer-coarse:h-11 pointer-coarse:w-11",
+      },
     },
     defaultVariants: { variant: "default", size: "default" },
   },
