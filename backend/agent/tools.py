@@ -42,7 +42,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from common.mqtt import PHYSICAL_RANGE, Actuator, Ordre, SensorType, sensor_topic
 from common.mqtt.schemas import Decision, PreuveCapteur, Preuves, PreuveVision, SanteEtat
-from edge.controller.config import ROOT, ReglesCfg
+from common.paths import resolve
+from edge.controller.config import ReglesCfg
 from edge.controller.recipes import StageSetpoints
 
 from ..consumption import energy_kwh, water_l
@@ -66,7 +67,7 @@ from .consignes import label as consigne_label
 log = logging.getLogger(__name__)
 
 CATALOGUE = Path(__file__).with_name("regles.yaml")
-REGLES_YAML = ROOT / "edge/controller/regles.yaml"
+REGLES_YAML = resolve("edge/controller/regles.yaml")
 MAX_DECISIONS = 30
 MAX_VISION = 60
 MAX_RESUME = 10  # resume_zone: alerts and recent decisions given in full

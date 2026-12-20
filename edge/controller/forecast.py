@@ -483,7 +483,7 @@ class Level2:
 
 
 def main() -> None:
-    from .config import ROOT
+    from common.paths import resolve
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -509,7 +509,7 @@ def main() -> None:
         from sim.dataset import generate
 
         df = generate(days=args.sim_jours, seed=args.seed)
-    out = args.out if args.out.is_absolute() else ROOT / args.out
+    out = resolve(args.out)
     mae = train(df, out, args.nom, args.epochs, args.hidden, device=args.device)
     for k, v in mae.items():
         print(f"MAE {k} : {v:.3f}")

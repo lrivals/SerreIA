@@ -7,6 +7,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from common.decision import CropFilter, DecisionRule
+from common.paths import resolve
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -86,8 +87,8 @@ class ServiceCfg(_Cfg):
     cameras: list[CameraCfg] = Field(min_length=1)
 
     def resolve(self, path: Path) -> Path:
-        """Relative paths are relative to the repository root."""
-        return path if path.is_absolute() else ROOT / path
+        """Relative paths: root of the repository, or site of a release (common.paths)."""
+        return resolve(path)
 
 
 def load_config(path: Path) -> ServiceCfg:

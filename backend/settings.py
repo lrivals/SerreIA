@@ -31,7 +31,8 @@ from urllib.parse import urlsplit
 from pydantic import SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-ROOT = Path(__file__).resolve().parents[1]
+from common.paths import resolve
+
 DEFAULT_DB = "postgresql+psycopg://serreia:serreia@localhost:5432/serreia"
 COMPOSE_DB_PASSWORD = "serreia"  # POSTGRES_PASSWORD of backend/docker-compose.yml
 MASK = "***"
@@ -63,8 +64,8 @@ class Reglages(BaseSettings):
     ui_password: SecretStr | None = None
     upload_token: SecretStr | None = None
     images_quota_mo: int | None = None  # None: 5 Go (backend.api.app.Settings), 0: no limit
-    images: Path = ROOT / "data" / "images"
-    ui_secret: Path = ROOT / "data" / "ui_secret.key"
+    images: Path = resolve("data/images")
+    ui_secret: Path = resolve("data/ui_secret.key")
 
     agent_model: str = "claude-sonnet-5-5"
     agent_effort: str = "medium"
