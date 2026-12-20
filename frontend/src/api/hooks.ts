@@ -16,7 +16,14 @@ import type {
   ConversationDetail,
   DecisionRecord,
   DecisionSummary,
+  DiffRegles,
+  DocumentRegles,
   Emplacement,
+  EtatRegles,
+  ContenuVersionRegles,
+  PublicationRegles,
+  VerificationRegles,
+  VersionRegles,
   Health,
   Historique,
   Mesures,
@@ -256,6 +263,49 @@ export const usePublier = () =>
     () => api<Publication>("/config/publier", { method: "POST" }),
     [["config"], ["serres"]],
   );
+
+// Rules editor (docs/18 U8): one draft per document, checked, compared, then published.
+export const useEtatRegles = (doc: DocumentRegles) =>
+  useQuery({ queryKey: ["regles", doc], queryFn: () => api<EtatRegles>(`/regles/${doc}`) });
+export const useVersionsRegles = (doc: DocumentRegles) =>
+  useQuery({
+    queryKey: ["regles", doc, "versions"],
+    queryFn: () => api<VersionRegles[]>(`/regles/${doc}/versions`),
+  });
+const saveDraft = (doc: DocumentRegles, contenu: string) =>
+  api<EtatRegles>(`/regles/${doc}/brouillon`, { method: "PUT", body: { contenu } });
+export const useEnregistrerRegles = (doc: DocumentRegles) =>
+  useApiMutation((contenu: string) => saveDraft(doc, contenu), [["regles", doc]]);
+export const useAbandonnerRegles = (doc: DocumentRegles) =>
+  useApiMutation(
+    () => api<EtatRegles>(`/regles/${doc}/brouillon`, { method: "DELETE" }),
+    [["regles", doc]],
+  );
+export const useVerifierRegles = (doc: DocumentRegles) =>
+  useMutation({
+    mutationFn: (contenu: string) =>
+      api<VerificationRegles>(`/regles/${doc}/verifier`, { body: { contenu } }),
+  });
+/** Saves the draft, then compares it with the published version. */
+export const useDiffRegles = (doc: DocumentRegles) =>
+  useApiMutation(
+    async (contenu: string) => {
+      await saveDraft(doc, contenu);
+      return api<DiffRegles>(`/regles/${doc}/diff`);
+    },
+    [["regles", doc]],
+  );
+/** Saves the draft, then publishes it (refused with its errors: 422). */
+export const usePublierRegles = (doc: DocumentRegles) =>
+  useApiMutation(
+    async (contenu: string) => {
+      await saveDraft(doc, contenu);
+      return api<PublicationRegles>(`/regles/${doc}/publier`, { method: "POST" });
+    },
+    [["regles", doc], ["config"], ["serres"], ["recettes"]],
+  );
+export const versionRegles = (doc: DocumentRegles, version: number) =>
+  api<ContenuVersionRegles>(`/regles/${doc}/versions/${version}`);
 
 export const useUpdateCapteur = () =>
   useApiMutation(

@@ -22,6 +22,7 @@ const FicheDecisionPage = lazy(() =>
   import("./pages/FicheDecisionPage").then((m) => ({ default: m.FicheDecisionPage })),
 );
 const Agent = lazy(() => import("./pages/Agent").then((m) => ({ default: m.Agent })));
+const Regles = lazy(() => import("./pages/Regles").then((m) => ({ default: m.Regles })));
 const Systeme = lazy(() => import("./pages/Systeme").then((m) => ({ default: m.Systeme })));
 const Arbre = lazy(() => import("./pages/Arbre")); // React Flow: loaded on demand
 const SerreJeu = lazy(() => import("./game/SerreJeu")); // Phaser and the sprites: loaded on demand
@@ -44,6 +45,7 @@ export function App() {
             <Route path="/agent" element={<Agent />} />
             <Route path="/jeu" element={<SerreJeu />} />
             <Route path="/impression" element={<Impression />} />
+            <Route path="/regles" element={<Regles />} />
             <Route path="/systeme" element={<Systeme />} />
             <Route path="*" element={<Navigate to="/tableau" replace />} />
           </Routes>

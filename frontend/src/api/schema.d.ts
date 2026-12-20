@@ -1015,6 +1015,129 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/regles/{document}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Etat */
+        get: operations["etat_api_regles__document__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regles/{document}/brouillon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Enregistrer */
+        put: operations["enregistrer_api_regles__document__brouillon_put"];
+        post?: never;
+        /** Abandonner */
+        delete: operations["abandonner_api_regles__document__brouillon_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regles/{document}/verifier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verifier
+         * @description Errors (publication refused) and warnings of a text, by default the saved draft.
+         */
+        post: operations["verifier_api_regles__document__verifier_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regles/{document}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Diff */
+        get: operations["diff_api_regles__document__diff_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regles/{document}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Versions */
+        get: operations["versions_api_regles__document__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regles/{document}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Version */
+        get: operations["version_api_regles__document__versions__version__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regles/{document}/publier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publier */
+        post: operations["publier_api_regles__document__publier_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1511,6 +1634,22 @@ export interface components {
             /** Drainage */
             drainage?: boolean | null;
         };
+        /** ContenuVersionRegles */
+        ContenuVersionRegles: {
+            /** Version */
+            version: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Sha256 */
+            sha256: string;
+            /** Config Version */
+            config_version: number | null;
+            /** Contenu */
+            contenu: string;
+        };
         /** ControleurSante */
         ControleurSante: {
             /** Status */
@@ -1792,6 +1931,17 @@ export interface components {
             /** Diff */
             diff: string;
         };
+        /** DiffRegles */
+        DiffRegles: {
+            /** De */
+            de: string;
+            /** A */
+            a: string;
+            /** Identique */
+            identique: boolean;
+            /** Diff */
+            diff: string;
+        };
         /**
          * Disposition
          * @description Placement in the game view (docs/13 §3), in tiles of the greenhouse frame. Purely
@@ -1927,6 +2077,28 @@ export interface components {
             action: string;
             /** Valeur */
             valeur: number | null;
+        };
+        /** EtatRegles */
+        EtatRegles: {
+            /**
+             * Document
+             * @enum {string}
+             */
+            document: "regles" | "recettes";
+            /** Brouillon */
+            brouillon: string;
+            /** Brouillon Ts */
+            brouillon_ts: string | null;
+            /** Reference */
+            reference: string;
+            /** De */
+            de: string;
+            /** Version */
+            version: number | null;
+            /** Hors Editeur */
+            hors_editeur: boolean;
+            /** Modifie */
+            modifie: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2496,6 +2668,28 @@ export interface components {
             /** Rsync */
             rsync: string | null;
         };
+        /** PublicationRegles */
+        PublicationRegles: {
+            /**
+             * Document
+             * @enum {string}
+             */
+            document: "regles" | "recettes";
+            /** Version */
+            version: number;
+            /** Nouvelle */
+            nouvelle: boolean;
+            /** Config Version */
+            config_version: number;
+            /** Avertissements */
+            avertissements: string[];
+            /** Fichier */
+            fichier: string;
+            /** Installee */
+            installee: string | null;
+            /** Rsync */
+            rsync: string | null;
+        };
         /** Recette */
         Recette: {
             /** Id */
@@ -2700,6 +2894,16 @@ export interface components {
             /** Propositions */
             propositions: components["schemas"]["DecisionResume"][];
         };
+        /** Texte */
+        Texte: {
+            /** Contenu */
+            contenu: string;
+        };
+        /** TexteOptionnel */
+        TexteOptionnel: {
+            /** Contenu */
+            contenu?: string | null;
+        };
         /** TokensJournal */
         TokensJournal: {
             /** Entree */
@@ -2789,6 +2993,15 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** VerificationRegles */
+        VerificationRegles: {
+            /** Valide */
+            valide: boolean;
+            /** Erreurs */
+            erreurs: string[];
+            /** Avertissements */
+            avertissements: string[];
+        };
         /** VersionConfig */
         VersionConfig: {
             /** Version */
@@ -2800,6 +3013,20 @@ export interface components {
             ts: string;
             /** Sha256 */
             sha256: string;
+        };
+        /** VersionRegles */
+        VersionRegles: {
+            /** Version */
+            version: number;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Sha256 */
+            sha256: string;
+            /** Config Version */
+            config_version: number | null;
         };
         /**
          * VisionDetail
@@ -5400,6 +5627,263 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    etat_api_regles__document__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document: "regles" | "recettes";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtatRegles"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enregistrer_api_regles__document__brouillon_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document: "regles" | "recettes";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Texte"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtatRegles"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    abandonner_api_regles__document__brouillon_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document: "regles" | "recettes";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtatRegles"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verifier_api_regles__document__verifier_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document: "regles" | "recettes";
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TexteOptionnel"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationRegles"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    diff_api_regles__document__diff_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document: "regles" | "recettes";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiffRegles"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    versions_api_regles__document__versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document: "regles" | "recettes";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionRegles"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    version_api_regles__document__versions__version__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document: "regles" | "recettes";
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContenuVersionRegles"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publier_api_regles__document__publier_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document: "regles" | "recettes";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationRegles"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

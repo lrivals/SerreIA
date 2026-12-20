@@ -12,6 +12,7 @@ import {
   Menu,
   PencilRuler,
   Printer,
+  ScrollText,
   Sprout,
   Zap,
 } from "lucide-react";
@@ -36,6 +37,7 @@ const NAV = [
   { to: "/agent", label: "Agent", icon: Bot },
   { to: "/jeu", label: "Vue jeu", icon: Gamepad2 },
   { to: "/impression", label: "Impression 3D", icon: Printer },
+  { to: "/regles", label: "Règles et recettes", icon: ScrollText },
   { to: "/systeme", label: "Système", icon: Activity },
 ];
 
