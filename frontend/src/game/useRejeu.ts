@@ -112,3 +112,6 @@ export function useRejeu(zones: string[], surEvenements: (e: ReturnType<typeof e
       chrono && actif ? valeurA(chrono.series[zone]?.[type], t) : null,
   };
 }
+
+/** The replay as returned by `useRejeu`: its state, its controls and the state at its instant. */
+export type RejeuApi = ReturnType<typeof useRejeu>;
