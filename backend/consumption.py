@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from common import journaux
 from common.mqtt import Actuator
 
 from .db.models import Actionneur, ConsommationJour, EtatActionneur, LumiereJour, Mesure, Serre
@@ -312,7 +313,7 @@ def main() -> None:
     parser.add_argument("--jour", type=date.fromisoformat, default=date.today())
     parser.add_argument("--db", help="URL SQLAlchemy (défaut : $SERREIA_DB ou le compose)")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    journaux.configurer(texte="%(asctime)s %(levelname)s %(message)s")
     engine = make_engine(args.db)
     init_db(engine)
     with make_sessions(engine).begin() as session:

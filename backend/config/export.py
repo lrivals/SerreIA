@@ -31,6 +31,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from common import journaux
 from common.mqtt import SensorType
 from edge.controller.config import Greenhouse, SerreCfg
 
@@ -329,7 +330,7 @@ def main() -> None:
     parser.add_argument("--install", type=Path, help="copie locale, ex. edge/controller/serre.yaml")
     parser.add_argument("--rsync", help="destination rsync, ex. pi@serre.local:SerreIA/edge/…")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    journaux.configurer(texte="%(asctime)s %(levelname)s %(message)s")
     engine = make_engine(args.db)
     init_db(engine)
     with make_sessions(engine).begin() as session:

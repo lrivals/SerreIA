@@ -1,5 +1,6 @@
-"""edge/deploy.sh (docs/18 O2) on a throwaway repository, with fake `systemctl`, `uv` and
-`mosquitto_sub`: tag deployment, regression gate, automatic and manual rollback."""
+"""edge/deploy.sh (docs/18 O2) on a throwaway repository, with fake `systemctl`, `uv`,
+`mosquitto_sub` and `curl`: tag deployment, regression gate, automatic and manual rollback,
+`GET /healthz` of the API when it is deployed (docs/18 A5)."""
 
 import json
 import os
@@ -20,8 +21,11 @@ FAKES = {
     "uv": 'echo "uv $*" >>"$JOURNAL"',
     "systemctl": """echo "systemctl $*" >>"$JOURNAL"
 [ "$1" != is-active ] || [ "$(cat etat)" != plante ]""",
-    "mosquitto_sub": '[ "$(cat etat)" = muet ] && echo offline || echo online',
+    "mosquitto_sub": 'echo "mosquitto_sub" >>"$JOURNAL"\n'
+    '[ "$(cat etat)" = muet ] && echo offline || echo online',
+    "curl": 'echo "curl $*" >>"$JOURNAL"\n[ "$(cat etat)" != api_ko ]',
 }
+AVEC_API = "serreia-controller serreia-camera serreia-vision-alerts serreia-api"
 
 
 class Pi:
@@ -59,10 +63,13 @@ class Pi:
             (path / "porte.json").write_text(json.dumps(porte))
         return path
 
-    def deploy(self, *args) -> subprocess.CompletedProcess:
+    def deploy(self, *args, **env_extra) -> subprocess.CompletedProcess:
         self.journal.write_text("")
         env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}", JOURNAL=str(self.journal),
-                   ATTENTE_S="1", STABLE_S="0")  # fmt: skip
+                   ATTENTE_S="1", STABLE_S="0", HEALTHZ_DELAI_S="0", **env_extra)  # fmt: skip
+        for name in ("SERREIA_DEPLOY_SERVICES", "SERREIA_HEALTHZ_URL", "HEALTHZ_ESSAIS"):
+            if name not in env_extra:
+                env.pop(name, None)
         return subprocess.run(["bash", "edge/deploy.sh", *map(str, args)], cwd=self.dir, env=env,
                               capture_output=True, text=True, timeout=60)  # fmt: skip
 
@@ -136,3 +143,37 @@ def test_model_goes_through_the_regression_gate(pi):
     pi.release("v1.0", "plante")  # the previous model comes back with the previous code
     r = pi.deploy(pi.model("clf-v8", **dict(good, candidat="clf-v8", reference="clf-v7")))
     assert r.returncode == 1 and pi.current == "clf-v7" and pi.version == "v0.9"
+
+
+def test_api_deployed_is_checked_on_healthz(pi):
+    pi.release("v1.0", "ok")
+    r = pi.deploy()  # the three services of the Pi: no API, no curl
+    assert r.returncode == 0, r.stderr
+    assert "curl" not in pi.journal.read_text()
+    pi.release("v1.1", "ok")
+    r = pi.deploy(SERREIA_DEPLOY_SERVICES=AVEC_API,
+                  SERREIA_HEALTHZ_URL="http://serveur:8000/healthz")  # fmt: skip
+    assert r.returncode == 0, r.stderr
+    log = pi.journal.read_text()
+    assert "systemctl restart serreia-controller serreia-camera serreia-vision-alerts " \
+        "serreia-api" in log  # fmt: skip
+    assert "systemctl is-active --quiet serreia-api" in log
+    assert "curl " in log and "http://serveur:8000/healthz" in log
+
+
+def test_api_failing_healthz_is_rolled_back(pi):
+    pi.release("v1.0", "api_ko")  # active for systemd, online on MQTT, /healthz in error
+    r = pi.deploy(SERREIA_DEPLOY_SERVICES=AVEC_API, HEALTHZ_ESSAIS="3")
+    assert r.returncode == 1 and "version précédente en service" in r.stderr
+    assert "/healthz après 3 essais" in r.stderr
+    assert pi.version == "v0.9"
+    log = pi.journal.read_text()
+    assert log.count("http://127.0.0.1:8000/healthz") == 3 + 1  # 3 failed, 1 after the rollback
+
+
+def test_api_alone_needs_neither_controller_nor_mqtt(pi):
+    pi.release("v1.0", "muet")  # the controller would be offline: not deployed here
+    r = pi.deploy(SERREIA_DEPLOY_SERVICES="serreia-api")
+    assert r.returncode == 0, r.stderr
+    log = pi.journal.read_text()
+    assert "mosquitto_sub" not in log and "curl " in log

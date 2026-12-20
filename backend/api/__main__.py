@@ -35,6 +35,8 @@ from pathlib import Path
 
 import uvicorn
 
+from common import journaux
+
 from ..db.session import init_db, make_engine, make_sessions
 from ..settings import ReglagesInvalides, reglages, secret_value
 from .app import Settings, create_app
@@ -78,12 +80,12 @@ def main() -> None:
     args = parser.parse_args()
     if args.sim_fatal and args.mqtt != "sim":
         parser.error("--sim-fatal ne sert qu'avec --mqtt sim")
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
     try:
         reg = reglages()
     except ReglagesInvalides as e:
         sys.exit(f"backend.api : {e}")
+    journaux.configurer(format=reg.log_format)
     settings = settings_of(reg, args)
     if args.config_out:
         settings.config_out = args.config_out
@@ -133,8 +135,13 @@ def main() -> None:
 
 def http_options(reg) -> dict:
     """uvicorn options: the client IP is read from X-Forwarded-For only when the connection
-    comes from one of the trusted proxies `SERREIA_PROXIES` (docs/18 A2)."""
-    return dict(proxy_headers=True, forwarded_allow_ips=reg.proxies)
+    comes from one of the trusted proxies `SERREIA_PROXIES` (docs/18 A2). With
+    `SERREIA_LOG_FORMAT=json`, uvicorn leaves the logging alone: its lines (access log
+    included, with the `request_id`) come out in JSON like the others (docs/18 A5)."""
+    options = dict(proxy_headers=True, forwarded_allow_ips=reg.proxies)
+    if reg.log_format == "json":  # uvicorn and its access log go through the root logger
+        options["log_config"] = None
+    return options
 
 
 def settings_of(reg, args) -> Settings:

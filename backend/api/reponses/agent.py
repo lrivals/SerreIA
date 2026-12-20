@@ -39,6 +39,7 @@ class EntreeJournal(Sortie):
     type: str  # utilisateur | assistant | appel_outil | resultat_outil | compaction | erreur
     contenu: dict[str, Any]
     modele: str | None
+    request_id: str | None  # of the Claude API request (`req_…`), None without one
     tokens: TokensJournal
 
 

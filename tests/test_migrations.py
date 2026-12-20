@@ -136,3 +136,24 @@ def test_init_db_adopts_a_database_created_before_alembic(engine):
         assert conn.execute(m.Mesure.__table__.select()).one().valeur == 21.5
     if engine.dialect.name == "postgresql":
         assert {"mesure", "alerte"} <= hypertables(engine)
+
+
+def test_0006_request_id_of_the_agent_down_and_up(engine):
+    """Revision 0006 (docs/18 A5): nullable `agent_journal.request_id`, rows kept."""
+    init_db(engine)
+    row = dict(conversation_id="c1", ts=T0, type="assistant", contenu={}, tokens_entree=0,
+               tokens_sortie=0, tokens_cache_lus=0, tokens_cache_ecrits=0)  # fmt: skip
+
+    def columns() -> set[str]:
+        return {c["name"] for c in inspect(engine).get_columns("agent_journal")}
+
+    with engine.begin() as conn:
+        conn.execute(m.AgentJournal.__table__.insert().values(**row, request_id="req_1"))
+    migrate(engine, command.downgrade, "0005")
+    assert version(engine) == "0005" and "request_id" not in columns()
+    migrate(engine, command.upgrade, "0006")
+    assert "request_id" in columns()
+    with engine.begin() as conn:
+        conn.execute(m.AgentJournal.__table__.insert().values(**row))
+        rows = conn.execute(m.AgentJournal.__table__.select().order_by("id")).all()
+    assert [(r.conversation_id, r.request_id) for r in rows] == [("c1", None), ("c1", None)]

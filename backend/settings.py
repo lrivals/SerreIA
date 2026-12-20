@@ -13,7 +13,9 @@ field, case-insensitive; an empty variable counts as unset):
   same rules as `edge.publisher.credentials`), `SERREIA_MQTT_CA`: CA for TLS;
 - `SERREIA_UI_PASSWORD`, `SERREIA_UPLOAD_TOKEN`, `SERREIA_IMAGES_QUOTA_MO` (5 Go when
   unset, 0: no limit), `SERREIA_IMAGES`, `SERREIA_UI_SECRET`: API (docs/12, docs/18 A2);
-- `SERREIA_AGENT_*`, `SERREIA_USD_EUR`: agent (`backend.agent.config`, `couts`).
+- `SERREIA_AGENT_*`, `SERREIA_USD_EUR`: agent (`backend.agent.config`, `couts`);
+- `SERREIA_LOG_FORMAT`: `texte` (default) or `json`, one object per line (`common.journaux`,
+  docs/18 A5). The Pi reads the same variable through `common.journaux`.
 
 `reglages()` parses the environment once and gives back the same object while the
 `SERREIA_*` variables do not change (a changed variable, in a test, is read again).
@@ -80,6 +82,8 @@ class Reglages(BaseSettings):
     agent_compaction_tokens: int = 150_000
     agent_compaction_tours: int = 2
     usd_eur: float = 0.86  # 1 USD in EUR, to update by hand (backend.agent.couts)
+
+    log_format: Literal["texte", "json"] = "texte"  # common/journaux.py (docs/18 A5)
 
     # --- MQTT -----------------------------------------------------------------------------
 

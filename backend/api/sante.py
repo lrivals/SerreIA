@@ -17,7 +17,8 @@ The controller and the ingestion publish their counters on `serre/<noeud>/sante`
 the process of the API (`--mqtt sim`), its counters are read directly.
 
 `RequestMetrics` (ASGI middleware) times every HTTP request and sends back its
-`X-Request-ID` (the one received if it is sane, otherwise a new one).
+`X-Request-ID` (the one received if it is sane, otherwise a new one), also set in
+`common.journaux.REQUEST_ID` while the request is served: the `request_id` of the JSON logs.
 """
 
 import re
@@ -33,6 +34,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select, text
 from starlette.datastructures import MutableHeaders
 
+from common.journaux import REQUEST_ID
 from common.mqtt import SANTE_SUBSCRIPTION, Sante, decode, parse_topic
 
 from ..agent.couts import cout_journal
@@ -111,9 +113,11 @@ class RequestMetrics:
                 MutableHeaders(scope=message).append("X-Request-ID", rid)
             await send(message)
 
+        token = REQUEST_ID.set(rid)  # in the JSON logs of the request (common/journaux.py)
         try:
             await self.app(scope, receive, send_with_id)
         finally:
+            REQUEST_ID.reset(token)
             self.stats.observe(scope["method"], _template(scope), code, time.perf_counter() - t0)
 
 

@@ -134,7 +134,7 @@ class Agent:
                 sent = compaction.with_resume(resume, history)
                 turn: Turn = yield from self._stream(system, tools, sent)
             except AgentIndisponible as e:
-                yield self._error(cid, f"agent indisponible : {e}")
+                yield self._error(cid, f"agent indisponible : {e}", e.request_id)
                 return
             u = turn.usage
             for k, key in (("entree", "input_tokens"), ("sortie", "output_tokens"),
@@ -144,7 +144,7 @@ class Agent:
             with self.sessions.begin() as s:
                 self._log(s, cid, "assistant", {"content": turn.content,
                                                  "stop_reason": turn.stop_reason},
-                          turn.modele or self.llm.modele, u)  # fmt: skip
+                          turn.modele or self.llm.modele, u, turn.request_id)  # fmt: skip
             history.append({"role": "assistant", "content": turn.content})
             if turn.stop_reason == "pause_turn":
                 self._save(cid, history)
@@ -228,7 +228,8 @@ class Agent:
                 }
                 if not isinstance(e, AgentIndisponible):
                     detail["trace"] = traceback.format_exc()
-                self._log(s, cid, "erreur", detail)  # fmt: skip
+                self._log(s, cid, "erreur", detail,
+                          request_id=getattr(e, "request_id", None))  # fmt: skip
             return history, resume
         u = turn.usage
         for k, key in (("entree", "input_tokens"), ("sortie", "output_tokens"),
@@ -252,7 +253,7 @@ class Agent:
             self._log(s, cid, "compaction",
                       dict(resume=new, taille=size, mesure=measure, messages_resumes=len(old),
                            messages_gardes=len(kept), stop_reason=turn.stop_reason),
-                      turn.modele or self.llm.modele, u)  # fmt: skip
+                      turn.modele or self.llm.modele, u, turn.request_id)  # fmt: skip
         return kept, new
 
     def _size(self, cid: str, history: list[dict], resume: dict | None) -> tuple[int, str]:
@@ -315,7 +316,8 @@ class Agent:
             )
         return None
 
-    def _log(self, s: Session, cid: str, type_: str, contenu: dict, modele=None, usage=None):
+    def _log(self, s: Session, cid: str, type_: str, contenu: dict, modele=None, usage=None,
+             request_id: str | None = None):  # fmt: skip
         u = usage or {}
         s.add(
             m.AgentJournal(
@@ -328,6 +330,7 @@ class Agent:
                 tokens_sortie=u.get("output_tokens", 0),
                 tokens_cache_lus=u.get("cache_read_input_tokens", 0),
                 tokens_cache_ecrits=u.get("cache_creation_input_tokens", 0),
+                request_id=request_id,
             )
         )
 
@@ -336,10 +339,10 @@ class Agent:
             conv = s.get(m.AgentConversation, cid)
             conv.messages, conv.ts_maj = _jsonable(history), utc(self.clock())
 
-    def _error(self, cid: str, message: str) -> dict:
-        log.warning("agent %s : %s", cid, message)
+    def _error(self, cid: str, message: str, request_id: str | None = None) -> dict:
+        log.warning("agent %s : %s%s", cid, message, f" ({request_id})" if request_id else "")
         with self.sessions.begin() as s:
-            self._log(s, cid, "erreur", {"message": message})
+            self._log(s, cid, "erreur", {"message": message}, request_id=request_id)
         return dict(type="erreur", message=message)
 
 

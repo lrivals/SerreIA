@@ -50,6 +50,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from common import journaux
 from common.mqtt import (
     SUBSCRIPTIONS,
     Actuator,
@@ -595,7 +596,7 @@ def main() -> None:
     )
     parser.add_argument("--sans-etat", action="store_true", help="ni relu ni écrit")
     args = parser.parse_args()  # fmt: skip
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    journaux.configurer()
 
     pub = make_publisher(args.mqtt, NODE, args.host, args.port, role=ROLE)
     store = None if args.sans_etat else Store(args.etat, timedelta(hours=args.etat_max_h))

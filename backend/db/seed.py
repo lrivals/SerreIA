@@ -19,6 +19,7 @@ from pathlib import Path
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from common import journaux
 from edge.controller.config import DEFAULT_CONFIG, Greenhouse, ZoneCfg, load_greenhouse
 
 from .models import (
@@ -243,7 +244,7 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--db", help="URL SQLAlchemy (défaut : $SERREIA_DB ou le compose)")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    journaux.configurer(texte="%(asctime)s %(levelname)s %(message)s")
     engine = make_engine(args.db)
     init_db(engine)
     gh = load_greenhouse(args.config)

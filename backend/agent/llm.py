@@ -7,6 +7,10 @@ included) and sent back unchanged at the next call.
 
 Any failure of the API (no key, network, quota, overload) raises `AgentIndisponible`: the
 greenhouse does not depend on it (docs/11 §1), only the Agent tab is degraded.
+
+The identifier of every API request (`request-id` header, `req_…`, what the support of
+Anthropic asks for) goes with the `Turn`, or with the `AgentIndisponible` of an API error,
+into `agent_journal.request_id` (docs/18 A5); None with the fakes of the tests.
 """
 
 from collections.abc import Generator, Iterable
@@ -16,7 +20,12 @@ from .config import AgentConfig
 
 
 class AgentIndisponible(RuntimeError):
-    """The LLM cannot be reached; nothing else is affected."""
+    """The LLM cannot be reached; nothing else is affected. `request_id`: of the request the
+    API refused, when it answered."""
+
+    def __init__(self, message: str, request_id: str | None = None):
+        super().__init__(message)
+        self.request_id = request_id
 
 
 @dataclass
@@ -26,6 +35,7 @@ class Turn:
     usage: dict = field(default_factory=dict)  # input/output/cache_read/cache_creation
     modele: str = ""
     illisibles: frozenset[str] = frozenset()  # tool_use ids whose input was not JSON
+    request_id: str | None = None  # of the API request (`req_…`), None for a fake
 
     @property
     def tool_uses(self) -> list[dict]:
@@ -37,6 +47,20 @@ class Turn:
 
 
 TurnGen = Generator[str, None, Turn]
+
+
+def request_id(*sources) -> str | None:
+    """First identifier of API request found: `_request_id` of a response of the SDK,
+    `request_id` of a stream (its `request-id` header) or of an `APIStatusError`."""
+    for src in sources:
+        for attr in ("_request_id", "request_id"):
+            try:
+                rid = getattr(src, attr, None)
+            except Exception:  # a stream without response yet
+                rid = None
+            if isinstance(rid, str) and rid:
+                return rid
+    return None
 
 
 def _usage(u) -> dict:
@@ -91,17 +115,20 @@ class ClaudeLLM:
         except ValueError as e:  # tool input that is not JSON at all
             return self._unreadable(stream, e)
         except a.AuthenticationError as e:
-            raise AgentIndisponible(f"clé API refusée ({e.status_code})") from e
+            raise AgentIndisponible(f"clé API refusée ({e.status_code})", request_id(e)) from e
         except a.RateLimitError as e:
-            raise AgentIndisponible("quota de l'API atteint, réessayer plus tard") from e
+            raise AgentIndisponible(
+                "quota de l'API atteint, réessayer plus tard", request_id(e)
+            ) from e
         except a.APIStatusError as e:
-            raise AgentIndisponible(f"erreur de l'API ({e.status_code})") from e
+            raise AgentIndisponible(f"erreur de l'API ({e.status_code})", request_id(e)) from e
         except a.APIConnectionError as e:
             raise AgentIndisponible("API injoignable (réseau)") from e
         except (a.AnthropicError, TypeError) as e:  # TypeError: no credentials found
             raise AgentIndisponible(str(e).splitlines()[0]) from e
         content = [b.model_dump(mode="json", exclude_none=True) for b in final.content]
-        return Turn(content, final.stop_reason or "end_turn", _usage(final.usage), final.model)
+        return Turn(content, final.stop_reason or "end_turn", _usage(final.usage), final.model,
+                    request_id=request_id(final, stream))  # fmt: skip
 
     @staticmethod
     def _unreadable(stream, error: ValueError) -> Turn:
@@ -120,7 +147,8 @@ class ClaudeLLM:
             raise AgentIndisponible("réponse du modèle illisible") from error
         content[-1]["input"] = {}
         bad = frozenset({content[-1]["id"]})
-        return Turn(content, "tool_use", _usage(snapshot.usage), snapshot.model, bad)
+        return Turn(content, "tool_use", _usage(snapshot.usage), snapshot.model, bad,
+                    request_id(stream))  # fmt: skip
 
 
 class ScriptedLLM:
