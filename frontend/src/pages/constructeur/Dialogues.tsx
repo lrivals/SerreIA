@@ -10,15 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, Select } from "@/components/ui/input";
 import { MODES_CULTURE } from "@/lib/format";
+import { emplacementSchema, planteSchema, zoneSchema } from "@/lib/formulaires";
 
-const planteSchema = z.object({
-  espece: z.string().min(1, "espèce requise").max(64),
-  variete: z.string().max(128).optional(),
-  recette_id: z.string().optional(),
-  stade: z.string().min(1, "stade requis").max(16),
-  date_plantation: z.string().optional(),
-  prioritaire: z.boolean(),
-});
 type PlanteForm = z.infer<typeof planteSchema>;
 
 const STADES = ["semis", "croissance", "floraison", "fructification"];
@@ -114,13 +107,6 @@ export function NouvellePlante({
   );
 }
 
-const emplacementSchema = z.object({
-  code: z.string().regex(/^[A-Za-z0-9]{1,12}$/, "lettres et chiffres, ex. B3"),
-  mode_culture: z.enum(MODES_CULTURE),
-  contenant_type: z.string().max(32).optional(),
-  volume_l: z.union([z.coerce.number().positive("volume > 0"), z.literal("")]).optional(),
-  materiau: z.string().max(32).optional(),
-});
 type EmplacementForm = z.input<typeof emplacementSchema>;
 
 export function NouvelEmplacement({
@@ -215,11 +201,6 @@ export function NouvelEmplacement({
     </Dialog>
   );
 }
-
-const zoneSchema = z.object({
-  nom: z.string().max(128),
-  jour_debut: z.string().regex(/^\d{2}:\d{2}$/, "HH:MM"),
-});
 
 export function NouvelleZone({
   disposition,
