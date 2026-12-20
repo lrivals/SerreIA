@@ -9,7 +9,9 @@ asks whether to log in), the login and the logout.
 The session tokens are signed (HMAC-SHA256 of the user and the expiry), with a key derived
 from a secret kept on disk (`secret`, generated at the first start, mode 600) and from the
 password: they survive a restart of the API, expire after `TOKEN_TTL`, and changing the
-password logs everyone out. The logout revokes the token in memory until its expiry.
+password logs everyone out. The logout revokes the token until its expiry; with a secret on
+disk, the revocations are kept next to it (`ui_revoques.json`, mode 600, SHA-256 of the
+tokens only, expired ones purged) so that a restart does not bring a logged out token back.
 
 `POST /api/images` (the camera_service uploader of the Pi) takes its own token,
 `SERREIA_UPLOAD_TOKEN`, when it is set; otherwise it follows the rule of the other writes.
@@ -44,6 +46,7 @@ log = logging.getLogger(__name__)
 TOKEN_TTL = timedelta(days=7)
 LOGIN_MAX, LOGIN_WINDOW_S = 5, 60.0  # failures per IP in the sliding window
 UPLOAD = "/api/images"
+REVOKED_FILE = "ui_revoques.json"  # next to the signing secret
 # Open without a token: whether the authentication is required, the login, the logout.
 OPEN = ("/api/auth", "/api/auth/login", "/api/auth/logout")
 
@@ -56,6 +59,38 @@ def _b64(data: bytes) -> str:
 
 def _unb64(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _digest(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _read_revocations(path: Path | None) -> dict[str, int]:
+    if path is None:
+        return {}
+    try:
+        data = json.loads(path.read_text())
+        return {str(d): int(exp) for d, exp in data.items()}
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, TypeError, AttributeError) as e:
+        log.error("révocations illisibles (%s) : %s, ignorées", path, e)
+        return {}
+
+
+def _write_revocations(path: Path, revoked: dict[str, int]) -> None:
+    """Atomic (temporary file then os.replace), mode 600. A failure is logged: the revocation
+    still holds in memory until the next restart."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(revoked, f)
+        os.replace(tmp, path)
+    except OSError as e:
+        log.error("révocations non enregistrées (%s) : %s", path, e)
+        tmp.unlink(missing_ok=True)
 
 
 def load_secret(path: Path) -> bytes:
@@ -82,7 +117,7 @@ class Auth:
     secret: Path | None = None  # signing secret on disk; None: random, lost at restart
     upload_token: str | None = None  # SERREIA_UPLOAD_TOKEN of the Pi
     monotonic: Callable[[], float] = time.monotonic  # clock of the login rate limit
-    revoked: dict[str, datetime] = field(default_factory=dict)  # token → its expiry
+    _revoked: dict[str, int] | None = field(default=None, repr=False)  # SHA-256 → expiry (s)
     failures: dict[str, deque] = field(default_factory=dict)  # IP → times of the failures
     _key: bytes | None = field(default=None, repr=False)
 
@@ -140,18 +175,34 @@ class Auth:
                                 headers={"Retry-After": str(wait)})  # fmt: skip
 
     def user(self, token: str | None, now: datetime) -> str | None:
-        if not token or token in self.revoked:
+        if not token or _digest(token) in self.revoked:
             return None
         entry = self._verify(token)
         if entry is None or entry[1] <= now:
             return None
         return entry[0]
 
+    @property
+    def revocations_path(self) -> Path | None:
+        return self.secret.with_name(REVOKED_FILE) if self.secret else None
+
+    @property
+    def revoked(self) -> dict[str, int]:
+        """SHA-256 of the revoked tokens → their expiry (epoch s), read once from disk."""
+        if self._revoked is None:
+            self._revoked = _read_revocations(self.revocations_path)
+        return self._revoked
+
     def revoke(self, token: str, now: datetime) -> None:
-        self.revoked = {t: exp for t, exp in self.revoked.items() if exp > now}  # purge
         entry = self._verify(token)
-        if entry is not None and entry[1] > now:
-            self.revoked[token] = entry[1]
+        if entry is None or entry[1] <= now:
+            return
+        t = now.timestamp()
+        kept = {d: exp for d, exp in self.revoked.items() if exp > t}  # purge
+        kept[_digest(token)] = int(entry[1].timestamp())
+        self._revoked = kept
+        if self.revocations_path:
+            _write_revocations(self.revocations_path, kept)
 
     def upload_ok(self, token: str | None) -> bool:
         return bool(token) and hmac.compare_digest(token.encode(), self.upload_token.encode())
