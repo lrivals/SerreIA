@@ -30,6 +30,8 @@ COLUMNS = (
     ("rappel anormal (PlantDoc)", "test_xdomain", "sante/recall_anormal"),
     ("F1 sante (PlantDoc)", "test_xdomain", "sante/f1_macro"),
     ("AUROC sante (PlantDoc)", "test_xdomain", "sante/auroc"),
+    ("spécificité au seuil val_xdomain (PlantDoc)", "test_xdomain", "sante/specificite_seuil"),
+    ("rappel au seuil val_xdomain (PlantDoc)", "test_xdomain", "sante/recall_seuil"),
     ("F1 classe (PlantDoc)", "test_xdomain", "classe/f1_macro"),
     ("top-3 classe (PlantDoc)", "test_xdomain", "classe/top3"),
     ("ECE sante (PlantDoc)", "test_xdomain", "sante/ece"),
@@ -38,6 +40,13 @@ COLUMNS = (
 CRITERIA = (
     ("F1 sante in-domain ≥ 0,97", "test", "sante/f1_macro", 0.97),
     ("rappel « anormal » PlantDoc ≥ 0,80", "test_xdomain", "sante/recall_anormal", 0.80),
+    # docs/18 V2: the recall alone rewards an "anormal" bias (docs/14 §5).
+    (
+        "spécificité PlantDoc ≥ 0,85 au seuil réglé sur val_xdomain",
+        "test_xdomain",
+        "sante/specificite_seuil",
+        0.85,
+    ),
 )
 # Metric that decides whether an ablation is kept (docs/18 V3): threshold-free and out of
 # domain, the in-domain test being saturated (docs/14 §1). (label, split, metric)

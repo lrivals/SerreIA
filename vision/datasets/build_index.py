@@ -17,7 +17,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 from PIL import Image
-from sklearn.model_selection import StratifiedGroupKFold
+from sklearn.model_selection import GroupShuffleSplit, StratifiedGroupKFold
 from tqdm import tqdm
 
 from vision.datasets.near_duplicates import group_near_duplicates
@@ -37,6 +37,7 @@ SEED = 42
 HASH_DTYPES = {"width": "int32", "height": "int32", "phash": "uint64", "dhash": "uint64"}
 HASH_COLS = list(HASH_DTYPES)
 LARGE_GROUP = 200  # above this, near-duplicate chaining is suspicious
+VAL_XDOMAIN_FRAC = 0.1  # PlantDoc TRAIN scenes in val_xdomain without data/yolo (docs/18 V2)
 
 
 @dataclass(frozen=True)
@@ -164,12 +165,38 @@ def compute_hashes(
     return done[["path", *HASH_COLS]], rejects
 
 
-def assign_splits(df: pd.DataFrame) -> pd.Series:
+def plantdoc_scene(path: str) -> str:
+    """Scene of a PlantDoc crop `plantdoc/crops/<split>/<label>/<stem>_<i>.jpg`: the stem of
+    its VOC file (vision.datasets.prepare.extract_crops)."""
+    return Path(path).stem.rsplit("_", 1)[0]
+
+
+def yolo_val_scenes(data_dir: Path) -> set[str] | None:
+    """Scenes of the PlantDoc TRAIN images that build_yolo_dataset put in `val`: the tuning set
+    of the decision rule and of the temperature (docs/15 §4). None without data/yolo."""
+    from vision.datasets.prepare import _safe_name
+    from vision.labeling.build_yolo_dataset import MANIFEST, OUT_NAME
+
+    path = data_dir / OUT_NAME / MANIFEST
+    if not path.exists():
+        return None
+    m = pd.read_parquet(path, columns=["path", "source", "orig", "split"])
+    m = m[(m["source"] == "plantdoc") & (m["orig"] == "train") & (m["split"] == "val")]
+    return {_safe_name(Path(p).stem) for p in m["path"]}
+
+
+def assign_splits(df: pd.DataFrame, val_scenes: set[str] | None = None) -> pd.Series:
     """PlantVillage / CCMT: 80 / 10 / 10 grouped folds; greenhouse crops: the split of their
-    folder, frozen by serre_loop (camera/day groups); PlantDoc crops: test_xdomain."""
+    folder, frozen by serre_loop (camera/day groups); PlantDoc crops: test_xdomain, except
+    the crops of PlantDoc TRAIN scenes in val_scenes -> val_xdomain (docs/18 V2).
+
+    Without val_scenes, VAL_XDOMAIN_FRAC of the PlantDoc TRAIN scenes, grouped by scene. A
+    near-duplicate group never straddles val_xdomain and test_xdomain: it stays in test.
+    """
     split = pd.Series("test_xdomain", index=df.index, dtype=object)
     serre = df["source"] == "serre"
     split.loc[serre] = df.loc[serre, "path"].str.split("/").str[2]
+    _assign_val_xdomain(df, split, val_scenes)
     labo = df.index[df["source"].isin(["plantvillage", "ccmt"])]
     if not len(labo):
         return split
@@ -186,6 +213,25 @@ def assign_splits(df: pd.DataFrame) -> pd.Series:
     return split
 
 
+def _assign_val_xdomain(df: pd.DataFrame, split: pd.Series, val_scenes: set[str] | None) -> None:
+    plantdoc = df["source"] == "plantdoc"
+    train = df.index[plantdoc & (df["path"].str.split("/").str[2] == "train")]
+    if not len(train):
+        return
+    scenes = df.loc[train, "path"].map(plantdoc_scene)
+    if val_scenes is None:
+        gss = GroupShuffleSplit(n_splits=1, test_size=VAL_XDOMAIN_FRAC, random_state=SEED)
+        _, va = next(gss.split(train, groups=scenes))
+        val = train[va]
+    else:
+        val = train[scenes.isin(val_scenes).to_numpy()]
+    split.loc[val] = "val_xdomain"
+    if "groupe" in df:  # near-duplicates of a test_xdomain crop leave the tuning set
+        pd_groups = df.loc[plantdoc, "groupe"]
+        in_test = set(pd_groups[split[plantdoc] == "test_xdomain"])
+        split.loc[val[df.loc[val, "groupe"].isin(in_test).to_numpy()]] = "test_xdomain"
+
+
 def build_index(data_dir: Path, workers: int, use_cache: bool) -> tuple[pd.DataFrame, dict]:
     taxo = load_taxonomy()
     df = collect(data_dir, taxo)
@@ -198,9 +244,16 @@ def build_index(data_dir: Path, workers: int, use_cache: bool) -> tuple[pd.DataF
     labo_groups = set(df.loc[df["source"] != "plantdoc", "groupe"])
     leaks = (df["source"] == "plantdoc") & df["groupe"].isin(labo_groups)
     for p in df.loc[leaks, "path"]:
-        rejects[p] = "quasi-doublon d'une image PlantVillage/CCMT (exclu de test_xdomain)"
+        rejects[p] = "quasi-doublon d'une image PlantVillage/CCMT (exclu de PlantDoc)"
     df = df[~leaks].reset_index(drop=True)
-    df["split"] = assign_splits(df)
+    val_scenes = yolo_val_scenes(data_dir)
+    if val_scenes is None:
+        log.warning(
+            "data/yolo absent : val_xdomain tiré au hasard (%.0f %% des scènes PlantDoc TRAIN), "
+            "différent du jeu de réglage de la règle de décision (docs/15 §4)",
+            100 * VAL_XDOMAIN_FRAC,
+        )
+    df["split"] = assign_splits(df, val_scenes)
 
     cols = ["path", "source", "espece", "etat", "classe", "sante", "ambigu"]
     cols += [*HASH_COLS, "groupe", "split", "mask_path"]
@@ -212,6 +265,7 @@ def build_index(data_dir: Path, workers: int, use_cache: bool) -> tuple[pd.DataF
         "max_hamming": MAX_HAMMING,
         "max_hamming_confirm": MAX_HAMMING_CONFIRM,
         "seed": SEED,
+        "val_xdomain": "scenes_val_yolo" if val_scenes is not None else "tirage_scenes",
     }
     return df, {"meta": meta, "rejects": rejects}
 

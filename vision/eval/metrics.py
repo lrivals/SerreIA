@@ -1,5 +1,6 @@
 """Classifier metrics shared by training (val) and evaluation (docs/03 §4)."""
 
+import math
 from collections.abc import Collection
 from dataclasses import dataclass
 
@@ -19,6 +20,8 @@ from vision.datasets.batch_augment import BatchAugment
 from vision.datasets.dataset import HEADS, IGNORE_INDEX, LabelSpace
 
 ANORMAL = 1  # index of "anormal" in LabelSpace.sante
+# Specificity required of the sante head (docs/18 V2, docs/15 §2: false alarms < 15 %).
+SPEC_MIN = 0.85
 
 
 @dataclass
@@ -74,19 +77,50 @@ def top_k_accuracy(probs: np.ndarray, target: np.ndarray, k: int) -> float:
     return float((top == target[:, None]).any(1).mean())
 
 
+def threshold_at_specificity(
+    p_anormal: np.ndarray, y: np.ndarray, spec_min: float = SPEC_MIN
+) -> float:
+    """Lowest threshold s on p_anormal (anormal when p >= s) whose specificity on the healthy
+    rows of y is >= spec_min: the highest recall under that constraint. nan without a
+    healthy row."""
+    sain = np.sort(np.asarray(p_anormal, float)[np.asarray(y) != ANORMAL])
+    if not len(sain):
+        return float("nan")
+    k = math.ceil(spec_min * len(sain) - 1e-9)  # healthy rows that must stay under s
+    return 0.0 if k == 0 else float(np.nextafter(sain[k - 1], np.inf))
+
+
+def rates_at(p_anormal: np.ndarray, y: np.ndarray, seuil: float) -> dict[str, float]:
+    """Recall of anormal and specificity when anormal means p_anormal >= seuil."""
+    y = np.asarray(y)
+    pred = np.asarray(p_anormal) >= seuil
+    ab, sain = y == ANORMAL, y != ANORMAL
+    return {
+        "recall": float(pred[ab].mean()) if ab.any() else float("nan"),
+        "specificite": float((~pred[sain]).mean()) if sain.any() else float("nan"),
+    }
+
+
 def sante_metrics(p: Predictions) -> dict[str, float]:
     y = p.target("sante")
     probs = p.probs("sante")
     pred = probs.argmax(1)
+    both = len(np.unique(y)) == 2
     out = {
         "sante/recall_anormal": recall_score(y, pred, pos_label=ANORMAL, zero_division=0),
+        "sante/specificite": rates_at(probs[:, ANORMAL], y, 0.5)["specificite"],
         "sante/precision_anormal": precision_score(y, pred, pos_label=ANORMAL, zero_division=0),
         "sante/f1_anormal": f1_score(y, pred, pos_label=ANORMAL, zero_division=0),
         "sante/f1_macro": f1_score(y, pred, average="macro", labels=[0, 1], zero_division=0),
         "sante/ece": expected_calibration_error(probs, y),
     }
-    out["sante/auroc"] = (
-        roc_auc_score(y, probs[:, ANORMAL]) if len(np.unique(y)) == 2 else float("nan")
+    out["sante/auroc"] = roc_auc_score(y, probs[:, ANORMAL]) if both else float("nan")
+    # Best recall at the required specificity, threshold set on these rows: the checkpoint
+    # selection metric on val_xdomain (docs/18 V2). Not a test measure (optimistic).
+    out["sante/rappel_spec85"] = (
+        rates_at(probs[:, ANORMAL], y, threshold_at_specificity(probs[:, ANORMAL], y))["recall"]
+        if both
+        else float("nan")
     )
     return {k: float(v) for k, v in out.items()}
 

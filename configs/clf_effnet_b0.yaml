@@ -44,7 +44,10 @@ train:
   warmup_epochs: 1
   batch_size: 64
   amp: true                       # fp16 sur CUDA, ignoré sur CPU
-  select_metric: sante/f1_macro   # sélection du meilleur checkpoint (val)
+  # Meilleur checkpoint : rappel « anormal » à spécificité 0,85 sur val_xdomain (crops des
+  # scènes PlantDoc TRAIN du jeu de réglage, docs/18 V2) ; val si l'index n'en a pas.
+  select_split: val_xdomain
+  select_metric: sante/rappel_spec85
 
 mlflow:
   tracking_uri: mlruns/mlflow.db   # SQLite local, artefacts dans mlruns/artifacts/

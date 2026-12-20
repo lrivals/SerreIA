@@ -3,6 +3,10 @@
 python -m vision.train.train_classifier --config configs/clf_effnet_b0.yaml [--set train.epochs=5]
 Several seeds (docs/18 V3), one run each: --seeds 42 43 44 (or a `seeds:` list in the config)
 Smoke test: --subset 512 --limit-batches 5 --device cpu
+
+Each epoch is evaluated on val (in domain) and on val_xdomain (PlantDoc TRAIN crops, out of
+domain); the best checkpoint is chosen on `train.select_split` / `train.select_metric`
+(docs/18 V2: recall of anormal at 0.85 specificity on val_xdomain).
 """
 
 import argparse
@@ -38,6 +42,20 @@ from vision.train.config import ROOT, apply_overrides, flatten, load_config, res
 log = logging.getLogger(__name__)
 
 RUNS_DIR = ROOT / "runs"
+XDOMAIN = "val_xdomain"  # out of domain tuning split (docs/18 V2)
+
+
+def selection(cfg: dict, has_xdomain: bool) -> tuple[str, str]:
+    """(split, metric) choosing the best checkpoint: `train.select_split` (default val), back
+    to val with a warning when the index has no val_xdomain (built before docs/18 V2)."""
+    t = cfg["train"]
+    split = t.get("select_split", "val")
+    if split not in ("val", XDOMAIN):
+        raise ValueError(f"train.select_split inconnu : {split!r} (val ou {XDOMAIN})")
+    if split == XDOMAIN and not has_xdomain:
+        log.warning("index sans %s (à reconstruire, docs/18 V2) : sélection sur val", XDOMAIN)
+        split = "val"
+    return split, t["select_metric"]
 
 
 def seed_everything(seed: int) -> None:
@@ -227,14 +245,22 @@ def run(
     index_path = resolve(cfg["data"]["index"])
     df = load_index(index_path, ["train", "val"], cfg["data"]["sources"])
     train_df, val_df = (df[df["split"] == s].reset_index(drop=True) for s in ("train", "val"))
+    xd_df = load_index(index_path, [XDOMAIN])  # PlantDoc: never a training source
     if subset:
         train_df = stratified_subset(train_df, subset, cfg["seed"])
         val_df = stratified_subset(val_df, max(subset // 4, 1), cfg["seed"])
-    log.info("train %d images, val %d images", len(train_df), len(val_df))
+        if len(xd_df):
+            xd_df = stratified_subset(xd_df, max(subset // 4, 1), cfg["seed"])
+    log.info(
+        "train %d images, val %d images, %s %d images",
+        len(train_df), len(val_df), XDOMAIN, len(xd_df),
+    )  # fmt: skip
 
     bg_paster = make_bg_paster(cfg, train_df)
     train_loader = make_loader(train_df, labels, cfg, train=True, bg_paster=bg_paster)
-    val_loader = make_loader(val_df, labels, cfg, train=False)
+    eval_loaders = {"val": make_loader(val_df, labels, cfg, train=False)}
+    if len(xd_df):
+        eval_loaders[XDOMAIN] = make_loader(xd_df, labels, cfg, train=False)
 
     # Per-pixel augmentations and normalization by batch on the device (docs/03 §3.1).
     augment = BatchAugment(cfg["augment"]["level"], cfg["augment"].get("grey_card", 0.3)).to(device)
@@ -262,6 +288,7 @@ def run(
                 "git_commit": git_commit(),
                 "n_train": len(train_df),
                 "n_val": len(val_df),
+                "n_val_xdomain": len(xd_df),
                 "subset": subset,
                 "limit_batches": limit_batches,
                 "device": str(device),
@@ -272,7 +299,9 @@ def run(
         )
         mlflow.log_dict(cfg, "config.yaml")
 
-        select = t["select_metric"]
+        select_split, select = selection(cfg, XDOMAIN in eval_loaders)
+        mlflow.log_param("select_split_effective", select_split)
+        key = f"{select_split}/{select}"
         best = -math.inf
         for epoch in range(t["epochs"]):
             frozen = epoch < t["freeze_epochs"]
@@ -289,30 +318,37 @@ def run(
                 amp_dtype,
                 limit_batches,
             )
-            preds = collect_predictions(model, val_loader, device, limit_batches)
-            metrics = {f"val/{k}": v for k, v in compute_metrics(preds, labels).items()}
-            metrics.update(losses)
+            metrics = dict(losses)
+            for name, loader in eval_loaders.items():
+                preds = collect_predictions(model, loader, device, limit_batches)
+                metrics.update(
+                    {f"{name}/{k}": v for k, v in compute_metrics(preds, labels).items()}
+                )
             metrics["lr/head"] = opt.param_groups[2]["lr"]
             mlflow.log_metrics(metrics, step=epoch)
-            score = metrics[f"val/{select}"]
+            score = metrics.get(key, float("nan"))
             log.info(
-                "epoch %d%s  loss %.3f  val %s %.4f  classe f1 %.4f",
+                "epoch %d%s  loss %.3f  %s %.4f  val classe f1 %.4f",
                 epoch,
                 " (backbone gelé)" if frozen else "",
                 losses.get("loss/total", float("nan")),
-                select,
+                key,
                 score,
                 metrics.get("val/classe/f1_macro", float("nan")),
             )
-            if score > best:
+            if score > best:  # a nan score never wins
                 best = score
                 save_checkpoint(
                     run_dir / "best.pt", model, cfg, labels, epoch=epoch, metrics=metrics
                 )
         save_checkpoint(run_dir / "last.pt", model, cfg, labels, epoch=t["epochs"] - 1)
-        mlflow.log_metric(f"best_val/{select}", best)
+        if not (run_dir / "best.pt").exists():  # score nan at every epoch
+            log.warning("%s jamais défini : best.pt = dernière epoch", key)
+            save_checkpoint(run_dir / "best.pt", model, cfg, labels, epoch=t["epochs"] - 1)
+        if math.isfinite(best):
+            mlflow.log_metric(f"best_{key}", best)
         mlflow.log_artifact(str(run_dir / "best.pt"), "checkpoints")
-    log.info("run %s, meilleur %s = %.4f -> %s", active.info.run_id, select, best, run_dir)
+    log.info("run %s, meilleur %s = %.4f -> %s", active.info.run_id, key, best, run_dir)
     return run_dir
 
 

@@ -47,10 +47,10 @@ HASH_PARAMS = ("index_sha256", "data_sha256", "git_commit")
 MAIN_METRICS = tuple(
     re.compile(p)
     for p in (
-        r"best_val/.+",
+        r"best_val(_xdomain)?/.+",
         r"(val|test)(_plantdoc)?/(mAP50|mAP50-95|precision|recall)",
         r"test(_xdomain)?/all/(sante|classe)/f1_macro",
-        r"test_xdomain/all/sante/(recall_anormal|auroc)",
+        r"test_xdomain/all/sante/(recall_anormal|auroc|specificite_seuil|recall_seuil)",
     )
 )
 
