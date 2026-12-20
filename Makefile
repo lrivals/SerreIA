@@ -70,15 +70,23 @@ mlflow:
 # Harvest on the PC of the outputs copied to the Drive by the Colab notebooks
 # (drive_data.sync_all, PeriodicSync; docs/data-drive.md): summaries, logs, tables and
 # figures, without weights or checkpoints. `make harvest-all` also takes the checkpoints.
+# Both end with `make runs-report`.
 RUNS_REMOTE ?= gdrive:SerreIA/runs
 OUTPUTS := runs reports mlruns/colab
 
 harvest:
 	for d in $(OUTPUTS); do rclone copy $(RUNS_REMOTE)/$$d $$d --include '*.json' \
 		--include '*.csv' --include '*.md' --include '*.png' --include '*.txt' --include '*.db'; done
+	$(MAKE) runs-report
 
 harvest-all:
 	for d in $(OUTPUTS); do rclone copy $(RUNS_REMOTE)/$$d $$d --progress; done
+	$(MAKE) runs-report
+
+# reports/runs.md: every MLflow run of mlruns/mlflow.db (PC) and mlruns/colab/mlflow.db
+# (Colab), with its key parameters and main metrics (docs/18 V8). Read-only on the bases.
+runs-report:
+	$(PY) -m tools.runs_report
 
 # Printed parts (docs/20): STEP + STL of every part in hardware/build/; one part:
 # make hardware PIECES=clip_bache. FreeCAD: apt (freecadcmd) or snap (freecad.cmd, whose /tmp
@@ -240,4 +248,4 @@ api-historique:
 sim-live:
 	$(PY) -m sim --avec-controleur
 
-.PHONY: artefacts setup check-env cuda-torch test ci test-pg firmware firmware-tables lint pre-commit mlflow harvest harvest-all notebooks serre-selection serre-import serre-dataset stack-up stack-down db-init db-migrate db-revision db-check ingest api api-sim front-install front-dev front-build front-test openapi e2e agent-eval arbre config-export sim-demo sim-live scenario scenario-figer api-historique hardware etiquettes
+.PHONY: artefacts setup check-env cuda-torch test ci test-pg firmware firmware-tables lint pre-commit mlflow harvest harvest-all runs-report notebooks serre-selection serre-import serre-dataset stack-up stack-down db-init db-migrate db-revision db-check ingest api api-sim front-install front-dev front-build front-test openapi e2e agent-eval arbre config-export sim-demo sim-live scenario scenario-figer api-historique hardware etiquettes

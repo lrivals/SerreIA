@@ -1,6 +1,7 @@
 """Train the multi-head classifier (docs/03-classifieur.md §2), tracked in MLflow.
 
 python -m vision.train.train_classifier --config configs/clf_effnet_b0.yaml [--set train.epochs=5]
+Several seeds (docs/18 V3), one run each: --seeds 42 43 44 (or a `seeds:` list in the config)
 Smoke test: --subset 512 --limit-batches 5 --device cpu
 """
 
@@ -45,6 +46,14 @@ def seed_everything(seed: int) -> None:
     torch.manual_seed(seed)
 
 
+def seed_configs(cfg: dict, seeds: list[int] | None = None) -> list[dict]:
+    """One config per seed (docs/18 V3): `seeds` argument, else the config's `seeds:` list,
+    else its single `seed`. Each copy has `seed` set and no `seeds` list."""
+    seeds = seeds or cfg.get("seeds") or [cfg["seed"]]
+    base = {k: v for k, v in cfg.items() if k != "seeds"}
+    return [{**base, "seed": int(s)} for s in dict.fromkeys(seeds)]
+
+
 def _worker_init(worker_id: int) -> None:
     seed = torch.initial_seed() % 2**32
     random.seed(seed)
@@ -84,12 +93,13 @@ def make_loader(
 
 
 def make_bg_paster(cfg: dict, df: pd.DataFrame) -> BackgroundPaster | None:
+    """None when the config disables it, or when `dir` has no image (warning, docs/18 V1)."""
     bg = cfg["augment"]["background"]
     if not bg["enabled"]:
         return None
     data_dir = resolve(cfg["data"]["data_dir"])
     masked = [data_dir / p for p in df["mask_path"].dropna()]
-    return BackgroundPaster(
+    paster = BackgroundPaster(
         resolve(bg["dir"]),
         extra_leaf_pool=masked,
         p=bg["p"],
@@ -98,6 +108,7 @@ def make_bg_paster(cfg: dict, df: pd.DataFrame) -> BackgroundPaster | None:
         feather=bg["feather"],
         harmonize=bg["harmonize"],
     )
+    return paster if paster.enabled else None
 
 
 class MultiHeadLoss(nn.Module):
@@ -221,9 +232,8 @@ def run(
         val_df = stratified_subset(val_df, max(subset // 4, 1), cfg["seed"])
     log.info("train %d images, val %d images", len(train_df), len(val_df))
 
-    train_loader = make_loader(
-        train_df, labels, cfg, train=True, bg_paster=make_bg_paster(cfg, train_df)
-    )
+    bg_paster = make_bg_paster(cfg, train_df)
+    train_loader = make_loader(train_df, labels, cfg, train=True, bg_paster=bg_paster)
     val_loader = make_loader(val_df, labels, cfg, train=False)
 
     # Per-pixel augmentations and normalization by batch on the device (docs/03 §3.1).
@@ -255,6 +265,9 @@ def run(
                 "subset": subset,
                 "limit_batches": limit_batches,
                 "device": str(device),
+                # False when background.enabled is true but `dir` is empty (docs/18 V1):
+                # such a run is not a background ablation (docs/14 §4.2).
+                "background_effective": bg_paster is not None,
             }
         )
         mlflow.log_dict(cfg, "config.yaml")
@@ -310,11 +323,17 @@ def main() -> None:
     parser.add_argument("--device", default=None)
     parser.add_argument("--subset", type=int, default=0, help="nb d'images train (smoke test)")
     parser.add_argument("--limit-batches", type=int, default=0, help="batches max par epoch")
+    parser.add_argument("--seeds", type=int, nargs="+", help="un run par graine (docs/18 V3)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
     cfg = apply_overrides(load_config(args.config), args.set)
-    run(cfg, pick_device(args.device), args.subset, args.limit_batches)
+    device = pick_device(args.device)
+    run_dirs = [
+        run(c, device, args.subset, args.limit_batches) for c in seed_configs(cfg, args.seeds)
+    ]
+    if len(run_dirs) > 1:  # to list under the ablation's name in reports/ablations.json
+        log.info("runs : %s", " ".join(d.name for d in run_dirs))
 
 
 if __name__ == "__main__":

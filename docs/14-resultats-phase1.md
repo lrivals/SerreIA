@@ -163,6 +163,9 @@ ne mesurent pas ce qui compte :
    et après. Essayer `label_smoothing` 0,05 ou 0.
 5. **Plusieurs seeds** (3) pour B et pour la variante retenue, ou à défaut un intervalle de
    confiance bootstrap sur PlantDoc dans `cross_domain_eval.py`. Afficher « moyenne ± écart ».
+   *Outillé ([18 V3](18-ameliorations-logicielles.md), [03 §4](03-classifieur.md)) :
+   `train_classifier --seeds`, plusieurs runs par ablation dans `reports/ablations.json`, IC
+   bootstrap et décision « retenue » dans `ablation_report.py`. Reste à lancer les graines.*
 6. **Sélection du checkpoint hors domaine** : `val sante/f1_macro` est saturé. Sélectionner
    sur un petit jeu « terrain » distinct de `test_xdomain` (une fraction de PlantDoc mise de côté,
    ou `val` CCMT seul), ou simplement réduire à ~15 epochs.
