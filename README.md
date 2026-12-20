@@ -183,7 +183,8 @@ Notebooks (`notebooks/`, ouvrables dans Colab via leur badge) :
 ```bash
 tools/get_datasets.sh check                            # état des jeux (data/ ↔ Google Drive)
 tools/get_datasets.sh pull plantvillage                # récupérer un jeu depuis le Drive
-make harvest                                           # rapatrier les sorties Colab (runs/, reports/, mlruns/colab/)
+make harvest                                           # rapatrier les sorties Colab (runs/, reports/, mlruns/colab/), puis reports/runs.md
+make runs-report                                       # reports/runs.md : runs MLflow (PC et Colab), config, métriques
 make notebooks                                         # régénérer notebooks/ (efface les sorties enregistrées)
 ```
 
