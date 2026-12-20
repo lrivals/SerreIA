@@ -1,7 +1,7 @@
 """Deployment by artefact (docs/18 O4): the release wheel really built and its contents,
-`edge/install_release.sh` in a temporary prefix with fake `uv`, `systemctl` and `mosquitto_sub`
-(checksums, atomic switch, automatic and manual rollback), and the paths of an installed release
-(common.paths)."""
+`edge/install_release.sh` in a temporary prefix with fake `uv`, `systemctl`, `mosquitto_sub` and
+`curl` for `/healthz` (checksums, atomic switch, health check as in edge/deploy.sh, automatic and
+manual rollback), and the paths of an installed release (common.paths)."""
 
 import hashlib
 import io
@@ -32,6 +32,8 @@ DATA = [
     "edge/controller/recettes.yaml",
     "edge/install_release.sh",
     "edge/systemd/release/serreia-controller.conf",
+    "edge/systemd/release/serreia-api.conf",
+    "edge/systemd/serreia-api.service",
     "backend/agent/regles.yaml",
     "backend/db/migrations/env.py",
     "backend/db/migrations/script.py.mako",
@@ -157,8 +159,15 @@ ETAT = '"$(cat "$SERREIA_PREFIX/current/etat")"'
 FAKES = {
     "sudo": 'exec "$@"',
     "systemctl": f'echo "systemctl $*" >>"$JOURNAL"\n[ "$1" != is-active ] || [ {ETAT} != plante ]',
-    "mosquitto_sub": f"[ {ETAT} = muet ] && echo offline || echo online",
+    "mosquitto_sub": 'echo "mosquitto_sub $*" >>"$JOURNAL"\n'
+    f"[ {ETAT} = muet ] && echo offline || echo online",
 }
+# `curl` on /healthz answers from `etat` (api_ko: in error); downloads go to the real curl.
+FAKE_CURL = f"""case "$*" in
+  *healthz*) echo "curl $*" >>"$JOURNAL"; [ {ETAT} != api_ko ] ;;
+  *) exec "$REAL_CURL" "$@" ;;
+esac"""
+AVEC_API = "serreia-controller serreia-camera serreia-vision-alerts serreia-api"
 
 
 def fake_release(out: Path, v: str, etat: str = "ok", front: dict | None = None) -> Path:
@@ -186,7 +195,7 @@ class Pi:
         self.rel = tmp / "rel"
         self.bin.mkdir()
         (self.bin / "uv").write_text(FAKE_UV)
-        for name, body in FAKES.items():
+        for name, body in {**FAKES, "curl": FAKE_CURL}.items():
             (self.bin / name).write_text(f"#!/bin/sh\n{body}\n")
         for f in self.bin.iterdir():
             f.chmod(0o755)
@@ -197,7 +206,7 @@ class Pi:
     def run(self, *args, **env) -> subprocess.CompletedProcess:
         self.journal.write_text("")
         env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}", JOURNAL=str(self.journal),
-                   SERREIA_PREFIX=str(self.prefix), SERREIA_RELEASES_URL=f"file://{self.rel}",
+                   REAL_CURL=shutil.which("curl") or "curl", SERREIA_PREFIX=str(self.prefix), SERREIA_RELEASES_URL=f"file://{self.rel}",
                    ATTENTE_S="1", STABLE_S="0", **env)  # fmt: skip
         env.pop("SERREIA_ROOT", None)
         return subprocess.run(["bash", INSTALL, *map(str, args)], env=env, capture_output=True,
@@ -302,6 +311,47 @@ def test_old_releases_are_pruned(pi):
         assert pi.run(v, "--depuis", pi.release(v)).returncode == 0
     assert pi.releases == {"1.2.0", "1.3.0", "1.4.0"}
     assert pi.link("current") == "1.4.0" and pi.link("precedent") == "1.3.0"
+
+
+@needs_tools
+def test_api_deployed_is_checked_on_healthz(pi):
+    assert pi.run("1.0.0", "--depuis", pi.release("1.0.0")).returncode == 0
+    log = pi.journal.read_text()  # the three services of the Pi: no API, no /healthz
+    assert "curl" not in log and "mosquitto_sub" in log
+    r = pi.run("1.1.0", "--depuis", pi.release("1.1.0"), SERREIA_DEPLOY_SERVICES=AVEC_API,
+               SERREIA_HEALTHZ_URL="http://serveur:8000/healthz")  # fmt: skip
+    assert r.returncode == 0, r.stderr
+    log = pi.journal.read_text()
+    assert f"systemctl restart {AVEC_API}" in log
+    assert "systemctl is-active --quiet serreia-api" in log
+    assert "curl " in log and "http://serveur:8000/healthz" in log
+
+
+@needs_tools
+def test_api_failing_healthz_is_rolled_back(pi):
+    assert pi.run("1.0.0", "--depuis", pi.release("1.0.0")).returncode == 0
+    # Active for systemd, online on MQTT, /healthz in error.
+    rel = pi.release("2.0.0", etat="api_ko")
+    r = pi.run("2.0.0", "--depuis", rel, SERREIA_DEPLOY_SERVICES=AVEC_API, HEALTHZ_ESSAIS="3",
+               HEALTHZ_DELAI_S="0")  # fmt: skip
+    assert r.returncode == 1 and "1.0.0 en service" in r.stderr, r.stderr
+    assert "/healthz après 3 essais" in r.stderr
+    assert pi.link("current") == "1.0.0" and pi.link("precedent") is None
+    log = pi.journal.read_text()
+    assert log.count("http://127.0.0.1:8000/healthz") == 3 + 1  # 3 failed, 1 after the rollback
+
+
+@needs_tools
+def test_api_alone_needs_neither_controller_nor_mqtt(pi):
+    # A server: the controller would be offline, but it is not deployed there.
+    rel = pi.release("1.0.0", etat="muet")
+    r = pi.run("1.0.0", "--depuis", rel, SERREIA_DEPLOY_SERVICES="serreia-api",
+               SERREIA_EXTRAS="backend,controle")  # fmt: skip
+    assert r.returncode == 0, r.stderr
+    log = pi.journal.read_text()
+    assert "mosquitto_sub" not in log and "curl " in log
+    assert "serreia[backend,controle] @ file://" in log
+    assert "systemctl restart serreia-api\n" in log
 
 
 @needs_tools

@@ -1,0 +1,27 @@
+# API et interface (backend/api, docs/09) : ingestion MQTT, base, agent, front construit.
+# Machine qui l'héberge (le Pi ou un serveur) : adapter User et chemins. Derrière un proxy
+# HTTPS (Caddy, tailscale serve) sur 127.0.0.1:8000 ; mise à jour : edge/deploy.sh ou
+# edge/install_release.sh avec SERREIA_DEPLOY_SERVICES contenant serreia-api (GET /healthz).
+[Unit]
+Description=SerreIA - API, ingestion et interface
+After=network-online.target mosquitto.service docker.service postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=serre
+WorkingDirectory=/home/serre/SerreIA
+ExecStart=/home/serre/SerreIA/.venv/bin/python -m backend.api --http-host 127.0.0.1 --http-port 8000
+Restart=always
+RestartSec=10
+Environment=PYTHONUNBUFFERED=1
+Environment=SERREIA_ENV=prod
+Environment=SERREIA_LOG_FORMAT=json
+# Comptes MQTT (docs/18 M2, tools/mqtt_passwords.py) ; absent : broker anonyme.
+EnvironmentFile=-/etc/serreia/mqtt.env
+# SERREIA_DB, SERREIA_UI_PASSWORD, SERREIA_UPLOAD_TOKEN, ANTHROPIC_API_KEY… (backend/settings.py).
+# Obligatoire : SERREIA_ENV=prod refuse de démarrer sans mot de passe UI ni base propre.
+EnvironmentFile=/etc/serreia/api.env
+
+[Install]
+WantedBy=multi-user.target

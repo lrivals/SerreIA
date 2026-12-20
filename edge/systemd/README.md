@@ -9,6 +9,7 @@ Services systemd, redémarrage automatique (`Restart=always`) et watchdog logici
 | `serreia-camera.service` | `python -m edge.camera_service` |
 | `serreia-vision-alerts.service` | `python -m edge.controller.vision_alerts` |
 | `serreia-controller.service` | `python -m edge.controller` : sécurité, règles, risque, prévision, décisions ([06 §4](../../docs/06-capteurs-controle.md#4-stratégie-de-contrôle--edgecontroller)) |
+| `serreia-api.service` | `python -m backend.api` sur 127.0.0.1:8000 (API, ingestion, interface), là où l'API tourne : voir plus bas |
 
 Installation (une fois, sur le Pi, utilisateur `serre`, dépôt dans `/home/serre/SerreIA`) :
 
@@ -93,11 +94,32 @@ Le script télécharge les trois fichiers de la release (dépôt public), refuse
 somme est fausse ou absente, ou si le tarball du front sort de `dist/`, installe un venv neuf
 dans `/opt/serreia/releases/<version>` (`uv`, `--system-site-packages` sur `/usr/bin/python3`
 pour picamera2 et hailo, extras `edge,controle`), bascule le lien `current` de façon atomique,
-redémarre les services, puis attend qu'ils soient actifs et que le contrôleur soit `online` sur
-MQTT ; sinon `current` revient sur la version d'avant. Les trois versions les plus récentes
+redémarre les services, puis attend qu'ils soient actifs et stables, que le contrôleur soit
+`online` sur MQTT s'il est déployé, et que l'API réponde sur `GET /healthz` si elle l'est (même
+contrôle que `edge/deploy.sh`) ; sinon `current` revient sur la version d'avant. Les unités se
+choisissent par `SERREIA_DEPLOY_SERVICES` (les trois du Pi par défaut), l'URL par
+`SERREIA_HEALTHZ_URL` (`http://127.0.0.1:8000/healthz`, 10 essais à 3 s). Les trois versions les plus récentes
 restent sur le disque (`SERREIA_GARDER`), dont `precedent` pour `--rollback`. Racines et URL
 se changent par `SERREIA_PREFIX`, `SERREIA_ROOT` et `SERREIA_RELEASES_URL` (tests :
 `tests/test_release.py`).
+
+**API en service systemd** (`serreia-api.service`, sur le Pi ou un serveur ; adapter `User` et
+les chemins) : secrets dans `/etc/serreia/api.env` (`SERREIA_DB`, `SERREIA_UI_PASSWORD`,
+`SERREIA_UPLOAD_TOKEN`, clé de l'agent ; `SERREIA_ENV=prod` refuse de démarrer sans eux), écoute
+sur 127.0.0.1:8000 derrière le proxy HTTPS. Mise à jour en mode release :
+
+```bash
+sudo install -D -m 600 /dev/null /etc/serreia/api.env   # puis le remplir
+sudo cp edge/systemd/serreia-api.service /etc/systemd/system/
+sudo install -D -m 644 edge/systemd/release/serreia-api.conf \
+    /etc/systemd/system/serreia-api.service.d/release.conf
+sudo systemctl daemon-reload && sudo systemctl enable --now serreia-api
+SERREIA_DEPLOY_SERVICES=serreia-api SERREIA_EXTRAS=backend,controle \
+    edge/install_release.sh vX.Y.Z                      # serveur : API seule, contrôlée sur /healthz
+```
+
+Sur un Pi qui fait aussi tourner l'API : `SERREIA_DEPLOY_SERVICES="serreia-controller
+serreia-camera serreia-vision-alerts serreia-api"` et `SERREIA_EXTRAS=edge,controle,backend`.
 
 Les bundles de modèle ne sont pas dans la release : en mode release, `edge/deploy.sh` ne
 s'applique plus, et un bundle se copie à la main dans `/opt/serreia/site/edge/models/<version>`
