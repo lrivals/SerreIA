@@ -121,7 +121,7 @@ def main() -> None:
     agent = _agent(sessions, pub, clock) if args.agent == "claude" else None
     try:
         app = create_app(sessions, pub, clock=clock, agent=agent, settings=settings, sim=runner)
-        uvicorn.run(app, host=args.http_host, port=args.http_port)
+        uvicorn.run(app, host=args.http_host, port=args.http_port, **http_options(reg))
     finally:
         if runner is not None:
             runner.close()
@@ -129,6 +129,12 @@ def main() -> None:
             pub.close()
     if runner is not None and runner.erreur is not None and args.sim_fatal:
         sys.exit(1)  # systemd (Restart=on-failure) sees a failure
+
+
+def http_options(reg) -> dict:
+    """uvicorn options: the client IP is read from X-Forwarded-For only when the connection
+    comes from one of the trusted proxies `SERREIA_PROXIES` (docs/18 A2)."""
+    return dict(proxy_headers=True, forwarded_allow_ips=reg.proxies)
 
 
 def settings_of(reg, args) -> Settings:
