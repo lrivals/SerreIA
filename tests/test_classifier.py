@@ -248,9 +248,12 @@ def test_background_paster_multi_leaf(data_dir):
         assert paster(img, seg).shape == img.shape
 
 
-def test_background_paster_requires_backgrounds(tmp_path):
-    with pytest.raises(FileNotFoundError, match="backgrounds"):
-        BackgroundPaster(tmp_path / "vide")
+def test_background_paster_without_backgrounds_is_disabled(tmp_path, caplog):
+    """docs/18 V1: a warning and the image unchanged, no longer FileNotFoundError."""
+    img, seg = _leaf((40, 160, 40), (128, 128, 128))
+    paster = BackgroundPaster(tmp_path / "vide", p=1.0)
+    assert not paster.enabled and "data/backgrounds" in caplog.text
+    assert paster(img, seg) is img
 
 
 # --- model ---

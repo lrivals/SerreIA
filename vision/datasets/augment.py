@@ -1,5 +1,6 @@
 """Augmentations and background replacement against the lab -> greenhouse gap (docs/03 §3)."""
 
+import logging
 import random
 from collections.abc import Sequence
 from pathlib import Path
@@ -8,6 +9,8 @@ import albumentations as A
 import cv2
 import numpy as np
 from albumentations.pytorch import ToTensorV2
+
+log = logging.getLogger(__name__)
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
 LEVELS = ("eval", "light", "strong")
@@ -107,6 +110,10 @@ class BackgroundPaster:
     Called as paster(color_img, segmented_img) before the albumentations pipeline. With
     probability p_multi, 1-3 extra leaves from extra_leaf_pool (segmented images) are pasted
     first, smaller and around the centre; the labelled leaf stays in front.
+
+    A missing or empty bg_dir disables the paster with a warning (`enabled` is False and the
+    image is returned unchanged) instead of failing, so that every config of configs/ runs
+    before data/backgrounds/ exists (docs/18 V1).
     """
 
     def __init__(
@@ -126,14 +133,19 @@ class BackgroundPaster:
             else []
         )
         if not self.backgrounds:
-            raise FileNotFoundError(
-                f"aucun fond dans {bg_dir} : remplir data/backgrounds/ (docs/03 §3.2) "
-                "ou désactiver augment.background.enabled"
+            log.warning(
+                "aucun fond dans %s : remplacement de fond DÉSACTIVÉ pour ce run. Remplir "
+                "data/backgrounds/ (docs/03 §3.2) ou mettre augment.background.enabled=false",
+                bg_dir,
             )
         self.pool = list(extra_leaf_pool)
         self.p, self.p_multi = p, p_multi
         self.extra_leaves = extra_leaves
         self.feather, self.harmonize = feather, harmonize
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.backgrounds)
 
     def random_background(self, h: int, w: int) -> np.ndarray:
         bg = _read_rgb(random.choice(self.backgrounds))
@@ -164,7 +176,7 @@ class BackgroundPaster:
         return canvas
 
     def __call__(self, img: np.ndarray, segmented: np.ndarray) -> np.ndarray:
-        if random.random() >= self.p:
+        if not self.backgrounds or random.random() >= self.p:
             return img
         h, w = img.shape[:2]
         if segmented.shape[:2] != (h, w):

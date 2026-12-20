@@ -57,7 +57,14 @@ PlantVillage fournit `segmented/`, des versions détourées qui permettent d'ext
 
 C'est l'ablation la plus importante à mesurer (avec et sans), voir §4.
 
-Implémentation : masque = seuil sur le fond noir de `segmented/` + ouverture/fermeture + plus grande composante, trous remplis (les lésions sombres restent « feuille »). L'harmonisation ne touche que la luminance (L de LAB) : la chrominance porte les symptômes (jaunissement, taches). **`data/backgrounds/` est encore vide** : l'entraînement s'arrête avec un message explicite tant qu'il n'est pas rempli (ou mettre `augment.background.enabled=false`).
+Implémentation : masque = seuil sur le fond noir de `segmented/` + ouverture/fermeture + plus grande composante, trous remplis (les lésions sombres restent « feuille »). L'harmonisation ne touche que la luminance (L de LAB) : la chrominance porte les symptômes (jaunissement, taches). **`data/backgrounds/` est encore vide** : `BackgroundPaster` se désactive alors avec un avertissement (`remplacement de fond DÉSACTIVÉ`) au lieu de lever une erreur, pour que chaque config de `configs/` reste exécutable ([18 V1](18-ameliorations-logicielles.md), vérifié par `tests/test_vision_configs.py`). Le run enregistre `background_effective=False` dans MLflow : un tel run **n'est pas** une ablation « avec fond » ([14 §4.2](14-resultats-phase1.md)). Le notebook 04 garde son contrôle `ensure_backgrounds`, qui refuse de lancer C–E sans fonds.
+
+#### Constitution de `data/backgrounds/` (à faire, non versionné)
+- **Contenu visé** : environ 500 images sans feuille au premier plan : intérieurs de serre, terreau, bâches et paillages plastiques, banquettes, bacs hydroponiques, sols et allées ; de préférence nos propres photos de la serre (Pi Camera), sous LED et en lumière du jour.
+- **Sources libres** : Wikimedia Commons, Openverse, Unsplash, Pexels, en ne gardant que les licences qui autorisent la modification et l'entraînement (CC0, CC BY, CC BY-SA, licences Unsplash/Pexels). Pas d'image sans licence explicite, pas de NC ni de ND.
+- **Traçabilité**, sur le modèle de `frontend/public/sprites/LICENCES.md` : un `data/backgrounds/LICENCES.md` livré avec l'archive, une ligne par image ou par lot (`fichier | source (URL) | auteur | licence | date`). Nos photos y figurent comme « photo du projet ».
+- **Préparation** : JPEG, côté long ≤ 1024 px, sous-dossiers libres (`serre/`, `terreau/`, `bache/`…) car `BackgroundPaster` les parcourt récursivement ; écarter les doublons (`vision/datasets/near_duplicates.py`).
+- **Diffusion** : `tools/get_datasets.sh push backgrounds` (jeu `backgrounds` de [data-drive](data-drive.md)).
 
 ### 3.3 Grad-CAM comme garde-fou
 Si les cartes d'attention tombent sur le fond ou les bords, le modèle exploite un raccourci : il faut renforcer le remplacement de fond.
