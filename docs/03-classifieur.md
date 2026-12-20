@@ -29,7 +29,7 @@ Poids pré-entraînés ImageNet. Têtes : `Dropout(0.2)` + `Linear`.
 | Étiquettes contradictoires | tout `groupe` de quasi-doublons portant plusieurs `classe` est écarté (715 images : 612 CCMT, 64 PV, 39 PlantDoc) |
 | Déséquilibre | `WeightedRandomSampler` (poids ∝ 1/√effectif de la classe) |
 | Optimiseur | AdamW, lr 1e-3 (têtes) / 3e-4 (backbone), weight decay 0,05 |
-| Planning | 2 epochs avec backbone gelé, puis fine-tuning complet ; cosine + warmup ; 25–30 epochs |
+| Planning | 2 epochs avec backbone gelé (sans gradient **et** en mode `eval` : BatchNorm figée, [18 V4](18-ameliorations-logicielles.md)), puis fine-tuning complet ; cosine + warmup ; 25–30 epochs |
 | Batch | 64, AMP fp16 (adapté aux 6 Go de VRAM) |
 | Résolution | 224 (puis essai à 256 / 288 si le gain cross-domain le justifie) |
 | Sélection du modèle | meilleur **F1 macro `sante` sur `val`** + suivi du F1 `classe` |
