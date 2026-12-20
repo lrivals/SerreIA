@@ -29,7 +29,7 @@ Poids pré-entraînés ImageNet. Têtes : `Dropout(0.2)` + `Linear`.
 | Étiquettes contradictoires | tout `groupe` de quasi-doublons portant plusieurs `classe` est écarté (715 images : 612 CCMT, 64 PV, 39 PlantDoc) |
 | Déséquilibre | `WeightedRandomSampler` (poids ∝ 1/√effectif de la classe) |
 | Optimiseur | AdamW, lr 1e-3 (têtes) / 3e-4 (backbone), weight decay 0,05 |
-| Planning | 2 epochs avec backbone gelé, puis fine-tuning complet ; cosine + warmup ; 25–30 epochs |
+| Planning | 2 epochs avec backbone gelé (sans gradient **et** en mode `eval` : BatchNorm figée, [18 V4](18-ameliorations-logicielles.md)), puis fine-tuning complet ; cosine + warmup ; 25–30 epochs |
 | Batch | 64, AMP fp16 (adapté aux 6 Go de VRAM) |
 | Résolution | 224 (puis essai à 256 / 288 si le gain cross-domain le justifie) |
 | Sélection du modèle | meilleur **F1 macro `sante` sur `val`** + suivi du F1 `classe` |
@@ -57,7 +57,14 @@ PlantVillage fournit `segmented/`, des versions détourées qui permettent d'ext
 
 C'est l'ablation la plus importante à mesurer (avec et sans), voir §4.
 
-Implémentation : masque = seuil sur le fond noir de `segmented/` + ouverture/fermeture + plus grande composante, trous remplis (les lésions sombres restent « feuille »). L'harmonisation ne touche que la luminance (L de LAB) : la chrominance porte les symptômes (jaunissement, taches). **`data/backgrounds/` est encore vide** : l'entraînement s'arrête avec un message explicite tant qu'il n'est pas rempli (ou mettre `augment.background.enabled=false`).
+Implémentation : masque = seuil sur le fond noir de `segmented/` + ouverture/fermeture + plus grande composante, trous remplis (les lésions sombres restent « feuille »). L'harmonisation ne touche que la luminance (L de LAB) : la chrominance porte les symptômes (jaunissement, taches). **`data/backgrounds/` est encore vide** : `BackgroundPaster` se désactive alors avec un avertissement (`remplacement de fond DÉSACTIVÉ`) au lieu de lever une erreur, pour que chaque config de `configs/` reste exécutable ([18 V1](18-ameliorations-logicielles.md), vérifié par `tests/test_vision_configs.py`). Le run enregistre `background_effective=False` dans MLflow : un tel run **n'est pas** une ablation « avec fond » ([14 §4.2](14-resultats-phase1.md)). Le notebook 04 garde son contrôle `ensure_backgrounds`, qui refuse de lancer C–E sans fonds.
+
+#### Constitution de `data/backgrounds/` (à faire, non versionné)
+- **Contenu visé** : environ 500 images sans feuille au premier plan : intérieurs de serre, terreau, bâches et paillages plastiques, banquettes, bacs hydroponiques, sols et allées ; de préférence nos propres photos de la serre (Pi Camera), sous LED et en lumière du jour.
+- **Sources libres** : Wikimedia Commons, Openverse, Unsplash, Pexels, en ne gardant que les licences qui autorisent la modification et l'entraînement (CC0, CC BY, CC BY-SA, licences Unsplash/Pexels). Pas d'image sans licence explicite, pas de NC ni de ND.
+- **Traçabilité**, sur le modèle de `frontend/public/sprites/LICENCES.md` : un `data/backgrounds/LICENCES.md` livré avec l'archive, une ligne par image ou par lot (`fichier | source (URL) | auteur | licence | date`). Nos photos y figurent comme « photo du projet ».
+- **Préparation** : JPEG, côté long ≤ 1024 px, sous-dossiers libres (`serre/`, `terreau/`, `bache/`…) car `BackgroundPaster` les parcourt récursivement ; écarter les doublons (`vision/datasets/near_duplicates.py`).
+- **Diffusion** : `tools/get_datasets.sh push backgrounds` (jeu `backgrounds` de [data-drive](data-drive.md)).
 
 ### 3.3 Grad-CAM comme garde-fou
 Si les cartes d'attention tombent sur le fond ou les bords, le modèle exploite un raccourci : il faut renforcer le remplacement de fond.
@@ -86,6 +93,8 @@ Métriques rapportées :
 | E | ConvNeXt-Nano | plafond de performance |
 
 Configurations : `configs/ablations/{A_baseline,B_strong_aug,C_background,D_ccmt,E_convnext}.yaml` (chacune hérite de la précédente ; D = configuration principale).
+
+**Variance** ([18 V3](18-ameliorations-logicielles.md)) : l'écart entre deux runs identiques (≈ 0,02, [14 §1](14-resultats-phase1.md)) est du même ordre que la plupart des effets mesurés. Chaque ablation se lance donc sur plusieurs graines (`--seeds 42 43 44`, ou une liste `seeds:` dans la config), un run par graine, inscrits sous le même nom dans `reports/ablations.json` (`"B_strong_aug": ["<run 42>", "<run 43>", "<run 44>"]`, `add_run` de `ablation_report.py` ; une chaîne seule reste acceptée). Le rapport affiche « moyenne ± écart-type » et un IC bootstrap 95 % de la moyenne sur la métrique de décision (par défaut AUROC `sante` sur PlantDoc, `--metric split:métrique`). Une ablation n'est **retenue** que si son IC ne recouvre pas celui de la base (`--base`, défaut `A_baseline`) ; avec moins de 2 graines d'un côté, elle est « non décidable ». Avec 3 graines, l'IC reste grossier (il ne sort pas de l'étendue des valeurs) : c'est un garde-fou contre les faux gains, pas une mesure fine.
 
 Sorties de l'évaluation : `reports/<run_id>/metrics.json`, `summary.md` (tableau prêt à coller), matrices de confusion `sante` et `classe` par jeu et par source. Les classes ambiguës sont rapportées à part (`sante`, `espece`). Sur `test_xdomain`, la métrique `classe` ne porte que sur les classes communes à PlantDoc et aux sources d'entraînement du run.
 
@@ -124,7 +133,8 @@ python -m vision.train.train_classifier --config configs/ablations/A_baseline.ya
 python -m vision.eval.cross_domain_eval --run <run_id>      # reports/<run_id>/
 python -m vision.eval.gradcam --run <run_id> [--save-cams]
 python -m vision.export.to_onnx --run <run_id>              # runs/<run_id>/model.onnx
-python -m vision.eval.ablation_report                       # reports/ablations.json → reports/phase1.md
+python -m vision.train.train_classifier --config configs/ablations/B_strong_aug.yaml --seeds 42 43 44
+python -m vision.eval.ablation_report [--base A_baseline]   # reports/ablations.json → reports/phase1.md
 # smoke test CPU : --subset 512 --limit-batches 5 --device cpu --set train.epochs=2
 ```
 Chaque run écrit `runs/<run_id>/{best,last}.pt` (poids, config, vocabulaires des têtes, version de taxonomie) et enregistre dans MLflow (SQLite `mlruns/mlflow.db`, le stockage fichier étant refusé par MLflow 3) la config aplatie, la version de la taxonomie, le sha256 de `index.parquet` et le commit git.

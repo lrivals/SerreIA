@@ -18,6 +18,7 @@ class MultiHeadClassifier(nn.Module):
         drop: float = 0.2,
     ):
         super().__init__()
+        self.backbone_frozen = False
         self.backbone = timm.create_model(backbone, pretrained=pretrained, num_classes=0)
         dim = self.backbone.num_features
         self.heads = nn.ModuleDict(
@@ -36,8 +37,22 @@ class MultiHeadClassifier(nn.Module):
         return dict(zip(HEADS, outputs, strict=True))
 
     def set_backbone_trainable(self, trainable: bool) -> None:
+        """Freezes (or unfreezes) the backbone for the `freeze_epochs` (docs/18 V4).
+
+        Frozen means no gradient **and** eval mode: BatchNorm keeps its running statistics
+        (pretrained ones) and dropout / drop-path are off, while the heads keep training.
+        `train()` honours the flag, so `model.train()` at each epoch does not undo it.
+        """
+        self.backbone_frozen = not trainable
         for p in self.backbone.parameters():
             p.requires_grad = trainable
+        self.train(self.training)
+
+    def train(self, mode: bool = True) -> "MultiHeadClassifier":
+        super().train(mode)
+        if mode and self.backbone_frozen:
+            self.backbone.eval()
+        return self
 
     def param_groups(self, lr_head: float, lr_backbone: float, weight_decay: float) -> list[dict]:
         def split(params):

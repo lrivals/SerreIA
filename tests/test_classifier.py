@@ -248,9 +248,12 @@ def test_background_paster_multi_leaf(data_dir):
         assert paster(img, seg).shape == img.shape
 
 
-def test_background_paster_requires_backgrounds(tmp_path):
-    with pytest.raises(FileNotFoundError, match="backgrounds"):
-        BackgroundPaster(tmp_path / "vide")
+def test_background_paster_without_backgrounds_is_disabled(tmp_path, caplog):
+    """docs/18 V1: a warning and the image unchanged, no longer FileNotFoundError."""
+    img, seg = _leaf((40, 160, 40), (128, 128, 128))
+    paster = BackgroundPaster(tmp_path / "vide", p=1.0)
+    assert not paster.enabled and "data/backgrounds" in caplog.text
+    assert paster(img, seg) is img
 
 
 # --- model ---
@@ -272,6 +275,61 @@ def test_model_outputs_and_freeze(labels):
     n_groups = sum(len(g["params"]) for g in model.param_groups(1e-3, 3e-4, 0.05))
     assert n_groups == len(list(model.parameters()))
     assert min(model.last_conv(SIZE).weight.shape) >= 1
+
+
+def _bn_stats(module) -> list:
+    bns = [m for m in module.modules() if isinstance(m, torch.nn.modules.batchnorm._BatchNorm)]
+    assert bns
+    return [m.running_mean.clone() for m in bns]
+
+
+def _moved(before, after) -> bool:
+    return any(not torch.equal(a, b) for a, b in zip(before, list(after), strict=True))
+
+
+def test_frozen_epochs_keep_backbone_batchnorm():
+    """docs/18 V4: during freeze_epochs the backbone is in eval mode (BatchNorm statistics
+    frozen) while the heads learn; after unfreezing, both move. Tiny timm backbone, CPU."""
+    from vision.train.train_classifier import MultiHeadLoss, train_one_epoch
+
+    torch.manual_seed(0)
+    sizes = {"espece": 3, "sante": 2, "classe": 5}
+    model = MultiHeadClassifier("test_efficientnet", **{f"n_{k}": v for k, v in sizes.items()},
+                                pretrained=False)  # fmt: skip
+    g = torch.Generator().manual_seed(0)
+    loader = [
+        (
+            torch.randint(0, 256, (4, 3, 32, 32), dtype=torch.uint8, generator=g),
+            torch.stack([torch.randint(0, n, (4,), generator=g) for n in sizes.values()], 1),
+        )
+        for _ in range(3)
+    ]
+    loss_fn = MultiHeadLoss({"label_smoothing": 0.0, "w_espece": 1, "w_sante": 1, "w_classe": 1})
+    opt = torch.optim.AdamW(model.param_groups(1e-2, 1e-2, 0.0))
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda _: 1.0)
+    scaler = torch.amp.GradScaler("cpu", enabled=False)
+
+    def epoch(frozen: bool):
+        model.set_backbone_trainable(not frozen)
+        bn, w = _bn_stats(model.backbone), [p.clone() for p in model.backbone.parameters()]
+        head = [p.clone() for p in model.heads.parameters()]
+        train_one_epoch(model, loader, BatchAugment("eval"), loss_fn, opt, sched, scaler,
+                        torch.device("cpu"), None, 0)  # fmt: skip
+        assert model.training and model.heads.training
+        assert model.backbone.training is not frozen
+        return (
+            _moved(bn, _bn_stats(model.backbone)),
+            _moved(w, model.backbone.parameters()),
+            _moved(head, model.heads.parameters()),
+        )
+
+    assert epoch(frozen=True) == (False, False, True)  # heads only, BatchNorm untouched
+    assert epoch(frozen=False) == (True, True, True)  # unfrozen: everything learns
+    model.set_backbone_trainable(False)
+    model.eval()
+    assert not model.training and not model.backbone.training
+    model.train()
+    assert model.heads.training and not model.backbone.training
 
 
 # --- metrics ---
@@ -420,6 +478,6 @@ def test_phase1_report(tmp_path):
     assert load_registry(tmp_path / "ablations.json") == runs
 
     text = write_phase1_report(reports_dir=tmp_path).read_text(encoding="utf-8")
-    assert "| A_baseline | `run_a` | 0.980 | 0.900 | 0.850 |" in text
+    assert "| A_baseline | `run_a` | 1 | 0.980 | 0.900 | 0.850 |" in text
     assert "**A_baseline** : ✅" in text and "❌ rappel" in text
     assert "C_background (absent)" in text
