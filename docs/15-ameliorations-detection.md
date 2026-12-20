@@ -207,5 +207,5 @@ dans `edge/config.yaml` et les résultats dans [14](14-resultats-phase1.md) §8.
 | B3 | fait | `CropFilter` (inactif par défaut), `decision_search.suggest_crop_filter`, `two_stage.apply_crop_filter` |
 | B4 | fait | `vision/eval/temperature.py` (tête `sante`, crops de vérité de PlantDoc val), `runs/<clf>/temperature.json` repris par `vision.export.package` et `EdgeClassifier` |
 | C1 | outil | `pseudo_labels detector --voc --top 500` ; `build_yolo_dataset --extra-labels <export>` |
-| C2, C4 | à faire | caméras en place |
+| C2, C4 | outil | `vision.labeling.serre_loop` (sélection, import Label Studio, split figé par caméra × jour, `data_serre.yaml`, crops `serre`, journal ; `make serre-*`) ; attend les captures |
 | C3, D | à faire | réentraînements (`PV_PER_CLASS`, surcharges `SET` du notebook 05) |

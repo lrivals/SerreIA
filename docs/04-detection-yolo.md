@@ -47,6 +47,8 @@ Objectif : environ 1 500 images corrigées pour un premier détecteur exploitabl
 | `build_yolo_dataset.py` | jeu `data/yolo/` à partir de PlantDoc et de PlantVillage `segmented/` |
 | `label_studio.py` | tâches de pré-annotation (JSON, sans SDK) et export Label Studio → YOLO |
 | `pseudo_labels.py` | Grad-CAM (`gradcam --save-cams`) ou YOLO v0 → SAM 2 → boîtes filtrées → tâches Label Studio |
+| `active_learning.py` | captures incertaines de l'archive (≤ 50, diversifiées caméra × heure) → tâches Label Studio pré-annotées ([05 §5](05-edge-deploiement.md)) |
+| `serre_loop.py` | boucle des images de serre ([18 V11](18-ameliorations-logicielles.md)) : sélection, interface Label Studio, import de l'export, construction des jeux ; journal `journal.py` |
 
 ```bash
 python -m vision.labeling.build_yolo_dataset --preview          # ~1 min ; planches data/yolo/preview_*.png
@@ -54,6 +56,33 @@ python -m vision.eval.gradcam --run <clf_run> --save-cams
 python -m vision.labeling.pseudo_labels cams reports/<clf_run>/cams_test_ccmt_sante.npz --out labeling/ccmt.json
 python -m vision.labeling.pseudo_labels detector --detector runs/<yolo_run>/best.pt --images data/serre/a_annoter --out labeling/serre.json
 ```
+
+Boucle des images de serre (`vision/labeling/serre_loop.py`, cibles `make serre-*`), testée de
+bout en bout sans GPU ni Label Studio (`tests/test_serre_loop.py`) :
+
+```bash
+make serre-selection                     # archive -> runs/active_learning/taches_<date>.json
+python -m vision.labeling.serre_loop interface --especes tomate > interface.xml
+make serre-import EXPORT=export.json     # export JSON Label Studio -> data/serre/
+make serre-dataset                       # data/yolo/ (+ data_serre.yaml) et data/index.parquet
+```
+
+- **Label Studio** : `LOCAL_FILES_DOCUMENT_ROOT` sur le parent de l'archive (URL
+  `/data/local-files/?d=archive/…`) ; l'interface ajoute à chaque boîte un choix `classe`
+  facultatif (taxonomie), qui produit un crop pour le classifieur.
+- **Import** : chaque capture annotée est copiée dans `data/serre/images/` (l'archive est un
+  tampon de 7 jours) ; `data/serre/annotations.json` (une tâche par image, dernière annotation,
+  `data.split`) est l'entrée de `build_yolo_dataset --extra-labels`, qui en fait des lignes de
+  source `serre` (toutes classes de boîtes gardées) et écrit `data_serre.yaml` (val / test de
+  serre) ; les crops vont dans `data/serre/crops/<split>/<espece>/<etat>/<nom>/`, lus par
+  `build_index` (source `serre`, split du dossier).
+- **Split** : tiré par groupe caméra × jour (`--fractions`, défaut `train=0.5,val=0.2,test=0.3` ;
+  premier lot [15 C2](15-ameliorations-detection.md) : `val=1,test=2`), puis **figé** dans le
+  journal : le jeu de test de serre ne bouge plus d'un modèle à l'autre.
+- **Journal** `data/serre/journal.jsonl` : une ligne par sélection (raisons, priorité, fichier
+  de tâches), annotation (split, boîtes, crops, empreinte ; une correction est rejournalisée,
+  un réimport identique non) ou annulation. Une image déjà sélectionnée n'est jamais reproposée.
+- Réentraînement du classifieur avec les crops : `SET data.sources=[plantvillage,ccmt,serre]`.
 
 Jeu `data/yolo/` (12/10/2026, `--pv-per-class 40`) :
 
