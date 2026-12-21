@@ -132,7 +132,7 @@ Une classification ne déclenche d'action que si elle est **confirmée** : même
 | Classe vision (taxonomie) | Condition capteurs | Décision / actions | Validation |
 |---|---|---|---|
 | `tomate/maladie/mildiou`, `pomme_de_terre/maladie/mildiou` | HR > 85 % ou humectation estimée > 10 h, 10–25 °C | ventilation 15 min toutes les heures la nuit, consigne HR max abaissée de 10 pts pendant 72 h, alerte `warning`, plante → `malade` | auto (ventilation), proposée (isolement) |
-| `*/maladie/oidium` (courge, cerisier) | HR 40–70 %, T° 20–27 °C | alerte, recapture rapprochée (1 h) pour suivre l'extension, plante → `a_surveiller` | auto |
+| `*/maladie/oidium` (courge, cerisier) | HR 60–80 %, T° 20–28 °C (`pathogenes.yaml`) | alerte, recapture rapprochée (1 h) pour suivre l'extension, plante → `a_surveiller` | auto |
 | `tomate/maladie/septoriose`, `alternariose`, `tache_bacterienne` | arrosage par aspersion actif | basculer l'emplacement en arrosage au pied si possible, alerte, inspection manuelle | proposée |
 | `*/nuisible/*` (ex. `tomate/nuisible/tetranyque`) | HR < 50 % favorise l'acarien | brumisation légère (si recette compatible), alerte inspection, recapture | proposée |
 | `*/virus/*` | — | alerte `critique` « isoler la plante » (pas de remède : risque de propagation) | proposée |

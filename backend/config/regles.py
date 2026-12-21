@@ -36,7 +36,7 @@ from sqlalchemy.orm import Session
 from common.mqtt import Actuator
 from common.paths import resolve
 from edge.controller.config import Greenhouse, ReglesCfg, SerreCfg
-from edge.controller.recipes import Recipe
+from edge.controller.recipes import Recipe, recipes_only
 
 from ..db import models as m
 from .export import Export, build_config, export, to_yaml
@@ -175,7 +175,7 @@ def _db_recipes(s: Session) -> dict:
 
 def _same_recipes(s: Session, text: str) -> bool:
     try:
-        return _normalized(load(text) or {}) == _db_recipes(s)
+        return _normalized(recipes_only(load(text) or {})) == _db_recipes(s)
     except (yaml.YAMLError, ValidationError, AttributeError, TypeError):
         return False
 
@@ -352,6 +352,10 @@ def _verify_recettes(s: Session, data, v: Verification) -> None:
     if not isinstance(data, dict):
         v.erreurs.append("le document doit être une table : identifiant → recette")
         return
+    data = recipes_only(data)  # without the shared anchors (`_sources`, docs/22 L16)
+    if not data:
+        v.erreurs.append("aucune recette")
+        return
     cfg = _securite(s)
     recipes: dict[str, Recipe] = {}
     for rid, raw in data.items():
@@ -423,7 +427,7 @@ def publish(s: Session, doc: str, now: datetime) -> Publication:
     else:
         row = last
     if doc == "recettes":
-        _apply_recipes(s, load(text))
+        _apply_recipes(s, recipes_only(load(text)))
     s.flush()
     exp = export(s, now)
     row.config_version = exp.version

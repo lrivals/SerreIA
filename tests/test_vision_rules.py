@@ -245,3 +245,24 @@ def test_mildew_is_decided_once_per_set_of_captures():
     assert evaluate(state, now=again) == []  # same images: already decided
     feed_captures(state, "z1", "tomate/maladie/mildiou", again, n=1)
     assert set(ids(evaluate(state, now=again))) == both  # seen again: a new episode
+
+
+def test_powdery_mildew_thresholds_come_from_pathogenes_yaml():
+    raw = yaml.safe_load(DEFAULT_CONFIG.read_text())
+    raw["zones"][0]["emplacements"][0]["plante"]["espece"] = "courge"
+    raw["pathogenes"] = {"oidium": {"hr": [40, 50], "t": [20, 28], "amplitude_hr_24h": 10}}
+    cfg = SerreCfg.model_validate(raw)
+    gh = Greenhouse(cfg, cfg.load_recipes())
+
+    def seen() -> GreenhouseState:
+        state = GreenhouseState()
+        feed(state, "z1", "humidite", 75, LAST - minutes(600))  # a humid night before
+        air(state, 45, 24)
+        feed_captures(state, "z1", "courge/maladie/oidium", NOON)
+        return state
+
+    (p,) = evaluate(seen(), gh)
+    assert p.regle.id == "maladie.oidium.surveillance" and "très variable" in p.explication
+    assert "amplitude_24h" in {c.agregat for c in p.preuves.capteurs}
+    default = ids(evaluate(seen(), greenhouse_with("courge")))  # default file: 60–80 %
+    assert default == ["vision.anormal.surveillance"]

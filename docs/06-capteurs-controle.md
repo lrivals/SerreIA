@@ -116,7 +116,10 @@ Présence détectée par le radar → brumisation et traitements suspendus tant 
 
 ### Indice de risque maladie
 `risque = f(heures d'humectation foliaire estimées, T° moyenne, détections vision récentes)`.
-On commence avec des règles agronomiques connues (ex. mildiou : HR > 90 % pendant plus de 10 h et 10–25 °C), puis on les apprend sur nos données.
+On commence avec des règles agronomiques connues, puis on les apprend sur nos données. Les paramètres sont par pathogène et par espèce, avec leur source, dans `edge/controller/pathogenes.yaml` ([22 L5 et L7](22-idees-litterature.md#l5--mildiou--infection-incubation-et-préavis-p0)) :
+- **mildiou** : HR > 90 % assez longtemps, à une T° favorable **pendant** l'humectation. Tomate et toute espèce sans source : 10 h à 10–25 °C, pas d'incubation. Concombre : 2 h, 5–30 °C et 40 h·°C, puis incubation (67 h à 20 °C) avec la date attendue des symptômes ;
+- **Botrytis** : de nuit, moyennes sur 1 h de 15–22 °C, HR > 90 % et VPD < 0,5 kPa → alerte ; dans les 2 h avant le jour, chauffage et ventilation de 15 min ;
+- **oïdium** : pas d'alerte climatique seule, ses seuils servent à la règle vision.
 
 ## 5. Simulateur — `sim/`
 Permet de développer le logiciel **avant** l'électronique :
@@ -146,7 +149,9 @@ Tout se teste sans électronique : le simulateur publie sur les mêmes topics qu
 | `state.py` | état issu du flux MQTT : mesures, états réels `etat/`, status des nœuds, vision récente, durée HR > seuil, T° moyenne sur 12 h, DLI du jour |
 | `safety.py` | niveau 0 : `check()` sur chaque ordre, `watch()` pour les limites dures. Ajout : alerte « capteur figé » (même valeur pendant 30 min) |
 | `rules.py` | niveau 1 : règles à id stable (`climat.temperature.ventilation`, `ph.dosage`, `sol.arrosage`, `presence.intrusion`…) |
-| `risk.py` | indice de risque mildiou, règle `maladie.mildiou.ventilation` (preuves vision si confirmée sur 3 captures) |
+| `risk.py` | indices de risque mildiou et Botrytis, règles `maladie.mildiou.ventilation` (preuves vision si confirmée sur 3 captures, suivi de l'incubation) et `maladie.botrytis.chauffage_ventilation` |
+| `pathogenes.yaml`, `pathogenes.py` | paramètres de risque par pathogène et par espèce, avec sources et force |
+| `forecast_baselines.py` | persistance et LightGBM face au GRU (`forecast evaluate`), LightGBM utilisable sur le Pi sans torch |
 | `vision_rules.py`, `regles.yaml` | règles « classification → action » de [10 §5](10-decisions-tracabilite.md#5-routines-et-actions-exceptionnelles) : confirmation par emplacement, contrôle d'espèce, recaptures, état des plantes, propositions à valider |
 | `forecast.py` | niveau 2 : GRU (torch) → ONNX (onnxruntime sur le Pi), ventilation préventive, anomalie capteur (écart à la prévision > 4 σ) |
 | `decisions.py`, `service.py` | arbitrage, `Decision` puis `Command`, alertes verrouillées tant que la condition dure, puis info de fin ; cycle de vie de [10 §4](10-decisions-tracabilite.md#4-cycle-de-vie) : décisions `proposee` (expiration), exécution des décisions `validee` reçues sur `serre/+/decision` |
@@ -159,7 +164,7 @@ Choix d'implémentation :
 - **Chauffage sans effet**. Chauffage en marche depuis `securite.chauffage_effet_s` (15 min), zone à plus de `hysteresis.temperature` sous le min de la recette, et moins de `securite.chauffage_effet_min` (0,5 °C) gagnés sur ces 15 min : alerte `warning` `securite.chauffage_sans_effet` (relais collé, résistance coupée, porte ouverte ou puissance insuffisante). Le chauffage reste demandé. L'effet n'est pas jugé si la ventilation a tourné pendant ces 15 min (HR critique, mildiou) : l'air extérieur suffit à expliquer une zone froide. L'alerte tient jusqu'à ce que la T° revienne au min, même après un redémarrage ([18 S4](18-ameliorations-logicielles.md), scénario `hiver_gel`).
 - **Limites de T° tenues**. Au-dessus de `securite.t_max` (35 °C), le chauffage est coupé et refusé, avec une alerte critique `securite.t_max` ; sous `securite.t_min` (5 °C), de même pour la ventilation (`securite.t_min`). Une fois ouverte, l'alerte et le refus tiennent jusqu'à ce que la T° soit revenue de `hysteresis.temperature` (1 °C) à l'intérieur de la limite : une alerte par épisode de gel ou de canicule, pas une par passage d'une mesure bruitée sur le seuil ([18 S4](18-ameliorations-logicielles.md), scénarios `hiver_gel` et `canicule`). L'état tenu (`ZoneState.t_limite`) survit à un redémarrage.
 - **Chauffage et ventilation d'humidité s'excluent**. La ventilation démarre au-dessus de `min + 2 × hystérésis` et s'arrête sous `min + hystérésis`, ou dès que la zone passe sous le min. Exception : HR au-dessus de `risque.hr_critique` (95 %), où l'air est renouvelé même en chauffant.
-- **Épisodes de maladie**. Les conditions mildiou et oïdium ont une hystérésis (mildiou : HR `risque.hr_vision` 85 % / `hr_vision_fin` 80 %). L'alerte se ferme `fin_sans_cause_s` (1 h) après la fin de la cause, et les mêmes captures ne donnent jamais une seconde décision.
+- **Épisodes de maladie**. Les conditions mildiou, Botrytis et oïdium ont une hystérésis (mildiou : HR `risque.hr_vision` 85 % / `hr_vision_fin` 80 %). L'alerte se ferme `fin_sans_cause_s` (1 h) après la fin de la cause, et les mêmes captures ne donnent jamais une seconde décision. Les infections en cours (`ZoneState.infections`) survivent à un redémarrage.
 - **Décision rattachée**. Si l'actionneur voulu tourne déjà pour une autre règle, la décision le dit (`maintien:ventilo …`) et cette autre règle ne l'arrête pas avant la durée demandée.
 - **Erreur isolée**. Une exception dans une règle n'arrête ni les autres zones ni la sécurité de la zone. Au bout de 3 cycles de suite, alerte `controleur.erreur`. Le watchdog systemd n'est plus nourri si toutes les zones échouent.
 - **Dosage pH / EC**. Une impulsion, puis une nouvelle impulsion seulement après `melange_s` **et** une mesure postérieure. Sans pompe pH+, un pH bas donne une alerte.

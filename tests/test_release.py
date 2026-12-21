@@ -30,6 +30,7 @@ DATA = [
     "edge/controller/serre.yaml",
     "edge/controller/regles.yaml",
     "edge/controller/recettes.yaml",
+    "edge/controller/pathogenes.yaml",
     "edge/install_release.sh",
     "edge/systemd/release/serreia-controller.conf",
     "edge/systemd/release/serreia-api.conf",

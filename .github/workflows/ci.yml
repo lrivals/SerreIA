@@ -35,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         nom: [journee, mildiou, sonde_muette_chauffage, redemarrage_controleur,
-              controleur_plante, broker_coupe, config_a_chaud, hiver_gel, canicule, physique_ete]
+              controleur_plante, broker_coupe, config_a_chaud, hiver_gel, canicule, physique_ete, botrytis_nuit]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
