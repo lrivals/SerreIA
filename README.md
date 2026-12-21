@@ -146,6 +146,8 @@ make stack-up && make db-init                          # Docker : TimescaleDB, G
 make api                                               # terminal 1
 make front-dev                                         # terminal 2
 ```
+Sur un téléphone du LAN, en HTTPS (installation de la PWA) : `make https-up HOTE=<nom ou IP du PC>`,
+voir [docs/12 §1](docs/12-interface-utilisateur.md#1-architecture).
 
 Tests du front : `make front-test e2e` (Vitest, parcours Playwright). Onglet Agent : `ANTHROPIC_API_KEY`
 (sans clé, seul cet onglet est dégradé).

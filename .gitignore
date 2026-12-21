@@ -43,4 +43,6 @@ hardware/tiers/
 backend/mosquitto/passwd
 backend/mosquitto/credentials.env
 backend/mosquitto/certs/
+# Certificat racine du proxy HTTPS (tools/https.sh)
+backend/caddy/racine.crt
 reports/agent-eval.*

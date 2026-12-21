@@ -1,0 +1,21 @@
+# HTTPS in front of the API and the UI (docs/18 U6, docs/12 §1): a phone of the LAN only accepts
+# the service worker of the PWA in a secure context. Run by the `https` profile of
+# backend/docker-compose.yml: `make https-up HOTE=<name or IP of the PC>` (tools/https.sh).
+#
+# The certificate comes from the internal CA of Caddy (kept in the volume caddy-data): its root
+# has to be trusted once on each phone. No public name nor Let's Encrypt account needed.
+# WebSocket (/ws/live) and SSE (/api/agent/chat) go through without a setting. Caddy replaces
+# the X-Forwarded-For of the client, and connects from 127.0.0.1 (SERREIA_PROXIES by default):
+# the login limit and /metrics see the address of the phone (docs/18 A2).
+{
+	admin off
+	auto_https disable_redirects
+	# A client that asks for an IP address sends no server name.
+	default_sni {$SERREIA_HTTPS_HOTE:localhost}
+}
+
+https://{$SERREIA_HTTPS_HOTE:localhost}:{$SERREIA_HTTPS_PORT:8443} {
+	tls internal
+	encode gzip
+	reverse_proxy 127.0.0.1:{$SERREIA_API_PORT:8000}
+}
