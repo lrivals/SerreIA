@@ -18,6 +18,7 @@ from sim.model import (
     hr_de,
     humidite_absolue,
     p_sat,
+    point_rosee,
     vpd,
 )
 from sim.scenario import Scenario
@@ -26,11 +27,19 @@ from sim.weather import WeatherState
 
 T0 = datetime(2026, 7, 15, 12, 0, tzinfo=UTC)
 # serre isolée de ses échanges lents : seuls jouent les effets testés
-ISOLEE = dict(tau_s=1e12, tau_hr_s=1e12, transpiration_g_m3_h_kpa=0.0, hausse_soleil=0.0)
+ISOLEE = dict(
+    tau_s=1e12,
+    tau_hr_s=1e12,
+    transpiration_g_m3_h_kpa=0.0,
+    hausse_soleil=0.0,
+    surface_paroi_m2_m3=0.0,
+)
+
+SANS_CIEL = dict(echange_paroi_ciel=0.0)  # nuit sans refroidissement par rayonnement
 
 
-def meteo(t_ext=20.0, hr_ext=60.0, rayonnement=0.0) -> WeatherState:
-    return WeatherState(t_ext, rayonnement, hr_ext, 1013.0, 0.0)
+def meteo(t_ext=20.0, hr_ext=60.0, rayonnement=0.0, nuages=0.0) -> WeatherState:
+    return WeatherState(t_ext, rayonnement, hr_ext, 1013.0, nuages)
 
 
 def jumeaux(n=2, **params) -> list[ZoneModelPhysique]:
@@ -79,7 +88,7 @@ def test_hr_recalculee_a_humidite_absolue_constante():
 
 
 def test_chauffage_baisse_hr_et_monte_vpd():
-    p = dict(tau_hr_s=1e12, transpiration_g_m3_h_kpa=0.0, inertie_chauffage_s=0.0)
+    p = dict(tau_hr_s=1e12, transpiration_g_m3_h_kpa=0.0, inertie_chauffage_s=0.0, **SANS_CIEL)
     m = ZoneModelPhysique("z1", ZoneParams(**p))
     m.t, m.hr = 15.0, 85.0
     ha, vpd0 = m.ha, m.vpd
@@ -227,11 +236,118 @@ def test_chauffage_a_inertie():
     assert (m.t - arret) - (immediat.t - arret_immediat) > 0.2
 
 
+# --- parois et LED (docs/22 L13) ----------------------------------------------------------
+
+SEC = dict(transpiration_g_m3_h_kpa=0.0, surface_paroi_m2_m3=0.0)  # bilan de chaleur seul
+
+
+def test_led_chauffe_selon_le_bilan_de_puissance():
+    """Serre fermée, nuit, LED à 100 % : hausse = P × (1 − η) / (U × A), à 5 % près."""
+    p = dict(**SEC, **SANS_CIEL, puissance_led_w=1200.0, led_umol_j=2.5, deperdition_w_k=100.0)
+    led, temoin = jumeaux(**p)
+    for m in (led, temoin):
+        m.t = m.t_paroi = 10.0
+    dehors = meteo(t_ext=10.0)
+    avancer(led, 1800, {Actuator.LED: 1.0}, dehors)
+    avancer(temoin, 1800, {}, dehors)
+    attendu = 1200.0 * (1 - 2.5 / 4.57) / 100.0
+    assert led.chaleur_led == pytest.approx(1 - math.exp(-1))  # le luminaire chauffe en 30 min
+    assert led.t - temoin.t < 0.5 * attendu
+    avancer(led, 6 * 3600, {Actuator.LED: 1.0}, dehors)
+    avancer(temoin, 6 * 3600, {}, dehors)
+    assert led.t - temoin.t == pytest.approx(attendu, rel=0.05)
+    assert led.t - 10.0 == pytest.approx(attendu, rel=0.1)  # bruit de T° compris
+    assert led.lux > 0 and led.hausse_led == pytest.approx(attendu)
+
+
+def test_modele_simple_ignore_la_chaleur_des_led():
+    a, b = (ZoneModel("z1", seed=1) for _ in range(2))
+    avancer(a, 3600, {Actuator.LED: 1.0})
+    avancer(b, 3600, {})
+    assert a.t == b.t  # attendus des scénarios inchangés
+
+
+def test_paroi_ne_change_pas_la_perte_totale():
+    """Sans ciel ni condensation, air-paroi-extérieur en série donne la constante `tau_s`."""
+    p = dict(**SEC, **SANS_CIEL)
+    m, sans_inertie = jumeaux(**p)
+    sans_inertie.p = ZoneParams(**p, inertie_paroi_s=0.0)
+    for x in (m, sans_inertie):
+        x.t = x.t_paroi = 30.0
+        avancer(x, 1800, w=meteo(t_ext=10.0))
+    assert sans_inertie.t == pytest.approx(10 + 20 * math.exp(-1), abs=0.3)
+    assert sans_inertie.t < m.t < sans_inertie.t + 2.0  # la paroi chaude retarde un peu la perte
+    part = 15.0 / 18.5  # la paroi, côté froid, prend presque tout l'écart
+    ecart = sans_inertie.t - sans_inertie.t_paroi
+    assert ecart == pytest.approx(part * (sans_inertie.t - 10.0), abs=0.1)
+
+
+def test_nuit_claire_refroidit_la_paroi_sous_l_exterieur():
+    claire, couverte = jumeaux(**SEC)
+    for m, nuages in ((claire, 0.0), (couverte, 1.0)):
+        m.t = m.t_paroi = 5.0
+        avancer(m, 6 * 3600, w=meteo(t_ext=5.0, nuages=nuages))
+    assert 5.0 - 3.5 < claire.t_paroi < 5.0 - 2.0  # inversion thermique des tunnels non chauffés
+    assert claire.t_paroi < couverte.t_paroi < 5.0
+    jour = ZoneModelPhysique("z1", ZoneParams(**SEC, hausse_soleil=0.0))
+    jour.t = jour.t_paroi = 5.0
+    avancer(jour, 6 * 3600, w=meteo(t_ext=5.0, rayonnement=200.0))
+    assert jour.t_paroi == pytest.approx(5.0, abs=0.4)  # effet compté la nuit seulement
+
+
+def test_paroi_froide_condense_et_asseche_l_air():
+    """L'air n'est pas saturé, mais la paroi est sous son point de rosée."""
+    p = dict(tau_hr_s=1e12, transpiration_g_m3_h_kpa=0.0, tau_s=1e12)
+    m = ZoneModelPhysique("z1", ZoneParams(**p))
+    m.t, m.hr, m.t_paroi = 18.0, 85.0, 8.0
+    seche = ZoneModelPhysique("z1", ZoneParams(**p, surface_paroi_m2_m3=0.0))
+    seche.t, seche.hr, seche.t_paroi = 18.0, 85.0, 8.0
+    assert m.ecart_rosee_paroi < -5.0 and m.hr < 100.0
+    ha0 = m.ha
+    for x in (m, seche):
+        avancer(x, 3600, w=meteo(t_ext=5.0))
+    assert m.condensation_paroi > 2.0 and seche.condensation_paroi == 0.0
+    assert m.ha == pytest.approx(ha0 - m.condensation_paroi, abs=0.1)  # l'eau est conservée
+    # l'air tend vers l'humidité saturante de la paroi, sans passer dessous
+    assert m.ha == pytest.approx(humidite_absolue(m.t_paroi, 100.0), abs=0.2)
+    assert m.ecart_rosee_paroi == pytest.approx(0.0, abs=0.4)
+    assert m.hr < seche.hr - 20.0
+
+
+def test_condensation_rechauffe_la_paroi():
+    humide, seche = jumeaux(tau_hr_s=1e12, transpiration_g_m3_h_kpa=0.0, tau_s=1e12)
+    seche.p = ZoneParams(**ISOLEE)
+    for m in (humide, seche):
+        m.t, m.hr, m.t_paroi = 25.0, 95.0, 5.0
+        avancer(m, 120, w=meteo(t_ext=5.0))
+    assert humide.t_paroi > seche.t_paroi + 0.5
+
+
+def test_le_pas_de_temps_ne_change_pas_la_nuit():
+    """Même nuit humide au pas de 10 s et de 60 s : pas d'oscillation de la paroi."""
+    fins = []
+    for dt in (10.0, 60.0):
+        m = ZoneModelPhysique("z1", seed=1)
+        m.t, m.hr = 20.0, 90.0
+        fins.append(avancer(m, 8 * 3600, w=meteo(t_ext=6.0, hr_ext=85.0), dt=dt))
+    a, b = fins
+    assert a.t == pytest.approx(b.t, abs=0.6) and a.hr == pytest.approx(b.hr, abs=3.0)
+    assert a.condensation_paroi == pytest.approx(b.condensation_paroi, rel=0.1)
+
+
+@pytest.mark.parametrize("t,hr", [(5.0, 95.0), (18.0, 70.0), (30.0, 40.0)])
+def test_point_de_rosee_comme_le_controleur(t, hr):
+    ha = humidite_absolue(t, hr)
+    assert point_rosee(humidite_absolue(t, 100.0)) == pytest.approx(t, abs=1e-6)
+    # le contrôleur part de la pression de vapeur, le simulateur de l'humidité absolue
+    assert point_rosee(ha) == pytest.approx(psychro.point_de_rosee(t, hr), abs=1.0)
+
+
 # --- cuve : évaporation et appoint -------------------------------------------------------
 
 
 def test_cuve_baisse_par_evaporation_et_concentre_ec():
-    p = dict(hydro=True, niveau_conso_jour=0.0, ec_conso_jour=0.0, ph_derive_jour=0.0)
+    p = dict(hydro=True, niveau_conso_jour=0.0, ec_conso_jour=0.0, ph_derive_jour=0.0, **SANS_CIEL)
     sec = ZoneModelPhysique("z2", ZoneParams(**p))
     sec.t, sec.hr, sec.t_eau = 25.0, 30.0, 25.0
     avancer(sec, 86400, w=meteo(t_ext=25.0, hr_ext=30.0), dt=60.0)

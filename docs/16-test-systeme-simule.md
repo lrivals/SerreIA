@@ -179,15 +179,19 @@ et ne changent pas.
 | Brumisation | +0,05 % d'HR/s, même dans l'air saturé | 0,01 g/m³/s, limités à ce que l'air peut évaporer ; chaque g/m³ évaporé refroidit de 2450 / 3600 ≈ 0,7 °C (capacité thermique effective : air + feuilles + surfaces, ~3 × l'air seul) |
 | Ventilateur | immédiat | rampe de 10 s (`retard_ventilo_s`) à la montée et à l'arrêt |
 | Chauffage | immédiat | 1er ordre de 300 s (`inertie_chauffage_s`) : monte lentement, chauffe encore après l'arrêt |
+| Parois ([22 L13](22-idees-litterature.md#l13--simulateur-en-bilans-physiques-p1)) | aucune | `t_paroi` entre l'air et l'extérieur (3,5 et 15 W/(m² K)), refroidie par le ciel la nuit (jusqu'à ~2,7 °C sous l'extérieur par ciel clair, ce qui refroidit aussi l'air) ; sous le point de rosée, l'eau de l'air y condense, s'écoule et ne se réévapore pas. Perte totale inchangée (`tau_s`) |
+| LED | lumière seulement | lumière, et chaleur vers l'air : puissance × (1 − part PAR) / (U × A), soit +0,7 °C à l'équilibre pour 240 W à 2,5 µmol/J, avec 30 min d'inertie |
 | Cuve | −3 %/jour (absorption et évaporation confondues) | absorption (−3 %/jour) + évaporation ∝ (p_sat(T° eau) − pression de vapeur de l'air), qui **concentre l'EC** ; flotteur d'appoint si `appoint_flotteur_bas` > 0 (ouvre en dessous, referme à `appoint_flotteur_haut`, 2 %/min d'eau claire qui **dilue l'EC**) |
-| VPD | `vpd` et `humidite_absolue` exposés dans l'état du modèle (pas dans le contrat MQTT) | idem, et `ventilo`, `chauffage` (niveaux effectifs), `brume_g_m3`, `condensation_g_m3`, `evaporation_cuve`, `appoint_cuve` |
+| VPD | `vpd` et `humidite_absolue` exposés dans l'état du modèle (pas dans le contrat MQTT) | idem, et `ventilo`, `chauffage` (niveaux effectifs), `brume_g_m3`, `condensation_g_m3`, `evaporation_cuve`, `appoint_cuve`, `t_paroi`, `condensation_paroi`, `ecart_rosee_paroi` |
 
 Les paramètres sont dans `ZoneParams` et réglables par `modele:` dans un scénario (ex.
 `modele: {z2: {appoint_flotteur_bas: 40}}`). L'appoint manuel est un forçage `niveau_cuve`
 (`valeur` + `de` seul), sans dilution de l'EC. Le VPD n'est pas une mesure MQTT : le contrôleur
 le calcule depuis T° et HR (`edge/controller/psychro.py`, même formule, écrite séparément).
 Tests : `tests/test_sim_physique.py` (psychrométrie, chaleur latente, échanges de ventilation,
-transpiration, retards, cuve, choix du modèle).
+transpiration, retards, parois, chaleur des LED, cuve, choix du modèle).
+
+Les échanges de la paroi, sauf celui avec l'air, sont des ordres de grandeur, à caler sur des nuits fermées réelles.
 
 ## 3. Scénario 1 — « Journée capteurs »
 
