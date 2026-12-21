@@ -137,6 +137,24 @@ def test_get_mesures_aggregates_and_downsamples(frozen):
     assert bad.error and bad.content["erreur"] == "arguments invalides"
 
 
+def test_get_mesures_adds_the_vpd_of_the_controller(frozen):
+    """docs/22 L4: derived from T° and HR asked together, so no reference of its own."""
+    from edge.controller.psychro import vpd
+
+    sessions, h = frozen
+    t = Tools(sessions, None, AgentConfig(), lambda: h.now)
+    args = {"zone": "z1", "types": ["temperature", "humidite"], "agregat": "moy_1h"}
+    out = t.run("get_mesures", args).content
+    points = {s["type"]: dict(s["points"]) for s in out["series"]}
+    assert out["vpd"]["unite"] == "kPa" and "ref" not in out["vpd"]
+    assert len(out["vpd"]["points"]) == 24
+    for ts, v in out["vpd"]["points"]:
+        expected = vpd(points["temperature"][ts], points["humidite"][ts])
+        assert v == pytest.approx(expected, abs=2e-3)
+    assert out["vpd"]["min"] <= out["vpd"]["moyenne"] <= out["vpd"]["max"]
+    assert "vpd" not in t.run("get_mesures", args | {"types": ["humidite", "lux"]}).content
+
+
 def test_get_plante_vision_consommation_regle(frozen):
     sessions, h = frozen
     t = Tools(sessions, None, AgentConfig(), lambda: h.now)
