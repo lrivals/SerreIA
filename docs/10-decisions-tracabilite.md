@@ -236,4 +236,4 @@ Scénario de démonstration (critère G3) : `python -m backend.ingestion --sim -
 
 Tests : `tests/test_vision_rules.py` (une ligne du §5 par test), `test_decision_lifecycle.py` (proposée, validée, rejetée, expirée, sécurité), `test_traceability.py` (actions, confirmation, plantes, arbre), `test_api.py`, `test_traceability_sim.py` (critère G3 : simulateur + contrôleur + ingestion + API, décision mildiou avec preuves vision et capteurs, isolement validé par l'API puis exécuté).
 
-Reste à faire : édition de `regles.yaml` depuis l'UI et export avec `serre.yaml` ; lien Grad-CAM dans `PreuveVision` quand le service caméra le produira ; seuil `classe_conf_min` calibré (doc 03).
+Reste à faire : lien Grad-CAM dans `PreuveVision` quand le service caméra le produira ; seuil `classe_conf_min` calibré (doc 03).

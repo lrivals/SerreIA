@@ -229,4 +229,4 @@ facultatif.
 
 Écarts assumés par rapport à la conception : plan de serre en grille CSS + glisser-déposer natif (React Flow seulement pour l'arbre) ; schémas Zod écrits à la main ; pas de `sse-starlette` (la réponse en flux de FastAPI suffit) ; le dépôt d'images `POST /api/images` s'ajoute aux routes prévues pour recevoir l'`Uploader` du service caméra.
 
-Reste à faire : Alembic ; édition de `regles.yaml` depuis l'UI ; liste des capteurs couverts éditable dans la fiche capteur ; Grad-CAM produit côté service caméra ; dépôt d'images authentifié par un jeton propre au Pi.
+Reste à faire : liste des emplacements couverts éditable dans la fiche capteur (l'API l'accepte, `emplacements_couverts`) ; Grad-CAM produit côté service caméra. Faits depuis : Alembic (18 D1), édition des règles et recettes (18 U8), jeton d'envoi propre au Pi (18 A2).
