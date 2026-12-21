@@ -2855,7 +2855,8 @@
        "enum": [
         "jour",
         "semaine",
-        "mois"
+        "mois",
+        "trimestre"
        ],
        "type": "string",
        "default": "semaine",
@@ -2890,6 +2891,185 @@
         }
        }
       }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/recoltes": {
+   "get": {
+    "tags": [
+     "consommation"
+    ],
+    "summary": "List Recoltes",
+    "description": "Latest first; `du` and `au` included.",
+    "operationId": "list_recoltes_api_recoltes_get",
+    "parameters": [
+     {
+      "name": "zone",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Zone"
+      }
+     },
+     {
+      "name": "plante",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Plante"
+      }
+     },
+     {
+      "name": "du",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Du"
+      }
+     },
+     {
+      "name": "au",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Au"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Recolte"
+         },
+         "title": "Response List Recoltes Api Recoltes Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "consommation"
+    ],
+    "summary": "Create Recolte",
+    "operationId": "create_recolte_api_recoltes_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecolteIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Recolte"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/recoltes/{rid}": {
+   "delete": {
+    "tags": [
+     "consommation"
+    ],
+    "summary": "Delete Recolte",
+    "description": "A typing mistake: deleted, then typed again.",
+    "operationId": "delete_recolte_api_recoltes__rid__delete",
+    "parameters": [
+     {
+      "name": "rid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Rid"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
      },
      "422": {
       "description": "Validation Error",
@@ -5589,7 +5769,8 @@
       "enum": [
        "jour",
        "semaine",
-       "mois"
+       "mois",
+       "trimestre"
       ],
       "title": "Periode"
      },
@@ -5642,6 +5823,9 @@
       "type": "array",
       "title": "Lumiere"
      },
+     "recolte": {
+      "$ref": "#/components/schemas/RecoltePeriode"
+     },
      "note": {
       "type": "string",
       "title": "Note"
@@ -5677,6 +5861,7 @@
      "actionneurs",
      "par_jour",
      "lumiere",
+     "recolte",
      "note",
      "dli_cible",
      "estime"
@@ -8239,6 +8424,47 @@
     "title": "Ordre",
     "description": "Structured order of a decision (docs/10 §3): what runs once the decision is executed.\n\n`cible`: \"actionneur:<Actuator>\" (action on | off | pwm, the future `Command`),\n\"camera:<id>\" (action \"capture\", a `CaptureRequest`) or \"plante:<emplacement>\"\n(action = new health state of the plant, applied by the server: not an MQTT command)."
    },
+   "ParKg": {
+    "properties": {
+     "kwh": {
+      "type": "number",
+      "title": "Kwh"
+     },
+     "mj": {
+      "type": "number",
+      "title": "Mj"
+     },
+     "litres": {
+      "type": "number",
+      "title": "Litres"
+     },
+     "ml": {
+      "type": "number",
+      "title": "Ml"
+     },
+     "cout": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cout"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "kwh",
+     "mj",
+     "litres",
+     "ml",
+     "cout"
+    ],
+    "title": "ParKg"
+   },
    "Periode": {
     "properties": {
      "debut": {
@@ -9284,6 +9510,141 @@
     },
     "type": "object",
     "title": "RecettePatch"
+   },
+   "Recolte": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "jour": {
+      "type": "string",
+      "format": "date",
+      "title": "Jour"
+     },
+     "plante_id": {
+      "type": "string",
+      "title": "Plante Id"
+     },
+     "zone": {
+      "type": "string",
+      "title": "Zone"
+     },
+     "emplacement_id": {
+      "type": "string",
+      "title": "Emplacement Id"
+     },
+     "masse_g": {
+      "type": "number",
+      "title": "Masse G"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes"
+     },
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "jour",
+     "plante_id",
+     "zone",
+     "emplacement_id",
+     "masse_g",
+     "notes",
+     "ts"
+    ],
+    "title": "Recolte"
+   },
+   "RecolteIn": {
+    "properties": {
+     "plante_id": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Plante Id"
+     },
+     "masse_g": {
+      "type": "number",
+      "maximum": 100000.0,
+      "exclusiveMinimum": 0.0,
+      "title": "Masse G"
+     },
+     "jour": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Jour"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes"
+     }
+    },
+    "type": "object",
+    "required": [
+     "plante_id",
+     "masse_g"
+    ],
+    "title": "RecolteIn"
+   },
+   "RecoltePeriode": {
+    "properties": {
+     "nombre": {
+      "type": "integer",
+      "title": "Nombre"
+     },
+     "kg": {
+      "type": "number",
+      "title": "Kg"
+     },
+     "par_kg": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ParKg"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "nombre",
+     "kg",
+     "par_kg"
+    ],
+    "title": "RecoltePeriode",
+    "description": "Harvests of the period; `par_kg`: its consumption over them, None without harvest."
    },
    "Region": {
     "properties": {

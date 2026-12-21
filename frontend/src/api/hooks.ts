@@ -31,6 +31,7 @@ import type {
   Plante,
   Publication,
   Recette,
+  Recolte,
   Schemas,
   Serre,
   Tableau,
@@ -137,6 +138,12 @@ export const useConsommation = (params: Params) =>
     queryFn: () => api<Consommation>("/consommation", { params }),
   });
 
+export const useRecoltes = (params: Params = {}) =>
+  useQuery({
+    queryKey: ["recoltes", params],
+    queryFn: () => api<Recolte[]>("/recoltes", { params }),
+  });
+
 export const useAlertes = (params: Params = {}) =>
   useQuery({ queryKey: ["alertes", params], queryFn: () => api<Alerte[]>("/alertes", { params }) });
 
@@ -215,6 +222,12 @@ export function useApiMutation<TVars, TOut = unknown>(
     onSuccess: () => invalidate.forEach((queryKey) => qc.invalidateQueries({ queryKey })),
   });
 }
+
+const RECOLTE: QueryKey[] = [["recoltes"], ["consommation"]];
+export const useCreateRecolte = () =>
+  useApiMutation((body: Schemas["RecolteIn"]) => api<Recolte>("/recoltes", { body }), RECOLTE);
+export const useDeleteRecolte = () =>
+  useApiMutation((id: number) => api(`/recoltes/${id}`, { method: "DELETE" }), RECOLTE);
 
 const STRUCTURE: QueryKey[] = [["plan"], ["zones"], ["plantes"], ["config"], ["emplacements"]];
 

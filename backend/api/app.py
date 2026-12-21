@@ -40,6 +40,7 @@ from . import (
     live,
     mesures,
     plantes,
+    recoltes,
     regles,
     sante,
     serres,
@@ -111,7 +112,7 @@ def create_app(
 
     api = APIRouter(prefix="/api", dependencies=[Depends(auth.check)])
     for module in (auth, serres, plantes, equipements, config_routes, mesures, consommation,
-                   alertes, decisions, actions, agent_routes, sante, regles):  # fmt: skip
+                   recoltes, alertes, decisions, actions, agent_routes, sante, regles):  # fmt: skip
         api.include_router(module.router)
     app.include_router(api)
     app.include_router(live.router)

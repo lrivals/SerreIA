@@ -11,6 +11,10 @@ water), LED light = ppfd_max × valeur/100 × duration. The measured light integ
 from the lux sensor (× the `lux_vers_ppfd` factor of the serre); it includes the LED, so
 the natural part is the difference. Days are local days of the serre's time zone.
 
+Indicators per kg (docs/22 L15): consumption of the period over the harvests typed for the
+same days (`recolte`). They only mean something over a period that covers the growth, not
+just the harvest day.
+
 A TimescaleDB continuous aggregate cannot compute state durations (window functions are
 not allowed), hence this job, run every hour by the ingestion and on demand here.
 """
@@ -23,13 +27,21 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from common import journaux
 from common.mqtt import Actuator
 
-from .db.models import Actionneur, ConsommationJour, EtatActionneur, LumiereJour, Mesure, Serre
+from .db.models import (
+    Actionneur,
+    ConsommationJour,
+    EtatActionneur,
+    LumiereJour,
+    Mesure,
+    Recolte,
+    Serre,
+)
 from .db.session import init_db, insert, make_engine, make_sessions, utc
 
 log = logging.getLogger(__name__)
@@ -223,11 +235,31 @@ def compute_day(session: Session, jour: date, now: datetime | None = None) -> di
 
 
 TOTAUX = ("kwh", "litres", "litres_circules", "ml", "cout")
-PERIODES = {"jour": 1, "semaine": 7, "mois": 30}
+PERIODES = {"jour": 1, "semaine": 7, "mois": 30, "trimestre": 90}
+MJ_PAR_KWH = 3.6
 
 
 def _r(v: float | None, n: int = 3) -> float | None:
     return round(v, n) if v is not None else None
+
+
+def harvest(
+    session: Session, du: date, au: date, zone: str | None, totaux: dict, tarif: float | None
+) -> dict:
+    """Harvests from `du` to `au` and the consumption `totaux` of these days per kg."""
+    q = select(func.count(), func.coalesce(func.sum(Recolte.masse_g), 0.0)).where(
+        Recolte.jour >= du, Recolte.jour <= au
+    )
+    if zone:
+        q = q.where(Recolte.zone == zone)
+    nombre, masse_g = session.execute(q).one()
+    kg = masse_g / 1000
+    par_kg = None
+    if kg > 0:
+        par_kg = {k: _r(totaux[k] / kg) for k in ("kwh", "litres", "ml")}
+        par_kg["mj"] = _r(totaux["kwh"] * MJ_PAR_KWH / kg)
+        par_kg["cout"] = _r(totaux["cout"] / kg) if tarif else None
+    return dict(nombre=nombre, kg=_r(kg), par_kg=par_kg)
 
 
 def summary(
@@ -237,9 +269,10 @@ def summary(
     jour: date | None = None,
     now: datetime | None = None,
 ) -> dict:
-    """Consumption over the `periode` (jour | semaine | mois: 1, 7, 30 local days) ending
-    on `jour` (default: today, counted up to `now`): totals, per actuator, per day (one
-    entry per actuator, for the stacked charts of the UI) and light integrals."""
+    """Consumption over the `periode` (jour | semaine | mois | trimestre: 1, 7, 30,
+    90 local days) ending on `jour` (default: today, counted up to `now`): totals, per
+    actuator, per day (one entry per actuator, for the stacked charts of the UI), light
+    integrals and harvest."""
     now = now or datetime.now(UTC)
     serre = session.scalars(select(Serre)).first()
     if serre is None:
@@ -276,12 +309,13 @@ def summary(
     ]  # fmt: skip
     actionneurs = {k: {x: _r(y) if isinstance(y, float) else y for x, y in v.items()}
                    for k, v in sorted(tot.items())}  # fmt: skip
+    totaux = {k: _r(sum(v.get(k, 0.0) for v in tot.values())) for k in TOTAUX}
     return dict(
         periode=periode,
         du=jours[0],
         au=last,
         jour_en_cours=last == today,
-        totaux={k: _r(sum(v.get(k, 0.0) for v in tot.values())) for k in TOTAUX},
+        totaux=totaux,
         tarif_kwh=serre.tarif_kwh,
         actionneurs=actionneurs,
         par_jour=[
@@ -293,6 +327,7 @@ def summary(
             for j, acts in days.items()
         ],  # fmt: skip
         lumiere=lumiere,
+        recolte=harvest(session, jours[0], last, zone, totaux, serre.tarif_kwh),
         note="estimation à partir des états des actionneurs (pas de compteur) ; l'eau "
         "recirculée (NFT) tourne en circuit fermé et n'est pas comptée comme apportée",
     )

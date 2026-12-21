@@ -30,7 +30,7 @@ def consommation(
     s: Db,
     now: Now,
     zone: str | None = None,
-    periode: Literal["jour", "semaine", "mois"] = "semaine",
+    periode: Literal["jour", "semaine", "mois", "trimestre"] = "semaine",
     jour: date | None = None,
 ) -> dict:
     out = summary(s, periode, zone, jour, now)

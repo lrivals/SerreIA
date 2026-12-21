@@ -35,6 +35,14 @@ export const emplacementSchema = z.object({
   materiau: z.string().max(32).optional(),
 });
 
+/** POST /api/recoltes (RecolteIn). */
+export const recolteSchema = z.object({
+  plante_id: z.string().min(1, "plante requise").max(64),
+  masse_g: z.coerce.number().positive("masse > 0").max(100_000, "100 kg au plus"),
+  jour: z.string().optional(),
+  notes: z.string().max(500).optional(),
+});
+
 /** POST /api/zones (ZoneIn). */
 export const zoneSchema = z.object({
   nom: z.string().max(128),

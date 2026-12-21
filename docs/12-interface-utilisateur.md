@@ -86,7 +86,7 @@ Tableaux capteurs / actionneurs / caméras / nœuds ESP32 :
 Par zone : tuiles mesures courantes vs plage de consigne (vert / orange / rouge), mini-courbes 24 h, états des actionneurs, dernière image avec la classification de chaque emplacement superposée, alertes actives, décisions en attente de validation.
 
 ### 2.4 Consommation
-Énergie (kWh, €), eau (L), lumière (DLI obtenu vs cible), intrants (mL) — par jour / semaine / mois, empilés par actionneur ou par zone ([09 §5](09-modele-gestion-serre.md#5-consommations)). Mention « estimé » tant qu'aucun wattmètre n'est déclaré.
+Énergie (kWh, €), eau (L), lumière (DLI obtenu vs cible), intrants (mL) — par jour / semaine / mois / trimestre, empilés par actionneur ou par zone ([09 §5](09-modele-gestion-serre.md#5-consommations)). Mention « estimé » tant qu'aucun wattmètre n'est déclaré.
 
 ### 2.5 Journal des décisions et fiche décision
 Liste filtrable (zone, emplacement, type routine / exceptionnelle / sécurité / manuelle / agent, niveau, statut, règle, période).
@@ -139,7 +139,7 @@ Préfixe `/api`. Schémas pydantic partagés avec `common/` quand ils existent (
 | Vision | `GET /vision?emplacement=&zone=&debut=&fin=`, `GET /images/{image_id}` (+ `?gradcam=1`), `POST /images` (dépôt du `camera_service`, `edge/archive.py`) |
 | Décisions | `GET /decisions?…`, `GET /decisions/{id}`, `POST /decisions/{id}/valider`, `POST /decisions/{id}/rejeter` |
 | Actions | `GET /actions/arbre?zone=&debut=&fin=`, `POST /actions/manuelle` |
-| Consommation | `GET /consommation?zone=&periode=jour\|semaine\|mois&jour=` (totaux, par actionneur, par jour, DLI vs cible, `estime`) |
+| Consommation | `GET /consommation?zone=&periode=jour\|semaine\|mois\|trimestre&jour=` (totaux, par actionneur, par jour, DLI vs cible, récolte et consommation par kg, `estime`) ; `GET /recoltes?zone=&plante=&du=&au=`, `POST /recoltes`, `DELETE /recoltes/{id}` |
 | Alertes | `GET /alertes?actives=1`, `POST /alertes/{id}/acquitter` |
 | Agent | `GET /agent/statut`, `POST /agent/chat` (SSE), `GET /agent/conversations`, `GET /agent/conversations/{id}` |
 | Temps réel | `WS /ws/live` (hors `/api`) : messages `{kind, zone, subject, payload}` relayés depuis MQTT (capteur, vision, etat, status, alerte, decision, cmd) |

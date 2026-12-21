@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from . import Jour, Nombre, Sortie
+from . import Horodatage, Jour, Nombre, Sortie
 
 
 class Totaux(Sortie):
@@ -53,8 +53,35 @@ class LumiereJour(Sortie):
     couverture: Nombre
 
 
+class Recolte(Sortie):
+    id: int
+    jour: Jour
+    plante_id: str
+    zone: str
+    emplacement_id: str
+    masse_g: Nombre
+    notes: str | None
+    ts: Horodatage
+
+
+class ParKg(Sortie):
+    kwh: Nombre
+    mj: Nombre
+    litres: Nombre
+    ml: Nombre
+    cout: Nombre | None  # None without a tariff
+
+
+class RecoltePeriode(Sortie):
+    """Harvests of the period; `par_kg`: its consumption over them, None without harvest."""
+
+    nombre: int
+    kg: Nombre
+    par_kg: ParKg | None
+
+
 class Consommation(Sortie):
-    periode: Literal["jour", "semaine", "mois"]
+    periode: Literal["jour", "semaine", "mois", "trimestre"]
     du: Jour
     au: Jour
     jour_en_cours: bool
@@ -63,6 +90,7 @@ class Consommation(Sortie):
     actionneurs: dict[str, ConsoActionneur]
     par_jour: list[ConsoJour]
     lumiere: list[LumiereJour]
+    recolte: RecoltePeriode
     note: str
     dli_cible: dict[str, Nombre | None]  # per zone, None without a recipe
     estime: bool

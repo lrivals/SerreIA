@@ -65,6 +65,7 @@ export type TreeNode = Schemas["NoeudArbre"];
 // Consumption (consommation.py)
 export type ConsoActionneur = Schemas["ConsoActionneur"];
 export type Consommation = Schemas["Consommation"];
+export type Recolte = Schemas["Recolte"];
 
 // Configuration (config.py)
 export type Coherence = Schemas["Coherence"];

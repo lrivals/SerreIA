@@ -5,7 +5,13 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import openapi from "@/api/openapi.json";
-import { commandeSchema, emplacementSchema, planteSchema, zoneSchema } from "./formulaires";
+import {
+  commandeSchema,
+  emplacementSchema,
+  planteSchema,
+  recolteSchema,
+  zoneSchema,
+} from "./formulaires";
 
 type Json = Record<string, unknown>;
 const SCHEMAS = (openapi as unknown as { components: { schemas: Record<string, Json> } }).components
@@ -56,6 +62,12 @@ const CONTRATS: Record<string, Contrat> = {
     },
     fournis: ["zone_id"],
     siNonVide: ["contenant_type", "materiau"],
+  },
+  recolte: {
+    schema: recolteSchema,
+    corps: "RecolteIn",
+    champs: { plante_id: "plante_id", masse_g: "masse_g", jour: "jour", notes: "notes" },
+    siNonVide: ["jour", "notes"],
   },
   zone: { schema: zoneSchema, corps: "ZoneIn", champs: { nom: "nom", jour_debut: "jour_debut" } },
 };

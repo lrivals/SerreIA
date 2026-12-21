@@ -4,6 +4,7 @@
 import { lazy, Suspense, useState } from "react";
 import { useConsommation } from "@/api/hooks";
 import { ErrorBox, Loading, PageTitle } from "@/components/common";
+import { Recoltes } from "@/components/Recoltes";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
@@ -48,6 +49,7 @@ export function Consommation() {
           <option value="jour">jour</option>
           <option value="semaine">semaine</option>
           <option value="mois">mois</option>
+          <option value="trimestre">trimestre</option>
         </Select>
       </PageTitle>
       {isLoading && <Loading />}
@@ -107,6 +109,7 @@ export function Consommation() {
               </Card>
             </div>
           </Suspense>
+          <Recoltes data={data} zone={zone} />
           <Card>
             <CardHeader title="Par actionneur" />
             <Table>

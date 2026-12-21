@@ -157,3 +157,13 @@ def test_0006_request_id_of_the_agent_down_and_up(engine):
         conn.execute(m.AgentJournal.__table__.insert().values(**row))
         rows = conn.execute(m.AgentJournal.__table__.select().order_by("id")).all()
     assert [(r.conversation_id, r.request_id) for r in rows] == [("c1", None), ("c1", None)]
+
+
+def test_0007_harvests_down_and_up(engine):
+    """Revision 0007 (docs/22 L15): table `recolte`, and nothing else."""
+    init_db(engine)
+    others = model_tables(engine) - {"recolte"}
+    migrate(engine, command.downgrade, "0006")
+    assert version(engine) == "0006" and model_tables(engine) == others
+    migrate(engine, command.upgrade, "0007")
+    assert model_tables(engine) == others | {"recolte"}
