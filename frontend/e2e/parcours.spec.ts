@@ -80,3 +80,17 @@ for (const [url, nom, titre] of PAGES) {
     await verifierAccessibilite(page, nom);
   });
 }
+
+// Récolte saisie dans la page Consommation, puis consommation par kg (docs/22 L15).
+test("saisir une récolte donne la consommation par kg", async ({ page }) => {
+  await page.goto("/consommation");
+  await expect(page.getByText("Aucune récolte sur la période.")).toBeVisible();
+  await page.getByRole("button", { name: "Récolte", exact: true }).click();
+  await page.getByLabel("Plante").selectOption("tomate-1");
+  await page.getByLabel("Masse (g)").fill("500");
+  await verifierAccessibilite(page, "la saisie d'une récolte");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByText("0,5 kg")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "z1-A1" })).toBeVisible();
+  await verifierAccessibilite(page, "la consommation avec une récolte");
+});

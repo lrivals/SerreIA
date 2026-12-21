@@ -145,6 +145,8 @@ Implémentation (`backend/consumption.py`, table `consommation_jour` par actionn
 - eau recirculée : une pompe `recirculation: true` (NFT) déplace l'eau de la cuve sans en consommer. Son volume va dans `litres_circules`, jamais dans `litres` (eau apportée aux plantes). Les appoints de cuve ne sont pas mesurés ;
 - intrants (mL) : `debit_ml_min` des pompes doseuses (pompe péristaltique, à mesurer une fois au verre doseur), colonne `ml` ; ils ne comptent pas dans les `litres` d'eau.
 
+**Récoltes et indicateurs par kg** ([22 L15](22-idees-litterature.md#l15--leçons-de-lautonomous-greenhouse-challenge-p2)) : table `recolte` (jour local, plante, masse en g, notes), saisie dans la page Consommation. La zone et l'emplacement sont ceux de la plante ce jour-là, gardés si elle est déplacée ensuite. `recolte` dans `GET /api/consommation` donne la masse de la période et la consommation de la même période par kg : kWh, MJ, L d'eau, mL d'intrants, €. L'indicateur n'a de sens que sur une période qui couvre la culture (`trimestre`, 90 jours) : sur une semaine, il oublie la consommation des semaines d'avant. Les intrants sont en mL de solution mère, pas en grammes de nutriments.
+
 L'écart entre DLI obtenu et DLI cible de la recette alimente la règle de complément lumineux ([06 §4](06-capteurs-controle.md#niveau-1--règles-et-régulateurs-rulespy)).
 
 ## 6. Recettes de culture

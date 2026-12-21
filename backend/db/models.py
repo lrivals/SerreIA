@@ -434,6 +434,23 @@ class LumiereJour(Base):
 # --- conversational agent (docs/11) ----------------------------------------------------
 
 
+class Recolte(Base):
+    """A harvest typed by the user (docs/22 L15). `zone` and `emplacement_id`: where the
+    plant was that day, kept with the row so that a later move does not change the
+    indicators per kg of the zones (`backend/consumption.py`)."""
+
+    __tablename__ = "recolte"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    jour: Mapped[date] = mapped_column(Date, index=True)  # local day of the serre
+    plante_id: Mapped[str] = mapped_column(ForeignKey("plante.id"), index=True)
+    zone: Mapped[str] = mapped_column(String(16))
+    emplacement_id: Mapped[str] = mapped_column(String(32))
+    masse_g: Mapped[float] = mapped_column(Float)
+    notes: Mapped[str | None] = mapped_column(Text)
+    ts: Mapped[datetime] = mapped_column(Ts)  # when it was typed
+
+
 class AgentConversation(Base):
     """One conversation with the agent; `messages` is the history in the format of the
     Claude API (content blocks as returned, thinking included), replayed at each turn.

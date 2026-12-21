@@ -173,7 +173,7 @@ class ArbreArgs(_Args):
 
 class ConsommationArgs(_Args):
     zone: Zone | None = None
-    periode: Literal["jour", "semaine", "mois"] = "jour"
+    periode: Literal["jour", "semaine", "mois", "trimestre"] = "jour"
     jour: date | None = Field(None, description="dernier jour de la période, défaut : aujourd'hui")
 
 
@@ -268,7 +268,8 @@ SPECS = [
              ArbreArgs),
     ToolSpec("get_consommation", "Consommation estimée par actionneur (kWh, litres d'eau apportés, "
              "litres_circules : circuit fermé de l'hydroponie, pas de l'eau consommée, mL "
-             "d'intrants, coût) et lumière du jour (DLI mesuré, part LED) sur la période.",
+             "d'intrants, coût), lumière du jour (DLI mesuré, part LED) et récolte (kg, puis kWh, "
+             "MJ, L, mL et € par kg) sur la période.",
              ConsommationArgs),
     ToolSpec("get_regle", "Description d'une règle du contrôleur, sa version et ses seuils "
              "courants.", RegleArgs),

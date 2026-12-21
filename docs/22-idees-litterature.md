@@ -896,7 +896,7 @@ Premier lot (branche `claude/quirky-mccarthy-xphaib`), d'après l'ordre du §13 
 | L3 | `temp_racines` + règle `hydro.temperature_solution` (alerte seule, hystérésis 0,5 °C) | actionneur de chauffe ; cuve dans le simulateur (L13) |
 | L2 | Recette `fraise-substrat` (stade `production`) | arbitrage EC Depardieu / Garcia ; photopériode (n/r) |
 | L7 | Oïdium v2 : HR 60–80 %, 20–28 °C. Plancher `hr_min_abaissement: 60` pour l'abaissement mildiou. Seuil vision 85 % lu depuis `risque.hr_vision` | `pathogenes.yaml`, Botrytis (avec L5) |
-| L15 | `complement_led: false` au semis de la tomate ; `co2_max` 900. Alarme `securite.irrigation_absente` (21/12/2026) : cycles NFT ou arrosages manqués, ou sonde de sol muette depuis 12 h ([06 §4](06-capteurs-controle.md)) | table `recolte` |
+| L15 | `complement_led: false` au semis de la tomate ; `co2_max` 900. Alarme `securite.irrigation_absente` (21/12/2026) : cycles NFT ou arrosages manqués, ou sonde de sol muette depuis 12 h ([06 §4](06-capteurs-controle.md)). Récoltes saisies dans l'UI, consommation par kg ([09 §5](09-modele-gestion-serre.md#5-consommations)) | grammes de nutriments par kg (concentration des solutions mères à déclarer) ; indicateurs sur une vraie culture |
 | §11 | pH laitue [5.6, 6.0], pH basilic [5.8, 6.2], DLI basilic 13 ; sources en commentaire dans `recettes.yaml` | bloc `sources` structuré (L16) |
 
 Règles dont la version augmente : `climat.humidite.ventilation`, `climat.humidite.brumisation`,

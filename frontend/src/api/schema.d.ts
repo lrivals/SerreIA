@@ -768,6 +768,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recoltes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Recoltes
+         * @description Latest first; `du` and `au` included.
+         */
+        get: operations["list_recoltes_api_recoltes_get"];
+        put?: never;
+        /** Create Recolte */
+        post: operations["create_recolte_api_recoltes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recoltes/{rid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Recolte
+         * @description A typing mistake: deleted, then typed again.
+         */
+        delete: operations["delete_recolte_api_recoltes__rid__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alertes": {
         parameters: {
             query?: never;
@@ -1566,7 +1607,7 @@ export interface components {
              * Periode
              * @enum {string}
              */
-            periode: "jour" | "semaine" | "mois";
+            periode: "jour" | "semaine" | "mois" | "trimestre";
             /**
              * Du
              * Format: date
@@ -1590,6 +1631,7 @@ export interface components {
             par_jour: components["schemas"]["ConsoJour"][];
             /** Lumiere */
             lumiere: components["schemas"]["LumiereJour"][];
+            recolte: components["schemas"]["RecoltePeriode"];
             /** Note */
             note: string;
             /** Dli Cible */
@@ -2425,6 +2467,19 @@ export interface components {
              */
             texte?: string;
         };
+        /** ParKg */
+        ParKg: {
+            /** Kwh */
+            kwh: number;
+            /** Mj */
+            mj: number;
+            /** Litres */
+            litres: number;
+            /** Ml */
+            ml: number;
+            /** Cout */
+            cout: number | null;
+        };
         /** Periode */
         Periode: {
             /** Debut */
@@ -2724,6 +2779,53 @@ export interface components {
             stades?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** Recolte */
+        Recolte: {
+            /** Id */
+            id: number;
+            /**
+             * Jour
+             * Format: date
+             */
+            jour: string;
+            /** Plante Id */
+            plante_id: string;
+            /** Zone */
+            zone: string;
+            /** Emplacement Id */
+            emplacement_id: string;
+            /** Masse G */
+            masse_g: number;
+            /** Notes */
+            notes: string | null;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+        };
+        /** RecolteIn */
+        RecolteIn: {
+            /** Plante Id */
+            plante_id: string;
+            /** Masse G */
+            masse_g: number;
+            /** Jour */
+            jour?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /**
+         * RecoltePeriode
+         * @description Harvests of the period; `par_kg`: its consumption over them, None without harvest.
+         */
+        RecoltePeriode: {
+            /** Nombre */
+            nombre: number;
+            /** Kg */
+            kg: number;
+            par_kg: components["schemas"]["ParKg"] | null;
         };
         /** Region */
         Region: {
@@ -5191,7 +5293,7 @@ export interface operations {
         parameters: {
             query?: {
                 zone?: string | null;
-                periode?: "jour" | "semaine" | "mois";
+                periode?: "jour" | "semaine" | "mois" | "trimestre";
                 jour?: string | null;
             };
             header?: never;
@@ -5208,6 +5310,102 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Consommation"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_recoltes_api_recoltes_get: {
+        parameters: {
+            query?: {
+                zone?: string | null;
+                plante?: string | null;
+                du?: string | null;
+                au?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recolte"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_recolte_api_recoltes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecolteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recolte"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_recolte_api_recoltes__rid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
