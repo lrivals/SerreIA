@@ -163,6 +163,8 @@ Procédure par pesée, plante en place ou pot témoin du même substrat (les val
 4. Reporter les couples (% sonde, teneur) dans `points`, du plus sec au plus humide. La courbe doit couvrir de `teneur_10kpa` à `capacite`, sinon la configuration est refusée.
 5. Mesurer le débit du goutteur : récipient dessous, pompe en marche 1 min, volume × 60 (L/h), à noter dans `debit_l_h`.
 
+Dans l'interface, « Étalonner la sonde » (fiche d'un emplacement, constructeur) fait les calculs : pesée du substrat sec, puis une pesée par étape, la valeur de la sonde étant lue automatiquement (médiane des 15 dernières minutes) si elle n'est pas saisie. Les pesées sont gardées (table `pesee`), car le séchage dure plusieurs jours. `backend/etalonnage_sol.py` en tire la courbe : des pesées contradictoires sont moyennées, la plus humide donne `capacite`, et l'écran dit ce qui manque (sécher encore, teneur à −10 kPa…). « Appliquer » écrit `eau_sol` dans les paramètres de la serre, transmis au contrôleur à la prochaine publication (§8). Une courbe de deux points, ou dont une pesée s'écarte de plus de 3 points, est « à confirmer ».
+
 **Un goutteur par besoin.** Une seule pompe arrose toute la zone : chaque pot reçoit de l'eau à chaque arrosage, même s'il n'est pas sec. Dans le simulateur (`arrosage_substrat`, une tomate en 11 L et un basilic en 3 L qui consomme six fois moins), deux goutteurs de même débit font drainer 87 % de l'eau du basilic. Avec 30 et 5 L/h, les deux pots drainent de 20 à 25 %. Choisir les débits en proportion de la consommation des plantes.
 
 

@@ -68,6 +68,7 @@ export type Consommation = Schemas["Consommation"];
 export type Recolte = Schemas["Recolte"];
 export type Humectation = Schemas["Humectation"];
 export type CalibrationHumectation = Schemas["Calibration"];
+export type EtalonnageSol = Schemas["EtalonnageSol"];
 
 // Configuration (config.py)
 export type Coherence = Schemas["Coherence"];

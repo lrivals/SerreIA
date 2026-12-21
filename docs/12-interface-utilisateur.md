@@ -141,6 +141,7 @@ Préfixe `/api`. Schémas pydantic partagés avec `common/` quand ils existent (
 | Actions | `GET /actions/arbre?zone=&debut=&fin=`, `POST /actions/manuelle` |
 | Consommation | `GET /consommation?zone=&periode=jour\|semaine\|mois\|trimestre&jour=` (totaux, par actionneur, par jour, DLI vs cible, récolte et consommation par kg, `estime`) ; `GET /recoltes?zone=&plante=&du=&au=`, `POST /recoltes`, `DELETE /recoltes/{id}` |
 | Humectation | `GET /humectation?zone=&limit=`, `POST /humectation` (`etat` `mouillee` ou `seche`, `ts` ou `il_y_a_min`), `DELETE /humectation/{id}` ; `GET /humectation/calibration?zone=` (erreur par seuil, seuil proposé) ; `POST /humectation/appliquer` (écrit le seuil proposé dans les paramètres de la serre, à publier ensuite) |
+| Étalonnage des sondes de sol | `GET /pesees?emplacement=` (pesées, valeur lue par la sonde, courbe obtenue ou ce qui manque ; `teneur_10kpa`, `debit_l_h`, `drainage`, `eau_consommee_max` pour un aperçu), `POST /pesees` (`masse_kg`, `sec` pour le substrat sec, `sonde` facultative), `DELETE /pesees/{id}` ; `POST /pesees/appliquer` (écrit `eau_sol` dans les paramètres de la serre, à publier ensuite), `DELETE /pesees/etalonnage/{emplacement}` |
 | Alertes | `GET /alertes?actives=1`, `POST /alertes/{id}/acquitter` |
 | Agent | `GET /agent/statut`, `POST /agent/chat` (SSE), `GET /agent/conversations`, `GET /agent/conversations/{id}` |
 | Temps réel | `WS /ws/live` (hors `/api`) : messages `{kind, zone, subject, payload}` relayés depuis MQTT (capteur, vision, etat, status, alerte, decision, cmd) |

@@ -885,6 +885,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pesees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Etalonnage
+         * @description The weighings of an emplacement and the curve they give, not applied.
+         */
+        get: operations["etalonnage_api_pesees_get"];
+        put?: never;
+        /** Create Pesee */
+        post: operations["create_pesee_api_pesees_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pesees/{pid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Pesee */
+        delete: operations["delete_pesee_api_pesees__pid__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pesees/appliquer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Appliquer
+         * @description Puts the curve in the greenhouse parameters; the controller gets it at the next
+         *     publication of the configuration, like any change of the constructor.
+         */
+        post: operations["appliquer_api_pesees_appliquer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pesees/etalonnage/{emplacement}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Retirer
+         * @description Back to the min of the recipe and to the fixed duration; the weighings are kept.
+         */
+        delete: operations["retirer_api_pesees_etalonnage__emplacement__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alertes": {
         parameters: {
             query?: never;
@@ -1456,6 +1535,19 @@ export interface components {
         AppliquerIn: {
             /** Zone */
             zone: string;
+        };
+        /** AppliquerSolIn */
+        AppliquerSolIn: {
+            /** Teneur 10Kpa */
+            teneur_10kpa?: number | null;
+            /** Eau Consommee Max */
+            eau_consommee_max?: number | null;
+            /** Drainage */
+            drainage?: number | null;
+            /** Debit L H */
+            debit_l_h?: number | null;
+            /** Emplacement */
+            emplacement: string;
         };
         /** BaseSante */
         BaseSante: {
@@ -2110,6 +2202,30 @@ export interface components {
             /** Sprite */
             sprite?: string | null;
         };
+        /** EauSol */
+        EauSol: {
+            /** Points */
+            points: [
+                number,
+                number
+            ][];
+            /** Capacite */
+            capacite: number;
+            /** Teneur 10Kpa */
+            teneur_10kpa: number;
+            /**
+             * Eau Consommee Max
+             * @default 0.3
+             */
+            eau_consommee_max?: number;
+            /**
+             * Drainage
+             * @default 0.2
+             */
+            drainage?: number;
+            /** Debit L H */
+            debit_l_h?: number | null;
+        };
         /** Emplacement */
         Emplacement: {
             /** Id */
@@ -2231,6 +2347,28 @@ export interface components {
             methode?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * EtalonnageSol
+         * @description `eau_sol`: the curve the weighings give, None as long as `probleme` says why.
+         */
+        EtalonnageSol: {
+            /** Emplacement */
+            emplacement: string;
+            /** Volume L */
+            volume_l: number | null;
+            /** Sonde */
+            sonde: number | null;
+            actuel: components["schemas"]["EauSol"] | null;
+            /** Pesees */
+            pesees: components["schemas"]["Pesee"][];
+            eau_sol: components["schemas"]["EauSol"] | null;
+            /** Probleme */
+            probleme: string | null;
+            /** Ecart Max */
+            ecart_max: number | null;
+            /** Fiable */
+            fiable: boolean;
         };
         /** EtatActionneur */
         EtatActionneur: {
@@ -2651,6 +2789,41 @@ export interface components {
             debut: string;
             /** Fin */
             fin: string;
+        };
+        /**
+         * Pesee
+         * @description `teneur`: volumetric water content, None without the dry mass or the volume.
+         */
+        Pesee: {
+            /** Id */
+            id: number;
+            /** Sec */
+            sec: boolean;
+            /** Masse Kg */
+            masse_kg: number;
+            /** Sonde */
+            sonde: number | null;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Teneur */
+            teneur: number | null;
+        };
+        /** PeseeIn */
+        PeseeIn: {
+            /** Emplacement */
+            emplacement: string;
+            /** Masse Kg */
+            masse_kg: number;
+            /**
+             * Sec
+             * @default false
+             */
+            sec?: boolean;
+            /** Sonde */
+            sonde?: number | null;
         };
         /** PlagePresence */
         PlagePresence: {
@@ -5738,6 +5911,165 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Calibration"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    etalonnage_api_pesees_get: {
+        parameters: {
+            query: {
+                emplacement: string;
+                teneur_10kpa?: number | null;
+                eau_consommee_max?: number | null;
+                drainage?: number | null;
+                debit_l_h?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtalonnageSol"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_pesee_api_pesees_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeseeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtalonnageSol"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_pesee_api_pesees__pid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    appliquer_api_pesees_appliquer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppliquerSolIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtalonnageSol"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retirer_api_pesees_etalonnage__emplacement__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                emplacement: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

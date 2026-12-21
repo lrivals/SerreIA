@@ -3306,6 +3306,272 @@
     }
    }
   },
+  "/api/pesees": {
+   "get": {
+    "tags": [
+     "irrigation"
+    ],
+    "summary": "Etalonnage",
+    "description": "The weighings of an emplacement and the curve they give, not applied.",
+    "operationId": "etalonnage_api_pesees_get",
+    "parameters": [
+     {
+      "name": "emplacement",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Emplacement"
+      }
+     },
+     {
+      "name": "teneur_10kpa",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number",
+         "exclusiveMaximum": 1,
+         "exclusiveMinimum": 0
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Teneur 10Kpa"
+      }
+     },
+     {
+      "name": "eau_consommee_max",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number",
+         "maximum": 1,
+         "exclusiveMinimum": 0
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Eau Consommee Max"
+      }
+     },
+     {
+      "name": "drainage",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number",
+         "maximum": 0.5,
+         "minimum": 0
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Drainage"
+      }
+     },
+     {
+      "name": "debit_l_h",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number",
+         "exclusiveMinimum": 0
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Debit L H"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EtalonnageSol"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "irrigation"
+    ],
+    "summary": "Create Pesee",
+    "operationId": "create_pesee_api_pesees_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PeseeIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EtalonnageSol"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/pesees/{pid}": {
+   "delete": {
+    "tags": [
+     "irrigation"
+    ],
+    "summary": "Delete Pesee",
+    "operationId": "delete_pesee_api_pesees__pid__delete",
+    "parameters": [
+     {
+      "name": "pid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Pid"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/pesees/appliquer": {
+   "post": {
+    "tags": [
+     "irrigation"
+    ],
+    "summary": "Appliquer",
+    "description": "Puts the curve in the greenhouse parameters; the controller gets it at the next\npublication of the configuration, like any change of the constructor.",
+    "operationId": "appliquer_api_pesees_appliquer_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppliquerSolIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EtalonnageSol"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/pesees/etalonnage/{emplacement}": {
+   "delete": {
+    "tags": [
+     "irrigation"
+    ],
+    "summary": "Retirer",
+    "description": "Back to the min of the recipe and to the fixed duration; the weighings are kept.",
+    "operationId": "retirer_api_pesees_etalonnage__emplacement__delete",
+    "parameters": [
+     {
+      "name": "emplacement",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Emplacement"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/alertes": {
    "get": {
     "tags": [
@@ -5132,6 +5398,72 @@
      "zone"
     ],
     "title": "AppliquerIn"
+   },
+   "AppliquerSolIn": {
+    "properties": {
+     "teneur_10kpa": {
+      "anyOf": [
+       {
+        "type": "number",
+        "exclusiveMaximum": 1.0,
+        "exclusiveMinimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teneur 10Kpa"
+     },
+     "eau_consommee_max": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 1.0,
+        "exclusiveMinimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Eau Consommee Max"
+     },
+     "drainage": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 0.5,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drainage"
+     },
+     "debit_l_h": {
+      "anyOf": [
+       {
+        "type": "number",
+        "exclusiveMinimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Debit L H"
+     },
+     "emplacement": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "title": "Emplacement"
+     }
+    },
+    "type": "object",
+    "required": [
+     "emplacement"
+    ],
+    "title": "AppliquerSolIn"
    },
    "BaseSante": {
     "properties": {
@@ -7332,6 +7664,64 @@
     "title": "Disposition",
     "description": "Placement in the game view (docs/13 §3), in tiles of the greenhouse frame. Purely\nvisual: the controller ignores it and it is not exported to serre.yaml."
    },
+   "EauSol": {
+    "properties": {
+     "points": {
+      "items": {
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array",
+       "maxItems": 2,
+       "minItems": 2
+      },
+      "type": "array",
+      "title": "Points"
+     },
+     "capacite": {
+      "type": "number",
+      "title": "Capacite"
+     },
+     "teneur_10kpa": {
+      "type": "number",
+      "title": "Teneur 10Kpa"
+     },
+     "eau_consommee_max": {
+      "type": "number",
+      "title": "Eau Consommee Max",
+      "default": 0.3
+     },
+     "drainage": {
+      "type": "number",
+      "title": "Drainage",
+      "default": 0.2
+     },
+     "debit_l_h": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Debit L H"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "points",
+     "capacite",
+     "teneur_10kpa"
+    ],
+    "title": "EauSol"
+   },
    "Emplacement": {
     "properties": {
      "id": {
@@ -7810,6 +8200,104 @@
     "type": "object",
     "title": "Etalonnage",
     "description": "{date, methode, coefficients…}: free form, `date` read for the reminder."
+   },
+   "EtalonnageSol": {
+    "properties": {
+     "emplacement": {
+      "type": "string",
+      "title": "Emplacement"
+     },
+     "volume_l": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Volume L"
+     },
+     "sonde": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sonde"
+     },
+     "actuel": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EauSol"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "pesees": {
+      "items": {
+       "$ref": "#/components/schemas/Pesee"
+      },
+      "type": "array",
+      "title": "Pesees"
+     },
+     "eau_sol": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EauSol"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "probleme": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Probleme"
+     },
+     "ecart_max": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ecart Max"
+     },
+     "fiable": {
+      "type": "boolean",
+      "title": "Fiable"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "emplacement",
+     "volume_l",
+     "sonde",
+     "actuel",
+     "pesees",
+     "eau_sol",
+     "probleme",
+     "ecart_max",
+     "fiable"
+    ],
+    "title": "EtalonnageSol",
+    "description": "`eau_sol`: the curve the weighings give, None as long as `probleme` says why."
    },
    "EtatActionneur": {
     "properties": {
@@ -8934,6 +9422,101 @@
      "fin"
     ],
     "title": "Periode"
+   },
+   "Pesee": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "sec": {
+      "type": "boolean",
+      "title": "Sec"
+     },
+     "masse_kg": {
+      "type": "number",
+      "title": "Masse Kg"
+     },
+     "sonde": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sonde"
+     },
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "teneur": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teneur"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "sec",
+     "masse_kg",
+     "sonde",
+     "ts",
+     "teneur"
+    ],
+    "title": "Pesee",
+    "description": "`teneur`: volumetric water content, None without the dry mass or the volume."
+   },
+   "PeseeIn": {
+    "properties": {
+     "emplacement": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "title": "Emplacement"
+     },
+     "masse_kg": {
+      "type": "number",
+      "maximum": 500.0,
+      "exclusiveMinimum": 0.0,
+      "title": "Masse Kg"
+     },
+     "sec": {
+      "type": "boolean",
+      "title": "Sec",
+      "default": false
+     },
+     "sonde": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 100.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sonde"
+     }
+    },
+    "type": "object",
+    "required": [
+     "emplacement",
+     "masse_kg"
+    ],
+    "title": "PeseeIn"
    },
    "PlagePresence": {
     "properties": {

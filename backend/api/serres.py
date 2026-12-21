@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from edge.controller.config import ModeCulture
 from edge.controller.recipes import Recipe
 
+from .. import etalonnage_sol
 from ..db import models as m
 from ..db.seed import grid_position, serre_id
 from ..db.session import latest, utc
@@ -482,6 +483,9 @@ def delete_emplacement(eid: str, s: Db) -> None:
     for model in (m.CameraRegion, m.CapteurEmplacement):
         for link in s.scalars(select(model).where(model.emplacement_id == eid)):
             s.delete(link)
+    etalonnage_sol.forget(
+        s, get(s, m.Serre, get(s, m.Zone, e.zone_id, "zone").serre_id, "serre"), eid
+    )
     s.flush()
     s.delete(e)
 

@@ -1,6 +1,12 @@
 // TanStack Query hooks, one per resource (docs/12 §3). Query keys start with the resource
 // name so that the live relay (live/LiveProvider) can invalidate them by kind.
-import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
 import { api } from "./client";
 import type {
   Actionneur,
@@ -27,6 +33,7 @@ import type {
   VersionRegles,
   Health,
   Historique,
+  EtalonnageSol,
   Humectation,
   Mesures,
   Noeud,
@@ -160,6 +167,14 @@ export const useCalibrationHumectation = (zone?: string) =>
     enabled: !!zone,
   });
 
+// Weighed pots and the calibration of their soil probe (docs/22 L10).
+export const useEtalonnageSol = (emplacement: string, reglages: Params = {}) =>
+  useQuery({
+    queryKey: ["pesees", emplacement, reglages],
+    queryFn: () => api<EtalonnageSol>("/pesees", { params: { emplacement, ...reglages } }),
+    placeholderData: keepPreviousData, // the form stays while a setting is typed
+  });
+
 export const useAlertes = (params: Params = {}) =>
   useQuery({ queryKey: ["alertes", params], queryFn: () => api<Alerte[]>("/alertes", { params }) });
 
@@ -255,6 +270,21 @@ export const useAppliquerHumectation = () =>
     (zone: string) => api<CalibrationHumectation>("/humectation/appliquer", { body: { zone } }),
     [...HUMECTATION, ["serres"], ["config"]],
   );
+const PESEES: QueryKey[] = [["pesees"]];
+export const useCreatePesee = () =>
+  useApiMutation((body: Schemas["PeseeIn"]) => api<EtalonnageSol>("/pesees", { body }), PESEES);
+export const useDeletePesee = () =>
+  useApiMutation((id: number) => api(`/pesees/${id}`, { method: "DELETE" }), PESEES);
+export const useAppliquerEtalonnageSol = () =>
+  useApiMutation(
+    (body: Schemas["AppliquerSolIn"]) => api<EtalonnageSol>("/pesees/appliquer", { body }),
+    [...PESEES, ["serres"], ["config"]],
+  );
+export const useRetirerEtalonnageSol = () =>
+  useApiMutation(
+    (emplacement: string) => api(`/pesees/etalonnage/${emplacement}`, { method: "DELETE" }),
+    [...PESEES, ["serres"], ["config"]],
+  );
 export const useDeleteRecolte = () =>
   useApiMutation((id: number) => api(`/recoltes/${id}`, { method: "DELETE" }), RECOLTE);
 
@@ -280,7 +310,7 @@ export const useUpdateEmplacement = () =>
   useApiMutation(
     ({ id, ...body }: Schemas["EmplacementPatch"] & { id: string }) =>
       api<Emplacement>(`/emplacements/${id}`, { method: "PATCH", body }),
-    STRUCTURE,
+    [...STRUCTURE, ["pesees"]], // the water content depends on the volume of the container
   );
 export const useDeleteEmplacement = () =>
   useApiMutation((id: string) => api(`/emplacements/${id}`, { method: "DELETE" }), STRUCTURE);
