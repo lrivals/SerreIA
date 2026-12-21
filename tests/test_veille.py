@@ -8,8 +8,14 @@ from sqlalchemy import select
 from backend.api.sim import SimRunner
 from backend.db import models as m
 from backend.ingestion.mqtt_ingest import Ingestor
-from backend.ingestion.veille import ABSENT_S, CONTROLEUR, SOURCE, VeilleControleur
-from common.mqtt import encode, status_topic
+from backend.ingestion.veille import (
+    ABSENT_S,
+    CONTROLEUR,
+    SOURCE,
+    VeilleControleur,
+    alertes_ouvertes,
+)
+from common.mqtt import Sante, encode, sante_topic, status_topic
 from edge.controller.service import NODE
 from edge.publisher import LoopbackBus
 from sim.degraded import CONTROLLER_LOST_MS
@@ -22,9 +28,11 @@ T0 = datetime(2026, 7, 14, 8, 0, tzinfo=UTC)
 class Serre:
     """A bus, the watch and a clock moved by `at` (seconds)."""
 
-    def __init__(self, zones=("z2", "z1")):
-        self.now, self.bus, self.alerts = T0, LoopbackBus(), []
-        self.veille = VeilleControleur(self._publish, lambda: zones, lambda: self.now)
+    def __init__(self, zones=("z2", "z1"), ouvertes=None):
+        self.now, self.bus, self.alerts, self.connected = T0, LoopbackBus(), [], True
+        self.veille = VeilleControleur(
+            self._publish, lambda: zones, lambda: self.now, lambda: self.connected, ouvertes
+        )
 
     def _publish(self, topic, alert):
         self.alerts.append((topic, alert))
@@ -32,6 +40,21 @@ class Serre:
 
     def status(self, value: str) -> None:
         self.bus.publish(status_topic(CONTROLEUR), encode(value))
+
+    def sante(self, ts: datetime | None = None) -> None:
+        self.bus.publish(sante_topic(CONTROLEUR), encode(Sante(ts=ts or self.now, depuis=T0)))
+
+    def run(self, start: int, end: int, alive: bool = True) -> list[tuple[int, str, str]]:
+        """A tick every 10 s in [start, end[, preceded by new counters when `alive`:
+        (time, level, message) of the alerts of z1."""
+        out = []
+        for s in range(start, end, 10):
+            self.now, self.alerts = T0 + timedelta(seconds=s), []
+            if alive:
+                self.sante()
+            self.veille.tick(self.now)
+            out += [(s, a.niveau, a.message) for t, a in self.alerts if "/z1/" in t]
+        return out
 
     def at(self, s: float, status: str | None = None) -> list[tuple[str, str, str]]:
         """Status received at `s`, then a tick; the alerts it published."""
@@ -97,6 +120,86 @@ def test_never_seen_controller_and_retained_status():
 def test_invalid_status_is_ignored(serre):
     serre.bus.publish(status_topic(CONTROLEUR), b"\xff??")
     assert serre.at(500) == []
+
+
+def test_frozen_controller_still_connected(serre):
+    serre.status("online")
+    assert serre.run(0, 1000) == []
+    out = serre.run(1000, 3000, alive=False)  # last counters at 990
+    assert [(s, n) for s, n, _ in out] == [(1110, "critique")]
+    assert "connecté mais muet depuis 2 min" in out[0][2]
+    out = serre.run(3000, 3200)
+    assert [(s, n) for s, n, _ in out] == [(3030, "info")]
+    assert serre.run(3200, 3300) == []
+
+
+def test_silent_then_stopped_is_one_outage(serre):
+    """systemd kills the frozen controller, which then starts again."""
+    serre.status("online")
+    serre.run(0, 100)
+    assert len(serre.run(100, 400, alive=False)) == 1
+    serre.status("offline")
+    assert serre.run(400, 600, alive=False) == []
+    serre.status("online")
+    assert [n for _, n, _ in serre.run(600, 700)] == ["info"]
+
+
+def test_replayed_messages_are_not_a_sign_of_life(serre):
+    serre.status("online")
+    serre.run(0, 100)
+    last = serre.now
+    assert len(serre.run(100, 300, alive=False)) == 1
+    serre.sante(last)  # reconnection of the ingestion: the retained messages again
+    serre.status("online")
+    assert serre.run(300, 600, alive=False) == []
+
+
+def test_silence_not_counted_while_disconnected_or_asleep(serre):
+    serre.status("online")
+    serre.run(0, 100)
+    serre.connected = False
+    assert serre.run(100, 1000, alive=False) == []
+    serre.connected = True
+    assert serre.run(1000, 1100, alive=False) == []  # counted again from the reconnection
+    assert serre.run(1100, 1200) == []
+    assert serre.run(9000, 9100, alive=False) == []  # machine asleep between 1200 and 9000
+    assert len(serre.run(9100, 9200, alive=False)) == 1
+
+
+def test_controller_without_counters_is_never_silent(serre):
+    serre.status("online")  # simulators
+    assert serre.run(0, 1000, alive=False) == []
+
+
+def test_restarted_ingestion_does_not_alert_again_and_announces_the_return():
+    old = {"z1": T0 - timedelta(hours=1), "z2": T0 - timedelta(hours=1)}
+    s = Serre(ouvertes=old)
+    s.status("offline")
+    s.veille.attach(s.bus)
+    assert s.run(0, 600, alive=False) == []
+    s.status("online")
+    assert [n for _, n, _ in s.run(600, 700)] == ["info"]
+
+
+def test_restarted_ingestion_waits_for_new_counters_of_a_silent_controller():
+    s = Serre(ouvertes={"z1": T0 - timedelta(hours=1)})
+    s.status("online")  # both retained
+    s.sante(T0 - timedelta(hours=1))
+    s.veille.attach(s.bus)
+    assert s.run(0, 600, alive=False) == []  # still silent: no return, no second alert
+    assert [n for _, n, _ in s.run(600, 700)] == ["info"]
+
+
+def test_open_alerts_read_from_the_database():
+    _, sessions = seeded_db("sqlite://", T0)
+    assert alertes_ouvertes(sessions) == {}
+    rows = [("z1", 0, "critique", SOURCE), ("z1", 60, "info", SOURCE), ("z1", 90, "critique", "x"),
+            ("z2", 0, "info", SOURCE), ("z2", 60, "critique", SOURCE)]  # fmt: skip
+    with sessions.begin() as db:
+        for i, (zone, sec, niveau, source) in enumerate(rows):
+            db.add(m.Alerte(id=str(i), ts=T0 + timedelta(seconds=sec), zone=zone, niveau=niveau,
+                            message="", source=source))  # fmt: skip
+    assert alertes_ouvertes(sessions) == {"z2": T0 + timedelta(seconds=60)}
 
 
 def test_alert_stored_for_the_zones_of_the_database():
