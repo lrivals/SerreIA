@@ -6,7 +6,10 @@ manifest.json (written by vision.export.package):
      "detecteur": {"onnx": "yolo.onnx", "hef": "yolo.hef", "imgsz": 640,
                    "classes": ["feuille", "plante", "fruit"]},      # optional
      "patchcore": {"tomate": "patchcore_tomate.pt"}}                 # optional
-`classifieur.temperature` (optional, docs/15 B4): temperature of the sante head.
+`classifieur.temperature` (optional, docs/15 B4, docs/22 L12): temperature per head
+({"sante": 1.4, "classe": 0.8}; a bare number is the one of sante). `temperature_hef`: same,
+fitted on the outputs of the HEF (vision.export.calibrate_bundle), used by the hailo backend
+in place of `temperature`, whose logits are not those of the quantized model.
 `hef` entries are added once compiled (vision/export/hailo/); the version is the `modele`
 field of the MQTT messages.
 """
@@ -18,7 +21,7 @@ from typing import Literal
 from common.decision import CropFilter
 
 from .backends import HailoBackend, OnnxBackend, shared_vdevice
-from .classifier import EdgeClassifier
+from .classifier import EdgeClassifier, head_temperatures
 from .detector import EdgeYolo
 from .pipeline import EdgePipeline, PatchCoreScorer
 
@@ -42,6 +45,14 @@ def _model_file(bundle: Path, entry: dict, backend: BackendName) -> Path:
     return bundle / entry[key]
 
 
+def bundle_temperature(entry: dict, backend: BackendName) -> dict[str, float]:
+    """Temperatures of a `classifieur` entry for a backend: the HEF ones when they exist."""
+    t = entry.get("temperature")
+    if backend == "hailo" and "temperature_hef" in entry:
+        t = entry["temperature_hef"]
+    return head_temperatures(t)
+
+
 def build_pipeline(
     bundle: Path,
     backend: BackendName = "onnx",
@@ -61,7 +72,9 @@ def build_pipeline(
         return OnnxBackend(path, norm)
 
     c = man["classifieur"]
-    clf = EdgeClassifier(make(c, "imagenet"), c["labels"], temperature=c.get("temperature", 1.0))
+    clf = EdgeClassifier(
+        make(c, "imagenet"), c["labels"], temperature=bundle_temperature(c, backend)
+    )
     detector = None
     if det := man.get("detecteur"):
         detector = EdgeYolo(

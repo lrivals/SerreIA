@@ -4,6 +4,10 @@ The sante threshold is chosen on val_xdomain (specificity >= 0.85, on the probab
 calibrated by runs/<run>/temperature.json when present) and applied to test_xdomain: its
 recall and specificity there are the exit criterion of docs/18 V2.
 
+Calibration (docs/22 L12): ECE and NLL of the sante and classe heads before and after the
+temperatures, on every split, with a reliability diagram; classe_conf_min is chosen on
+val_xdomain (highest threshold keeping 80 % of the correct classe) and measured on test_xdomain.
+
 python -m vision.eval.cross_domain_eval --run <mlflow_run_id>
 python -m vision.eval.cross_domain_eval --checkpoint runs/<id>/best.pt [--subset 256]
 Writes reports/<run>/metrics.json, summary.md and confusion matrices per source.
@@ -20,20 +24,26 @@ import pandas as pd
 import torch
 from matplotlib.figure import Figure
 
-from vision.datasets.dataset import LabelSpace, load_index, stratified_subset
+from vision.datasets.dataset import IGNORE_INDEX, LabelSpace, load_index, stratified_subset
 from vision.eval.metrics import (
     ANORMAL,
+    CONF_RECALL_MIN,
     SPEC_MIN,
     Predictions,
     collect_predictions,
     compute_metrics,
+    confidence_rates,
+    confidence_threshold,
     confusion,
     espece_metrics,
+    expected_calibration_error,
+    negative_log_likelihood,
     rates_at,
+    reliability_curve,
     sante_metrics,
     threshold_at_specificity,
 )
-from vision.eval.temperature import read_temperature, softmax
+from vision.eval.temperature import CALIBRATED, read_temperatures, softmax
 from vision.train.config import ROOT, resolve
 from vision.train.train_classifier import (
     RUNS_DIR,
@@ -110,6 +120,82 @@ def sante_threshold(
     return out
 
 
+def calibrated_probs(
+    pr: Predictions, head: str, temperature: float = 1.0
+) -> tuple[np.ndarray, np.ndarray]:
+    """(softmax(logits / T), true labels) of a head over its labelled rows."""
+    y = pr.target(head)
+    keep = y != IGNORE_INDEX
+    return softmax(pr.logits[head][keep].astype(np.float64) / temperature), y[keep]
+
+
+def calibration_report(preds: dict[str, Predictions], temperatures: dict[str, float]) -> dict:
+    """{split: {head: ECE, NLL and reliability curve before / after its temperature}}."""
+    out: dict = {}
+    for split, pr in preds.items():
+        for head in CALIBRATED:
+            row: dict = {"temperature": temperatures[head]}
+            for when, t in (("avant", 1.0), ("apres", temperatures[head])):
+                probs, y = calibrated_probs(pr, head, t)
+                if not len(y):
+                    break
+                row[f"ece_{when}"] = expected_calibration_error(probs, y)
+                row[f"nll_{when}"] = negative_log_likelihood(probs, y)
+                row[f"courbe_{when}"] = reliability_curve(probs, y)
+            else:
+                out.setdefault(split, {})[head] = {"n": len(y), **row}
+    return out
+
+
+def classe_confidence(
+    val: Predictions, test: Predictions, temperature: float = 1.0,
+    recall_min: float = CONF_RECALL_MIN,
+) -> dict:  # fmt: skip
+    """classe_conf_min (edge/controller/regles.yaml) chosen on val_xdomain, and what it keeps on
+    val and test: same method as sante_threshold, on the confidence of the classe head."""
+
+    def conf(pr: Predictions) -> tuple[np.ndarray, np.ndarray]:
+        probs, y = calibrated_probs(pr, "classe", temperature)
+        return probs.max(1), probs.argmax(1) == y
+
+    choice = confidence_threshold(*conf(val), recall_min)
+    seuil = choice.pop("seuil")
+    return {
+        "seuil": seuil,
+        "temperature": temperature,
+        "rappel_min": recall_min,
+        "val_xdomain": choice,
+        "test_xdomain": confidence_rates(*conf(test), seuil),
+    }
+
+
+def plot_reliability(report: dict, path: Path) -> None:
+    """One panel per split and head, accuracy against confidence before and after T."""
+    cells = [(s, h, r) for s, heads in report.items() for h, r in heads.items()]
+    if not cells:
+        return
+    cols = len(CALIBRATED)
+    rows = -(-len(cells) // cols)
+    fig = Figure(figsize=(3.4 * cols, 3.2 * rows))
+    axes = np.atleast_1d(fig.subplots(rows, cols, sharex=True, sharey=True)).ravel()
+    for ax, (split, head, r) in zip(axes, cells, strict=False):
+        ax.plot([0, 1], [0, 1], color="0.7", lw=1)
+        for when, label, style in (("avant", "avant", "o--"), ("apres", "après", "s-")):
+            c = r[f"courbe_{when}"]
+            ax.plot([b["conf"] for b in c], [b["exactitude"] for b in c], style, ms=3, lw=1,
+                    label=f"{label}, ECE {r[f'ece_{when}']:.3f}")  # fmt: skip
+        ax.set_title(f"{head} — {split} (n = {r['n']})", fontsize=8)
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        ax.legend(fontsize=6)
+    for ax in axes[len(cells) :]:
+        ax.set_visible(False)
+    fig.supxlabel("confiance", fontsize=8)
+    fig.supylabel("exactitude", fontsize=8)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+
+
 def plot_confusion(cm: np.ndarray, names: list[str], title: str, path: Path) -> None:
     keep = (cm.sum(0) + cm.sum(1)) > 0  # hide classes absent from this source
     cm, names = cm[keep][:, keep], [n for n, k in zip(names, keep, strict=True) if k]
@@ -183,12 +269,16 @@ def run_eval(ckpt_path: Path, device, subset: int = 0, out_dir: Path | None = No
                     out_dir / f"cm_{split}_{source}_{head}.png",
                 )
 
-    seuil = None
+    temperatures = read_temperatures(ckpt_path)
+    calibration = calibration_report(all_preds, temperatures)
+    plot_reliability(calibration, out_dir / "fiabilite.png")
+
+    seuil = conf_min = None
     if "val_xdomain" in all_preds:
-        seuil = sante_threshold(
-            all_preds["val_xdomain"], all_preds["test_xdomain"], read_temperature(ckpt_path)
-        )
-        log.info("seuil sante %s", seuil)
+        val, test = all_preds["val_xdomain"], all_preds["test_xdomain"]
+        seuil = sante_threshold(val, test, temperatures["sante"])
+        conf_min = classe_confidence(val, test, temperatures["classe"])
+        log.info("seuil sante %s ; classe_conf_min %s", seuil, conf_min)
         if not np.isnan(seuil["seuil"]):
             results["test_xdomain"]["all"].update(
                 {
@@ -200,6 +290,8 @@ def run_eval(ckpt_path: Path, device, subset: int = 0, out_dir: Path | None = No
     payload = {
         "checkpoint": str(ckpt_path),
         "seuil_sante": seuil,
+        "classe_conf_min": conf_min,
+        "calibration": calibration,
         "config": cfg,
         "taxonomy_version": labels.taxonomy_version,
         "classes_communes_plantdoc": restrict,
@@ -209,7 +301,9 @@ def run_eval(ckpt_path: Path, device, subset: int = 0, out_dir: Path | None = No
     (out_dir / "summary.md").write_text(
         f"# Évaluation `{run_name}`\n\n{summary_table(results)}\n"
         f"Classes `classe` sur test_xdomain : {len(restrict)} classes communes avec PlantDoc.\n"
-        + seuil_line(seuil),
+        + seuil_line(seuil)
+        + conf_min_line(conf_min)
+        + calibration_table(calibration),
         encoding="utf-8",
     )
     log.info("rapport écrit dans %s", out_dir)
@@ -225,6 +319,33 @@ def seuil_line(seuil: dict | None) -> str:
         f"température {seuil['temperature']:.3f}) : p_anormal ≥ {seuil['seuil']:.4f} ; "
         f"sur test_xdomain, rappel {t['recall']:.3f}, spécificité {t['specificite']:.3f}.\n"
     )
+
+
+def conf_min_line(choice: dict | None) -> str:
+    if not choice or np.isnan(choice["seuil"]):
+        return "\n`classe_conf_min` non choisi (pas de val_xdomain, ou aucune classe correcte).\n"
+    t = choice["test_xdomain"]
+    return (
+        f"\n`classe_conf_min` choisi sur val_xdomain (garde {choice['rappel_min']:.0%} des classes "
+        f"correctes, température {choice['temperature']:.3f}) : {choice['seuil']:.3f} ; sur "
+        f"test_xdomain, exactitude {t['exactitude']:.3f} sur les {t['couverture']:.0%} de crops "
+        f"gardés. À reporter dans `edge/controller/regles.yaml`.\n"
+    )
+
+
+def calibration_table(report: dict) -> str:
+    lines = [
+        "\n## Calibration\n",
+        "| jeu | tête | n | T | ECE avant | ECE après | NLL avant | NLL après |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for split, heads in report.items():
+        for head, r in heads.items():
+            lines.append(
+                f"| {split} | {head} | {r['n']} | {r['temperature']:.3f} | {r['ece_avant']:.3f} "
+                f"| {r['ece_apres']:.3f} | {r['nll_avant']:.3f} | {r['nll_apres']:.3f} |"
+            )
+    return "\n".join(lines) + "\n"
 
 
 def log_to_mlflow(run_id: str, payload: dict, out_dir: Path) -> None:
