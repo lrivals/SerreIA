@@ -11,6 +11,7 @@ it into the database and `backend/config/export.py` writes it back.
 
 import logging
 from datetime import date, datetime, time
+from itertools import pairwise
 from pathlib import Path
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
@@ -202,6 +203,46 @@ class CameraCfg(_Cfg):
     regions: dict[str, tuple[float, float, float, float]] = Field(default_factory=dict)
 
 
+class EauSolCfg(_Cfg):
+    """Calibration of the soil probe of an emplacement in its substrate (docs/22 L10,
+    procedure in docs/09 §5). Water contents are volumetric, 0 to 1."""
+
+    points: list[tuple[float, float]] = Field(min_length=2, max_length=8)  # probe %, content
+    capacite: float = Field(gt=0, lt=1)  # container capacity: watered, then drained
+    teneur_10kpa: float = Field(gt=0, lt=1)  # at −10 kPa: the easily available water is used
+    eau_consommee_max: float = Field(default=0.3, gt=0, le=1)  # `2018-savvas#038.0`: 0.2 to 0.4
+    drainage: float = Field(default=0.2, ge=0, le=0.5)  # drained part, `2018-savvas#036.0`
+
+    @model_validator(mode="after")
+    def _curve(self) -> "EauSolCfg":
+        if self.teneur_10kpa >= self.capacite:
+            raise ValueError("teneur_10kpa doit être < capacite")
+        for (x0, y0), (x1, y1) in pairwise(self.points):
+            if x1 <= x0 or y1 <= y0:
+                raise ValueError("points : % de sonde et teneurs strictement croissants")
+        # A curve that stops above the trigger would never see a drier soil.
+        if self.points[0][1] > self.teneur_10kpa or self.points[-1][1] < self.capacite:
+            raise ValueError("points : la courbe doit aller de teneur_10kpa à capacite")
+        return self
+
+    def teneur(self, sonde: float) -> float:
+        """Water content for a probe %, linear between the points, constant beyond."""
+        if sonde <= self.points[0][0]:
+            return self.points[0][1]
+        for (x0, y0), (x1, y1) in pairwise(self.points):
+            if sonde <= x1:
+                return y0 + (y1 - y0) * (sonde - x0) / (x1 - x0)
+        return self.points[-1][1]
+
+    def manque(self, sonde: float) -> float:
+        """Water content missing up to the capacity."""
+        return max(0.0, self.capacite - self.teneur(sonde))
+
+    def eau_consommee(self, sonde: float) -> float:
+        """Share of the easily available water already used, 0 to 1."""
+        return min(1.0, self.manque(sonde) / (self.capacite - self.teneur_10kpa))
+
+
 class HysteresisCfg(_Cfg):
     temperature: float = 1.0  # °C
     humidite: float = 5.0  # %
@@ -361,6 +402,7 @@ class SerreCfg(_Cfg):
     securite: SecuriteCfg = Field(default_factory=SecuriteCfg)
     risque: RisqueCfg = Field(default_factory=RisqueCfg)
     lumiere: LumiereCfg = Field(default_factory=LumiereCfg)
+    eau_sol: dict[str, EauSolCfg] = Field(default_factory=dict)  # per emplacement (docs/22 L10)
     prevision: PrevisionCfg = Field(default_factory=PrevisionCfg)
 
     @field_validator("recettes", mode="before")
@@ -376,6 +418,8 @@ class SerreCfg(_Cfg):
         emps = {e.id: z.id for z in self.zones for e in z.emplacements}
         if len(emps) != sum(len(z.emplacements) for z in self.zones):
             raise ValueError("emplacements en double")
+        if unknown := set(self.eau_sol) - set(emps):
+            raise ValueError(f"eau_sol : emplacements inconnus {sorted(unknown)}")
         seen = set()
         for a in self.actionneurs:
             if a.zone not in zones:

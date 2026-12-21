@@ -31,6 +31,7 @@ from common.mqtt import Actuator, Preuves, SensorType
 
 from .context import Ctx
 from .decisions import AlertSpec, Order, Proposal, evidence, fmt, rule
+from .irrigation import soil_water
 from .state import GreenhouseState
 
 SOURCE = "safety"
@@ -258,14 +259,12 @@ def _missing_irrigation(ctx: Ctx) -> list[Proposal]:
             sp = ctx.gh.emplacement_setpoints(ctx.zone, emp)
             if sp is None or sp.humidite_sol is None:
                 continue
-            v = ctx.value(SensorType.HUMIDITE_SOL, emp)
-            if v is None:
+            water = soil_water(ctx, emp)
+            if water is None:
                 muted.append(emp)
-            elif v < sp.humidite_sol[0]:
+            elif water.sec:
                 dry.append(emp)
-                r = ctx.reading(SensorType.HUMIDITE_SOL, emp)
-                ev = evidence(ctx.zone, SensorType.HUMIDITE_SOL, r, seuil=sp.humidite_sol[0])
-                capteurs.append(ev)
+                capteurs += water.preuves
         if dry:
             due["sec"] = (missed, f"sol sec en {', '.join(dry)}")
         if muted:
