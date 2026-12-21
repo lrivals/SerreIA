@@ -184,6 +184,7 @@ class Controller:
                 for step in (
                     safety.watch_zone,
                     risk.mildew,
+                    risk.botrytis,
                     self.level2.evaluate,
                     self.rules.evaluate,
                     self.vision_rules.evaluate,

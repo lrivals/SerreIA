@@ -89,7 +89,7 @@ def test_parse_scenario_and_faults():
 
 
 def test_scenario_files_load():
-    for nom in ("journee", "mildiou"):
+    for nom in ("journee", "mildiou", "botrytis_nuit"):
         sc = Scenario.load(nom)
         assert sc.nom == nom and sc.attendus_path is not None and not sc.cameras
 
@@ -418,3 +418,13 @@ def test_muted_probe_cuts_the_heating():
     """docs/18 C1: cold night, the air node goes silent while the zone is heated."""
     res = verifier(run_fast(Scenario.load("sonde_muette_chauffage")))
     assert res.ok, res.ecarts
+
+
+# --- scenario 3 (docs/22 L7) ---------------------------------------------------------------
+
+
+def test_botrytis_night_meets_its_expected_outcome():
+    sc = Scenario.load("botrytis_nuit")
+    _, sessions = seeded_db("sqlite://", sc.debut)
+    res = verifier(run_fast(sc, sessions))
+    assert res.ok, "\n".join(res.ecarts)

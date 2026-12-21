@@ -6,10 +6,10 @@ Two files in the state directory (`python -m edge.controller --etat DIR`):
   (`PERIODE`) at the end of a tick, and at the stop (`SIGTERM`): proposals waiting for the
   user and every recent `proposee` (`issued`), validated decisions not run yet, ids already
   run (`done`), open alerts, latches, actuator owners and co-owners, pending commands, last
-  starts and stops, temporary setpoints, spells, episodes, DLI of the day, last readings,
-  actuator states, node status, decision counters, error counters, solution temperature
-  side, forecast residuals. It is written to a temporary file then `os.replace`d: a crash
-  leaves the old snapshot or the new one, never half of one.
+  starts and stops, temporary setpoints, spells, episodes, mildew infections, DLI of the
+  day, last readings, actuator states, node status, decision counters, error counters,
+  solution temperature side, forecast residuals. It is written to a temporary file then
+  `os.replace`d: a crash leaves the old snapshot or the new one, never half of one.
 - `historique.db`: SQLite with the 26 h history of the series (`ZoneState.history`) and the
   48 h of vision results, appended at every snapshot and rotated (older rows deleted, the
   file keeps its size). At the start it fills the in-memory deques again, which
@@ -36,7 +36,7 @@ from pathlib import Path
 
 from common.mqtt import ActuatorState, Decision, SensorReading, VisionResult
 
-from .state import HISTORY, VISION_HISTORY, Episode, Pending, Spell, ZoneState
+from .state import HISTORY, VISION_HISTORY, Episode, Infection, Pending, Spell, ZoneState
 
 log = logging.getLogger("controller.persist")
 
@@ -76,6 +76,10 @@ def _zone(zs: ZoneState) -> dict:
         "consignes": {n: [d, _t(until)] for n, (d, until) in zs.consignes.items()},
         "spells": [[s.seuil, _t(s.since)] for s in zs.spells.values()],
         "episodes": {k: [_t(e.vu), e.image_id] for k, e in zs.episodes.items()},
+        "infections": {
+            k: [_t(i.debut), i.progression, _t(i.maj), _t(i.atteinte)]
+            for k, i in zs.infections.items()
+        },
         "first_tick": _t(zs.first_tick),
         "heating_cut": zs.heating_cut,
         "heating_no_effect": zs.heating_no_effect,
@@ -99,6 +103,10 @@ def _unzone(name: str, raw: dict) -> ZoneState:
     zs.consignes = {n: (float(d), _dt(t)) for n, (d, t) in raw["consignes"].items()}
     zs.spells = {float(s): Spell(float(s), _dt(t)) for s, t in raw["spells"]}
     zs.episodes = {k: Episode(_dt(vu), img) for k, (vu, img) in raw["episodes"].items()}
+    zs.infections = {  # absent from a state saved before docs/22 L5
+        k: Infection(_dt(debut), float(p), _dt(maj), _dt(atteinte))
+        for k, (debut, p, maj, atteinte) in raw.get("infections", {}).items()
+    }
     zs.first_tick = _dt(raw["first_tick"])
     zs.heating_cut = bool(raw["heating_cut"])
     zs.heating_no_effect = bool(raw.get("heating_no_effect"))  # absent before docs/18 S4 (2)

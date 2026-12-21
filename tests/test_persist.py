@@ -13,7 +13,7 @@ from datetime import timedelta
 from edge.controller import persist
 from edge.controller.persist import HISTORY_DB, SNAPSHOT, Store
 from edge.controller.service import Controller, serve
-from edge.controller.state import GreenhouseState
+from edge.controller.state import GreenhouseState, Infection
 
 from .controller_utils import NOON, feed, feed_captures, greenhouse, minutes, set_actuator
 
@@ -52,6 +52,8 @@ def test_round_trip(tmp_path):
     ctl.state.zone("z1").owner["ventilo"] = "climat.humidite.ventilation"
     ctl.state.zone("z1").heating_no_effect = True
     ctl.state.zone("z1").t_limite = "min"  # T° alert held by its hysteresis (docs/18 S4)
+    infection = Infection(NOON - minutes(600), 0.15, NOON, None)  # days long (docs/22 L5)
+    ctl.state.zone("z1").infections["mildiou/concombre"] = infection
     ctl.done["dec-deja-faite"] = None
     assert Store(tmp_path).save(ctl, NOON)
 
@@ -68,6 +70,7 @@ def test_round_trip(tmp_path):
     assert b.owner == a.owner and b.first_tick == a.first_tick
     assert b.t_limite == a.t_limite == "min"
     assert b.heating_no_effect
+    assert b.infections == {"mildiou/concombre": infection}
     assert {k: list(v) for k, v in b.history.items()} == {k: list(v) for k, v in a.history.items()}
     assert list(b.vision) == list(a.vision)
     t = NOON + minutes(3)

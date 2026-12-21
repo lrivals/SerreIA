@@ -16,13 +16,21 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from common.decision import DecisionRule, load_decision
 from common.mqtt import Actuator, SensorType
 from common.paths import CODE, resolve
 
-from .recipes import PlantStage, Recipe, Setpoints, load_recipes, zone_setpoints
+from .pathogenes import PathogenesCfg, load_pathogenes
+from .recipes import (
+    PlantStage,
+    Recipe,
+    Setpoints,
+    load_recipes,
+    recipes_only,
+    zone_setpoints,
+)
 
 log = logging.getLogger(__name__)
 
@@ -326,6 +334,7 @@ class SerreCfg(_Cfg):
     tarif_kwh: float | None = None  # €/kWh, cost of the estimated consumption (docs/09 §5)
     recettes: Path | dict[str, Recipe] = Path("edge/controller/recettes.yaml")  # or inline
     regles: Path | ReglesCfg = Path("edge/controller/regles.yaml")  # or inline
+    pathogenes: Path | PathogenesCfg = Path("edge/controller/pathogenes.yaml")  # or inline
     zones: list[ZoneCfg] = Field(min_length=1)
     cuves: list[CuveCfg] = Field(default_factory=list)
     actionneurs: list[ActionneurCfg] = Field(default_factory=list)
@@ -336,6 +345,11 @@ class SerreCfg(_Cfg):
     risque: RisqueCfg = Field(default_factory=RisqueCfg)
     lumiere: LumiereCfg = Field(default_factory=LumiereCfg)
     prevision: PrevisionCfg = Field(default_factory=PrevisionCfg)
+
+    @field_validator("recettes", mode="before")
+    @classmethod
+    def _drop_anchors(cls, v):
+        return recipes_only(v) if isinstance(v, dict) else v
 
     @model_validator(mode="after")
     def _check(self) -> "SerreCfg":
@@ -419,6 +433,11 @@ class SerreCfg(_Cfg):
     def resolve(self, path: Path) -> Path:
         return resolve(path)
 
+    def load_pathogenes(self) -> PathogenesCfg:
+        if isinstance(self.pathogenes, PathogenesCfg):
+            return self.pathogenes
+        return load_pathogenes(self.resolve(self.pathogenes))
+
     def load_regles(self) -> ReglesCfg:
         if isinstance(self.regles, ReglesCfg):
             return self.regles
@@ -449,6 +468,7 @@ class Greenhouse:
         self.cfg, self.recipes = cfg, recipes
         self.regles = cfg.load_regles()
         self.decision = load_vision_rule(self.regles)  # per capture rule (docs/15 B0)
+        self.pathogenes = cfg.load_pathogenes()
         self.especes = known_species() if especes is None else especes
         self.today = today or datetime.now(ZoneInfo(cfg.fuseau)).date()
         self.stades: dict[str, str] = {}  # plant id -> current stage (resolved "auto")

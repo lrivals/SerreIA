@@ -141,6 +141,11 @@ Il sert aussi de base à l'agent (réponses reproductibles) : `make api-historiq
 (`backend.api --historique`, horloge arrêtée à la fin du run, lecture seule) et
 `make agent-eval HISTORIQUE=data/scenarios/mildiou`.
 
+### Nuit à Botrytis ([22 L7](22-idees-litterature.md#l7--botrytis-et-oïdium-p1))
+`botrytis_nuit` (10/10, 20 h + 12 h) : z1 à 18 °C et 95 % d'HR de 22 h à 6 h 30. Attendus : une
+alerte `maladie.botrytis.chauffage_ventilation` entre 22 h et 23 h 30, un ou deux chauffages de
+15 min entre 4 h et 6 h, aucun avant, pas de brumisation. Dans la matrice `scenarios` de la CI.
+
 ### Scénarios saisonniers ([18 S4](18-ameliorations-logicielles.md))
 Deux scénarios rapides vérifient les limites de sécurité de T° par temps extrême. Ils sont dans
 la matrice `scenarios` de la CI, avec ceux de S1.
