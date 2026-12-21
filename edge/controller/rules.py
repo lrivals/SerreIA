@@ -539,7 +539,7 @@ def soil(ctx: Ctx) -> list[Proposal]:
             [Order(Actuator.POMPE_NUTRI, "on", None, duree, msg)],
             [p for w in dry for p in w.preuves],
             emplacements=[w.emplacement for w in dry],
-            version=2,
+            version=3,
         )
     ]
 

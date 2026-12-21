@@ -1,0 +1,11 @@
+# Attendus du scénario « arrosage_substrat » (docs/22 L10), vérifiés par sim/attendus.py.
+# Cible de drainage : 20 à 30 % de l'eau apportée (`2018-savvas#036.0`). Eau consommée : 30 % au
+# déclenchement (`2018-savvas#038.0`), au plus 40 % avec le délai d'une heure entre arrosages.
+attendus:
+  - {nom: arrosages de la tomate, regle: sol.arrosage, zone: z1, actionneur: pompe_nutri,
+     action: "on", min: 6, max: 14}
+interdits:
+  - {nom: pas d'alarme d'irrigation, regle: securite.irrigation_absente, zone: z1}
+drainage:
+  - {nom: tomate 11 L, zone: z1, emplacement: z1-A1, min: 0.20, max: 0.30, eau_consommee_max: 0.4}
+  - {nom: basilic 3 L, zone: z1, emplacement: z1-A2, min: 0.20, max: 0.35, eau_consommee_max: 0.4}

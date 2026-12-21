@@ -24,12 +24,14 @@ Deux modèles (`MODELES`, `--modele` du simulateur, docs/16 §2, docs/18 S3) :
   ce qui assèche l'air et la réchauffe ; l'eau s'écoule, elle ne se réévapore pas. Les LED
   chauffent l'air de la part de leur puissance qui n'est pas du PAR, avec l'inertie du
   luminaire. La perte totale vers l'extérieur reste celle de `tau_s`.
+Les deux acceptent un `substrats` par emplacement (docs/22 L10, `sim/substrat.py`) : bilan d'eau
+du pot en litres et drainage, à la place du % de sol qui sèche à taux constant.
 Les deux exposent `vpd` (kPa) et `humidite_absolue` (g/m³) dans leur état : le contrat MQTT
 n'a pas de mesure VPD (le contrôleur la calcule depuis T° et HR, `edge/controller/psychro.py`).
 """
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -37,6 +39,7 @@ import numpy as np
 
 from common.mqtt import Actuator, SensorType
 
+from .substrat import Substrat
 from .weather import WeatherState
 
 LUX_PER_WM2 = 120.0  # daylight: ~120 lx per W/m² of global radiation
@@ -125,6 +128,16 @@ class ZoneParams:
     led_umol_j: float = 2.5  # efficacité de la fiche constructeur
     inertie_led_s: float = 1800.0  # le luminaire met ~30 min à chauffer (`2020-katzin#012.0`)
     deperdition_w_k: float = 150.0  # U × A : 1500 W de chauffage pour 10 °C d'écart
+    # Pots en bilan d'eau (docs/22 L10), par emplacement ; les autres gardent le modèle en %
+    substrats: dict[str, Substrat] = field(default_factory=dict)
+
+    def __post_init__(self):
+        if unknown := set(self.substrats) - set(self.emplacements):
+            raise ValueError(f"substrats : emplacements inconnus {sorted(unknown)}")
+        self.substrats = {  # a copy: the totals of a run stay in its own model
+            e: replace(s) if isinstance(s, Substrat) else Substrat(**s)
+            for e, s in self.substrats.items()
+        }
 
 
 class ZoneModel:
@@ -132,11 +145,15 @@ class ZoneModel:
         self, zone: str, params: ZoneParams | None = None, seed: int = 0, t0: float = 18.0
     ):
         self.zone, self.p = zone, params or ZoneParams()
+        if self.p.substrats:  # its own copy: the pots carry the totals of the run
+            self.p = replace(self.p)
         self.rng = np.random.default_rng(seed)
         self.t, self.hr, self.co2 = t0, 70.0, 420.0
         self.lux = 0.0
         self.soil = {e: 55.0 + 10 * self.rng.random() for e in self.p.emplacements}
         self._soil_rate = {e: 0.8 + 0.4 * self.rng.random() for e in self.p.emplacements}
+        for e, s in self.p.substrats.items():  # watered, then drained
+            self.soil[e] = s.sonde(s.capacite)
         self.ph, self.ec, self.t_eau, self.niveau = 6.0, 1.3, t0, 80.0
         self.presence, self._presence_until = 0, None
         self.pression = 1013.0
@@ -207,6 +224,9 @@ class ZoneModel:
 
         dry = p.sechage_pct_jour / 86400 * (0.5 + min(1.5, w.rayonnement / 600)) * dt
         for e in self.soil:
+            if e in p.substrats:
+                self.soil[e] = p.substrats[e].step(self.soil[e], dt, w.rayonnement, pump)
+                continue
             wet = pump * p.arrosage_pct_s * self._soil_rate[e] * dt
             self.soil[e] = min(100.0, max(0.0, self.soil[e] - dry * self._soil_rate[e] + wet))
 

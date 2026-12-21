@@ -49,7 +49,7 @@ lumiere.photoperiode:
   {version: 2, niveau: 1, description: "LED en complément pendant la photopériode quand le DLI est en retard, off en dehors ; aucun complément si complement_led est faux ou au-dessus de dli_max (alerte)",
    parametres: [lumiere.pwm_complement, lumiere.maintien_s, lumiere.lux_vers_ppfd]}
 sol.arrosage:
-  {version: 2, niveau: 1, description: "arrosage quand l'humidité du sol d'un emplacement passe sous la recette ; si sa sonde est étalonnée (eau_sol), quand plus de eau_consommee_max de l'eau facilement disponible est consommée, avec une dose égale au manque",
+  {version: 3, niveau: 1, description: "arrosage quand l'humidité du sol d'un emplacement passe sous la recette ; si sa sonde est étalonnée (eau_sol), quand plus de eau_consommee_max de l'eau facilement disponible est consommée, avec une dose égale au manque plus la part drainée, au débit de son goutteur",
    parametres: [hysteresis.humidite_sol]}
 hydro.circulation: {version: 1, niveau: 1, description: "cycles de la pompe NFT des zones hydroponiques"}
 presence.intrusion: {version: 1, niveau: 1, description: "alerte de présence hors des plages autorisées de la zone"}

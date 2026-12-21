@@ -1,0 +1,33 @@
+# Scénario « arrosage au substrat » (docs/22 L10) : deux jours d'été, les pots de z1 simulés en
+# bilan d'eau (`substrats`, sim/substrat.py) et leurs sondes étalonnées à 05:10 (`eau_sol`, mêmes
+# courbes : étalonnage parfait). Le contrôleur arrose quand 30 % de l'eau facilement disponible
+# est consommée, avec la dose qui remplit le pot et en draine 20 %.
+# Tomate (z1-A1, 11 L) et basilic (z1-A2, 3 L) ont la même pompe : le basilic consomme six fois
+# moins et reçoit chaque arrosage de la tomate. Les goutteurs sont donc choisis en proportion des
+# besoins (30 et 5 L/h). À débits égaux, le basilic draine plus de 80 % de son eau.
+# Arrosages de ~100 s : le pas de 10 s du simulateur arrondit peu la dose.
+# Heures « J0 hh:mm » = 14 juillet, heure locale. Attendus : arrosage_substrat.attendus.yaml.
+#   python -m sim --scenario arrosage_substrat --mqtt none --accel 0
+nom: arrosage_substrat
+debut: 2026-07-14T05:00+02:00
+duree_h: 48
+seed: 9
+meteo:
+  nuages: [{de: J0 05:00, a: J2 05:00, couverture: 0.1}]
+modele:
+  z1:
+    substrats:
+      z1-A1: {volume_l: 11, debit_l_h: 30, et_max_l_h: 0.25, points: [[20, 0.20], [80, 0.50]]}
+      z1-A2: {volume_l: 3, debit_l_h: 5, et_max_l_h: 0.04, points: [[20, 0.20], [80, 0.50]]}
+configs:
+  - t: J0 05:10
+    remplacer:
+      - - "config_version: 1"
+        - |-
+          config_version: 2
+          eau_sol:
+            z1-A1: {points: [[20, 0.20], [80, 0.50]], capacite: 0.45, teneur_10kpa: 0.25, debit_l_h: 30}
+            z1-A2: {points: [[20, 0.20], [80, 0.50]], capacite: 0.45, teneur_10kpa: 0.25, debit_l_h: 5}
+pannes: []
+forcages: []
+vision: []

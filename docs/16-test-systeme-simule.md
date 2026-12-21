@@ -151,6 +151,14 @@ alerte `maladie.botrytis.chauffage_ventilation` entre 22 h et 23 h 30, un ou deu
 stade à minuit, avec ses 30 jours. Attendu : une seule décision `recette.stade`, avec une alerte
 info. Dans la matrice `scenarios` de la CI.
 
+### Arrosage au substrat ([22 L10](22-idees-litterature.md#l10--irrigation-en-tension-ou-en-fraction-deau-disponible-p1))
+`arrosage_substrat` (14/07, 5 h + 48 h) : les pots de z1 sont simulés en litres d'eau
+(`modele: {z1: {substrats: …}}`, `sim/substrat.py` : apport du goutteur, consommation selon la
+lumière, drainage au-delà de la capacité) et leurs sondes sont étalonnées (`eau_sol`). Attendus :
+6 à 14 arrosages, jamais plus de 40 % de l'eau disponible consommée, et une fraction drainée de 20
+à 30 % (35 % au plus pour le basilic), vérifiée par la section `drainage:` des attendus. Le rapport
+donne les litres apportés, consommés et drainés de chaque pot. Dans la matrice `scenarios` de la CI.
+
 ### Scénarios saisonniers ([18 S4](18-ameliorations-logicielles.md))
 Deux scénarios rapides vérifient les limites de sécurité de T° par temps extrême. Ils sont dans
 la matrice `scenarios` de la CI, avec ceux de S1.

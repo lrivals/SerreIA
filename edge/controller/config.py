@@ -211,7 +211,10 @@ class EauSolCfg(_Cfg):
     capacite: float = Field(gt=0, lt=1)  # container capacity: watered, then drained
     teneur_10kpa: float = Field(gt=0, lt=1)  # at −10 kPa: the easily available water is used
     eau_consommee_max: float = Field(default=0.3, gt=0, le=1)  # `2018-savvas#038.0`: 0.2 to 0.4
-    drainage: float = Field(default=0.2, ge=0, le=0.5)  # drained part, `2018-savvas#036.0`
+    drainage: float = Field(default=0.2, ge=0, le=0.5)  # drained share of the water brought,
+    # 0.2 to 0.3, `2018-savvas#036.0`
+    debit_l_h: float | None = Field(default=None, gt=0)  # measured flow of its dripper; without
+    # it, the flow of the pump shared evenly between the emplacements of the zone
 
     @model_validator(mode="after")
     def _curve(self) -> "EauSolCfg":
@@ -237,6 +240,10 @@ class EauSolCfg(_Cfg):
     def manque(self, sonde: float) -> float:
         """Water content missing up to the capacity."""
         return max(0.0, self.capacite - self.teneur(sonde))
+
+    def apport_l(self, sonde: float, volume_l: float) -> float:
+        """Litres to bring so that the pot is full again once `drainage` of them is drained."""
+        return self.manque(sonde) * volume_l / (1 - self.drainage)
 
     def eau_consommee(self, sonde: float) -> float:
         """Share of the easily available water already used, 0 to 1."""
