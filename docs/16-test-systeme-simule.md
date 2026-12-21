@@ -384,8 +384,8 @@ d'humidité jamais ensemble sous 90 % d'HR). Le texte d'origine est gardé ci-de
    juillet. Ils partent maintenant de l'heure de la serre (`GET /api/horloge`).
 
 ## 7. Reste à faire
-- refaire l'historique figé (`make scenario-figer NOM=mildiou` et `NOM=journee`) : celui de
-  `data/scenarios/` et la démo de la vue jeu datent d'avant la correction des constats ;
+- historique figé refait le 21/12/2026 (`mildiou` et `journee`, vérification OK) ; à refaire
+  après tout changement de règle, il n'est pas suivi par git ;
 - agent avec Claude réel sur l'historique figé (`make agent-eval HISTORIQUE=…`) : taux de
   réussite, coût par conversation ;
 - scénario `hiver_gel` : la ventilation de température démarre encore à fond au passage à la
