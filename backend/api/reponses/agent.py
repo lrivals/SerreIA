@@ -2,12 +2,32 @@
 
 from typing import Any, Literal
 
-from . import Horodatage, Sortie
+from . import Horodatage, Nombre, Sortie
 
 
 class StatutAgent(Sortie):
     disponible: bool
     modele: str | None
+
+
+class Bilan(Sortie):
+    total: int
+    en_attente: int
+    validees: int  # executed or not since
+    rejetees: int
+    expirees: int  # without an answer
+    bloquees: int  # validated, then refused by safety.py (counted in `validees`)
+    taux: Nombre | None  # validees / (validees + rejetees), None without an answer
+
+
+class BilanOutil(Bilan):
+    outil: str  # proposer_action, proposer_consigne, proposer_etat_plante
+
+
+class BilanPropositions(Bilan):
+    debut: Horodatage
+    jours: int
+    par_outil: list[BilanOutil]
 
 
 class ConversationResume(Sortie):

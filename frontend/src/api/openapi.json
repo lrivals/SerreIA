@@ -4187,6 +4187,52 @@
     }
    }
   },
+  "/api/agent/bilan": {
+   "get": {
+    "tags": [
+     "agent"
+    ],
+    "summary": "Bilan",
+    "description": "What the user answered to the proposals of the last `jours` days (docs/11 §6), as a\nwhole and per tool. `taux`: validated over answered, None without any answer; an expired\nproposal got none. `demander_capture` runs without validation: not counted.",
+    "operationId": "bilan_api_agent_bilan_get",
+    "parameters": [
+     {
+      "name": "jours",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 365,
+       "minimum": 1,
+       "default": 30,
+       "title": "Jours"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BilanPropositions"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/agent/conversations": {
    "get": {
     "tags": [
@@ -5488,6 +5534,132 @@
      "ok"
     ],
     "title": "BaseSante"
+   },
+   "BilanOutil": {
+    "properties": {
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "en_attente": {
+      "type": "integer",
+      "title": "En Attente"
+     },
+     "validees": {
+      "type": "integer",
+      "title": "Validees"
+     },
+     "rejetees": {
+      "type": "integer",
+      "title": "Rejetees"
+     },
+     "expirees": {
+      "type": "integer",
+      "title": "Expirees"
+     },
+     "bloquees": {
+      "type": "integer",
+      "title": "Bloquees"
+     },
+     "taux": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Taux"
+     },
+     "outil": {
+      "type": "string",
+      "title": "Outil"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "total",
+     "en_attente",
+     "validees",
+     "rejetees",
+     "expirees",
+     "bloquees",
+     "taux",
+     "outil"
+    ],
+    "title": "BilanOutil"
+   },
+   "BilanPropositions": {
+    "properties": {
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "en_attente": {
+      "type": "integer",
+      "title": "En Attente"
+     },
+     "validees": {
+      "type": "integer",
+      "title": "Validees"
+     },
+     "rejetees": {
+      "type": "integer",
+      "title": "Rejetees"
+     },
+     "expirees": {
+      "type": "integer",
+      "title": "Expirees"
+     },
+     "bloquees": {
+      "type": "integer",
+      "title": "Bloquees"
+     },
+     "taux": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Taux"
+     },
+     "debut": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Debut"
+     },
+     "jours": {
+      "type": "integer",
+      "title": "Jours"
+     },
+     "par_outil": {
+      "items": {
+       "$ref": "#/components/schemas/BilanOutil"
+      },
+      "type": "array",
+      "title": "Par Outil"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "total",
+     "en_attente",
+     "validees",
+     "rejetees",
+     "expirees",
+     "bloquees",
+     "taux",
+     "debut",
+     "jours",
+     "par_outil"
+    ],
+    "title": "BilanPropositions"
    },
    "BrokerSante": {
     "properties": {
