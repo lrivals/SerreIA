@@ -1,6 +1,6 @@
 // Record of an emplacement (docs/12 §2.1): its plant (species, stage, recipe, health),
 // container, growing mode, sensors and cameras; history, decisions and photos.
-import { Camera as CameraIcon, History, Images, ListChecks, Trash2, X } from "lucide-react";
+import { Camera as CameraIcon, History, Images, ListChecks, Scale, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -15,6 +15,7 @@ import {
 import type { EmplacementPlan } from "@/api/types";
 import { especeIcon } from "@/lib/especes";
 import { ETATS_SANTE, fmtDateTime, MODES_CULTURE } from "@/lib/format";
+import { EtalonnageSol } from "./EtalonnageSol";
 import { Empty, ErrorBox, Loading, SanteBadge, StatutBadge } from "./common";
 import { ImageAnnotee, visionLabel } from "./ImageAnnotee";
 import { Button } from "./ui/button";
@@ -22,7 +23,7 @@ import { Dialog } from "./ui/dialog";
 import { Field, Select, Textarea } from "./ui/input";
 
 export function FicheEmplacement({ e, onClose }: { e: EmplacementPlan; onClose: () => void }) {
-  const [dialog, setDialog] = useState<"historique" | "photos" | null>(null);
+  const [dialog, setDialog] = useState<"historique" | "photos" | "sonde" | null>(null);
   const p = e.plante;
   const updateEmp = useUpdateEmplacement();
   const deleteEmp = useDeleteEmplacement();
@@ -111,6 +112,11 @@ export function FicheEmplacement({ e, onClose }: { e: EmplacementPlan; onClose: 
         <Button size="sm" variant="outline" onClick={() => setDialog("photos")}>
           <Images className="h-3.5 w-3.5" /> Photos
         </Button>
+        {!e.mode_culture.startsWith("hydro") && (
+          <Button size="sm" variant="outline" onClick={() => setDialog("sonde")}>
+            <Scale className="h-3.5 w-3.5" /> Étalonner la sonde
+          </Button>
+        )}
       </div>
       <div className="flex flex-wrap gap-2">
         {p && (
@@ -153,6 +159,16 @@ export function FicheEmplacement({ e, onClose }: { e: EmplacementPlan; onClose: 
           className="w-[min(900px,calc(100vw-32px))]"
         >
           <Photos emplacement={e.id} />
+        </Dialog>
+      )}
+      {dialog === "sonde" && (
+        <Dialog
+          open
+          onOpenChange={() => setDialog(null)}
+          title={`Sonde de sol de ${e.id}`}
+          className="w-[min(560px,calc(100vw-32px))]"
+        >
+          <EtalonnageSol emplacement={e.id} contenant={e.contenant} />
         </Dialog>
       )}
     </aside>

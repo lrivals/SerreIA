@@ -162,7 +162,7 @@ def test_0006_request_id_of_the_agent_down_and_up(engine):
 def test_0007_harvests_down_and_up(engine):
     """Revision 0007 (docs/22 L15): table `recolte`, and nothing else."""
     init_db(engine)
-    others = model_tables(engine) - {"recolte", "humectation"}  # later revisions included
+    others = model_tables(engine) - {"recolte", "humectation", "pesee"}  # later revisions included
     migrate(engine, command.downgrade, "0006")
     assert version(engine) == "0006" and model_tables(engine) == others
     migrate(engine, command.upgrade, "0007")
@@ -172,8 +172,18 @@ def test_0007_harvests_down_and_up(engine):
 def test_0008_leaf_wetness_down_and_up(engine):
     """Revision 0008 (docs/22 L6): table `humectation`, and nothing else."""
     init_db(engine)
-    others = model_tables(engine) - {"humectation"}
+    others = model_tables(engine) - {"humectation", "pesee"}
     migrate(engine, command.downgrade, "0007")
     assert version(engine) == "0007" and model_tables(engine) == others
     migrate(engine, command.upgrade, "0008")
     assert model_tables(engine) == others | {"humectation"}
+
+
+def test_0009_weighings_down_and_up(engine):
+    """Revision 0009 (docs/22 L10): table `pesee`, and nothing else."""
+    init_db(engine)
+    others = model_tables(engine) - {"pesee"}
+    migrate(engine, command.downgrade, "0008")
+    assert version(engine) == "0008" and model_tables(engine) == others
+    migrate(engine, command.upgrade, "0009")
+    assert model_tables(engine) == others | {"pesee"}

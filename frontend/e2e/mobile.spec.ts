@@ -68,3 +68,33 @@ test("téléphone : tableau de bord, menu et fiche d'une décision à 360 px", a
   await sansDebordement(page, "le constructeur");
   await verifierAccessibilite(page, "le constructeur sur téléphone");
 });
+
+test("téléphone : une sonde de sol étalonnée par pesée (docs/22 L10)", async ({ page }) => {
+  await page.goto("/constructeur?zone=z1");
+  await page.getByTestId("emplacement-z1-A2").getByText("A2", { exact: true }).click();
+  await page.getByRole("button", { name: "Étalonner la sonde" }).click();
+  const fiche = page.getByRole("dialog", { name: "Sonde de sol de z1-A2" });
+
+  await fiche.getByLabel("Masse du pot sec (kg)").fill("1");
+  await fiche.getByRole("button", { name: "Noter la pesée" }).click();
+  const pesees = fiche.getByRole("list", { name: "Pesées" });
+  await expect(pesees.getByRole("listitem")).toHaveCount(1);
+  // Pot de 3 L : 45, 35 et 22 % d'eau.
+  for (const [i, [masse, sonde]] of [
+    ["2.35", "70"],
+    ["2.05", "50"],
+    ["1.66", "24"],
+  ].entries()) {
+    await fiche.getByLabel("Masse (kg)").fill(masse);
+    await fiche.getByLabel("Sonde (%)").fill(sonde);
+    await fiche.getByRole("button", { name: "Noter la pesée" }).click();
+    await expect(pesees.getByRole("listitem")).toHaveCount(i + 2);
+  }
+  await fiche.getByLabel("Eau à −10 kPa (% du volume)").fill("25");
+  await expect(fiche.getByText(/Courbe sur 3 points/)).toBeVisible();
+  await sansDebordement(page, "l'étalonnage de la sonde");
+  await verifierAccessibilite(page, "l'étalonnage de la sonde");
+  await fiche.getByRole("button", { name: "Appliquer" }).click();
+  await expect(fiche.getByRole("status")).toContainText("prochaine publication");
+  await expect(fiche.getByText(/Étalonnée : le pot retient 45 %/)).toBeVisible();
+});

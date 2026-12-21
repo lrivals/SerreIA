@@ -466,6 +466,22 @@ class Humectation(Base):
     saisie: Mapped[datetime] = mapped_column(Ts)  # when it was typed
 
 
+class Pesee(Base):
+    """A pot weighed by the user with what its soil probe read (docs/22 L10), base of the
+    calibration of the probe (`backend/etalonnage_sol.py`). `sec`: dry substrate, before the
+    first watering, without probe value."""
+
+    __tablename__ = "pesee"
+    __table_args__ = (Index("ix_pesee_emplacement_ts", "emplacement", "ts"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    emplacement: Mapped[str] = mapped_column(String(32))
+    sec: Mapped[bool] = mapped_column(Boolean)
+    masse_kg: Mapped[float] = mapped_column(Float)  # pot, substrate, water and plant
+    sonde: Mapped[float | None] = mapped_column(Float)  # %
+    ts: Mapped[datetime] = mapped_column(Ts)
+
+
 class AgentConversation(Base):
     """One conversation with the agent; `messages` is the history in the format of the
     Claude API (content blocks as returned, thinking included), replayed at each turn.
