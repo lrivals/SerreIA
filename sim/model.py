@@ -18,6 +18,12 @@ Deux modèles (`MODELES`, `--modele` du simulateur, docs/16 §2, docs/18 S3) :
   encore après l'arrêt). La cuve s'évapore (pression de vapeur à la T° de l'eau moins celle
   de l'air), ce qui concentre l'EC ; un flotteur d'appoint (`appoint_flotteur_bas` > 0) la
   remplit d'eau claire, ce qui la dilue. L'appoint manuel est un forçage `niveau_cuve`.
+  Parois et LED (docs/22 L13) : l'air perd sa chaleur vers la paroi (`t_paroi`), qui la cède
+  à l'extérieur et, par nuit claire, rayonne vers le ciel : elle passe alors sous la T°
+  extérieure. Sous le point de rosée de l'air, elle condense de l'eau (`condensation_paroi`),
+  ce qui assèche l'air et la réchauffe ; l'eau s'écoule, elle ne se réévapore pas. Les LED
+  chauffent l'air de la part de leur puissance qui n'est pas du PAR, avec l'inertie du
+  luminaire. La perte totale vers l'extérieur reste celle de `tau_s`.
 Les deux exposent `vpd` (kPa) et `humidite_absolue` (g/m³) dans leur état : le contrat MQTT
 n'a pas de mesure VPD (le contrôleur la calcule depuis T° et HR, `edge/controller/psychro.py`).
 """
@@ -37,6 +43,9 @@ LUX_PER_WM2 = 120.0  # daylight: ~120 lx per W/m² of global radiation
 LUX_TO_PPFD = 0.0185
 CHALEUR_LATENTE_J_G = 2450.0  # vaporisation de l'eau vers 20 °C
 _M_EAU, _R = 18.015, 8.314  # g/mol, J/(mol K)
+PAR_UMOL_J = 4.57  # µmol de photons PAR par joule (lumière blanche)
+CP_AIR_J_M3_K = 1200.0  # chaleur volumique de l'air
+LEWIS = 0.93  # Le^(2/3) de la vapeur d'eau dans l'air : échange de masse / échange de chaleur
 
 
 def p_sat(t: float) -> float:
@@ -52,6 +61,15 @@ def humidite_absolue(t: float, hr: float) -> float:
 def hr_de(t: float, ha: float) -> float:
     """HR (%) d'un air à t °C contenant ha g/m³ (100 % et plus : saturé)."""
     return 100 * ha / humidite_absolue(t, 100.0)
+
+
+def point_rosee(ha: float) -> float:
+    """T° (°C) à laquelle un air contenant ha g/m³ est saturé (bissection)."""
+    bas, haut = -40.0, 60.0
+    for _ in range(40):
+        t = (bas + haut) / 2
+        bas, haut = (t, haut) if humidite_absolue(t, 100.0) < ha else (bas, t)
+    return haut
 
 
 def vpd(t: float, hr: float) -> float:
@@ -94,6 +112,19 @@ class ZoneParams:
     appoint_flotteur_bas: float = 0.0  # % : le flotteur ouvre l'eau en dessous (0 : aucun)
     appoint_flotteur_haut: float = 85.0  # % : et la referme au-dessus
     appoint_pct_min: float = 2.0  # débit de l'appoint, % de la cuve par minute
+    # Parois (docs/22 L13). Échange air-paroi de `2020-katzin#009` ; les autres valeurs sont
+    # des ordres de grandeur pour un petit tunnel, à caler sur des nuits fermées réelles.
+    surface_paroi_m2_m3: float = 2.0  # surface de couverture par m³ d'air (0 : pas de condensation)
+    echange_paroi_air: float = 3.5  # W/(m² K)
+    echange_paroi_ext: float = 15.0  # W/(m² K), vent et conduction
+    echange_paroi_ciel: float = 2.0  # W/(m² K), rayonnement net vers le ciel, la nuit
+    ecart_ciel_clair: float = 20.0  # K entre l'air extérieur et un ciel sans nuage
+    inertie_paroi_s: float = 300.0
+    # LED : chaleur vers l'air = puissance × (1 − part PAR)
+    puissance_led_w: float = 240.0  # comme `puissance_w` de serre.yaml
+    led_umol_j: float = 2.5  # efficacité de la fiche constructeur
+    inertie_led_s: float = 1800.0  # le luminaire met ~30 min à chauffer (`2020-katzin#012.0`)
+    deperdition_w_k: float = 150.0  # U × A : 1500 W de chauffage pour 10 °C d'écart
 
 
 class ZoneModel:
@@ -265,6 +296,11 @@ class ZoneModelPhysique(ZoneModel):
         self.ha = humidite_absolue(t0, 70.0)
         super().__init__(zone, params, seed, t0)
         self.ventilo, self.chauffage = 0.0, 0.0  # niveaux effectifs à la fin du dernier pas
+        self.chaleur_led = 0.0  # part (0..1) de la chaleur des LED déjà rendue à l'air
+        self._led = 0.0  # la même, moyenne du dernier pas
+        self.t_paroi = t0
+        self.condensation_paroi_g_m3 = 0.0  # eau condensée sur la paroi au dernier pas
+        self.condensation_paroi = 0.0  # la même au total, g par m³ d'air
         self.brume_g_m3 = 0.0  # eau évaporée par la brumisation au dernier pas
         self.condensation_g_m3 = 0.0  # eau condensée au dernier pas
         self.evaporation_cuve = 0.0  # % de la cuve évaporés au total
@@ -279,8 +315,40 @@ class ZoneModelPhysique(ZoneModel):
     def hr(self, value: float) -> None:
         self.ha = humidite_absolue(self.t, min(100.0, max(0.0, value)))
 
+    @property
+    def ecart_rosee_paroi(self) -> float:
+        """T° de paroi moins point de rosée de l'air (°C) ; négatif : la paroi ruisselle."""
+        return self.t_paroi - point_rosee(self.ha)
+
+    @property
+    def hausse_led(self) -> float:
+        """Hausse de T° (°C) à l'équilibre, LED à 100 %, serre fermée."""
+        p = self.p
+        part_par = min(1.0, p.led_umol_j / PAR_UMOL_J)
+        return p.puissance_led_w * (1 - part_par) / p.deperdition_w_k
+
+    def _paroi(self, dt: float, w: WeatherState) -> float:
+        """Avance `t_paroi` et rend sa moyenne sur le pas : bilan entre l'air, l'extérieur, le
+        ciel (la nuit) et la chaleur de l'eau condensée au pas précédent."""
+        p = self.p
+        nuit = 1 - min(1.0, w.rayonnement / 50)
+        ciel = p.echange_paroi_ciel * p.ecart_ciel_clair * (1 - 0.85 * w.nuages) * nuit
+        latente = 0.0
+        if p.surface_paroi_m2_m3 > 0:
+            latente = (
+                CHALEUR_LATENTE_J_G * self.condensation_paroi_g_m3 / dt / p.surface_paroi_m2_m3
+            )
+        cible = (p.echange_paroi_air * self.t + p.echange_paroi_ext * w.t_ext - ciel + latente) / (
+            p.echange_paroi_air + p.echange_paroi_ext
+        )
+        moyenne, self.t_paroi = _premier_ordre(self.t_paroi, cible, dt, p.inertie_paroi_s)
+        return moyenne
+
     def _actionneurs(self, act: dict[str, float], dt: float) -> tuple[float, float]:
         p = self.p
+        self._led, self.chaleur_led = _premier_ordre(
+            self.chaleur_led, act.get(Actuator.LED, 0.0), dt, p.inertie_led_s
+        )
         vent, self.ventilo = _rampe(
             self.ventilo, act.get(Actuator.VENTILO, 0.0), dt, p.retard_ventilo_s
         )
@@ -306,10 +374,15 @@ class ZoneModelPhysique(ZoneModel):
             * (p.transpiration_nuit + (1 - p.transpiration_nuit) * lumiere)
         )
         k_sun = p.hausse_soleil / (800 * p.transmission)
+        t_paroi = self._paroi(dt, w)
+        # résistances air-paroi et paroi-extérieur en série : la paroi prend cette part de
+        # l'écart, et sans ciel ni condensation la perte est exactement (t_ext − t) / tau_s
+        part = p.echange_paroi_ext / (p.echange_paroi_air + p.echange_paroi_ext)
         dT = (
-            (w.t_ext - self.t) / p.tau_s
+            (t_paroi - self.t) / (p.tau_s * part)
             + k_sun * rad / p.tau_s
             + heat * p.hausse_chauffage / p.tau_s
+            + self._led * self.hausse_led / p.tau_s
             - vent * (self.t - w.t_ext) / p.tau_ventilation_s
         )
         dha = (
@@ -323,6 +396,13 @@ class ZoneModelPhysique(ZoneModel):
             + 0.02 * math.sqrt(dt / 10) * rng.standard_normal()
         )
         ha = self.ha + dha * dt + brume + 0.002 * math.sqrt(dt / 10) * rng.standard_normal()
+        # paroi sous le point de rosée : l'air y laisse de l'eau (analogie de Lewis), sans
+        # descendre sous l'humidité saturante à la T° de la paroi
+        k = p.surface_paroi_m2_m3 * p.echange_paroi_air / (CP_AIR_J_M3_K * LEWIS)
+        exces = max(0.0, ha - humidite_absolue(t_paroi, 100.0))
+        self.condensation_paroi_g_m3 = exces * (1 - math.exp(-k * dt))
+        self.condensation_paroi += self.condensation_paroi_g_m3
+        ha -= self.condensation_paroi_g_m3
         # au-dessus de la saturation, l'eau en trop condense et rend sa chaleur latente :
         # la quantité x telle que l'air réchauffé soit juste saturé (bissection)
         condense = 0.0
