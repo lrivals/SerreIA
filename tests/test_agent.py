@@ -707,12 +707,59 @@ def test_api_chat_sse_and_conversations(env):
     assert published(bus)[0].id == did
 
 
+def test_api_bilan_of_the_proposals(env):
+    """docs/11 §6: validated / rejected, the expired ones apart, captures left out."""
+    sessions, h, bus, clock, tools = env
+    client = TestClient(
+        create_app(sessions, LoopbackPublisher("api", bus), clock=lambda: clock["t"])
+    )
+
+    def bilan(**params):
+        r = client.get("/api/agent/bilan", params=params)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    empty = bilan()
+    assert empty["total"] == 0 and empty["taux"] is None and empty["par_outil"] == []
+
+    plante = dict(
+        plante_id="tomate-1", etat_sante="malade", justification="mildiou", preuves_refs=IMAGES
+    )
+    dids = [tools.run("proposer_action", action()).proposition["id"] for _ in range(5)]
+    dids.append(tools.run("proposer_etat_plante", plante).proposition["id"])
+    assert not tools.run("demander_capture", dict(camera="cam-z1-a", justification="x")).error
+    assert bilan()["en_attente"] == 6 and bilan()["taux"] is None
+
+    for did in dids[:3]:
+        assert client.post(f"/api/decisions/{did}/valider", json={}).status_code == 200
+    for did in (dids[3], dids[5]):
+        assert client.post(f"/api/decisions/{did}/rejeter", json={}).status_code == 200
+    with sessions.begin() as s:  # what the controller answers, then the end of the action
+        s.get(m.Decision, dids[0]).statut = "terminee"
+        s.get(m.Decision, dids[1]).statut = "bloquee_securite"
+    clock["t"] = h.now + timedelta(hours=2, minutes=1)  # dids[4]: expired, not marked yet
+
+    b = bilan()
+    assert b["total"] == 6 and b["en_attente"] == 0 and b["expirees"] == 1
+    assert (b["validees"], b["rejetees"], b["bloquees"]) == (3, 2, 1)
+    assert b["taux"] == 0.6 and b["jours"] == 30
+    par_outil = {x["outil"]: x for x in b["par_outil"]}
+    assert set(par_outil) == {"proposer_action", "proposer_etat_plante"}
+    assert par_outil["proposer_action"]["taux"] == 0.75
+    assert par_outil["proposer_etat_plante"]["taux"] == 0.0
+
+    clock["t"] = h.now + timedelta(days=2)
+    assert bilan(jours=1)["total"] == 0 and bilan(jours=3)["total"] == 6
+    assert client.get("/api/agent/bilan", params={"jours": 0}).status_code == 422
+
+
 def test_api_without_agent(env):
     sessions, *_ = env
     client = TestClient(create_app(sessions))
     assert client.post("/api/agent/chat", json={"message": "x"}).status_code == 503
     assert client.get("/api/agent/statut").json() == {"disponible": False, "modele": None}
     assert client.get("/api/agent/conversations").json() == []
+    assert client.get("/api/agent/bilan").json()["total"] == 0
     assert client.get("/api/decisions").status_code == 200  # the rest works the same
 
 

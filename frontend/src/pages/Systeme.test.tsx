@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import type { Health } from "@/api/types";
-import { renderWithProviders } from "@/test-utils";
+import type { BilanPropositions, Health } from "@/api/types";
+import { appels, mockApi, renderWithProviders } from "@/test-utils";
 import { fmtAge, fmtEur, part, Systeme } from "./Systeme";
 
 const health: Health = {
@@ -60,15 +60,27 @@ const health: Health = {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
+const compte = { en_attente: 0, expirees: 0, bloquees: 0 };
+const vide: BilanPropositions = {
+  ...compte,
+  total: 0,
+  validees: 0,
+  rejetees: 0,
+  taux: null,
+  debut: "2026-06-15T10:05:00Z",
+  jours: 30,
+  par_outil: [],
+};
+
 afterEach(() => vi.unstubAllGlobals());
 
 test("shows the server, the controller, the ingestion, the agent and the nodes", async () => {
-  const fetch = vi.fn().mockImplementation(() => Promise.resolve(json(health)));
-  vi.stubGlobal("fetch", fetch);
+  const fetch = mockApi({ "/health": health, "/agent/bilan": vide });
   renderWithProviders(<Systeme />);
 
   expect(await screen.findByText("tout va bien")).toBeInTheDocument();
   expect(String(fetch.mock.calls[0][0])).toMatch(/\/api\/health$/);
+  expect(await screen.findByText("Aucune proposition depuis 30 jours.")).toBeInTheDocument();
   expect(screen.getByText("joignable")).toBeInTheDocument();
   expect(screen.getByText("connecté")).toBeInTheDocument();
   expect(screen.getByText("750")).toBeInTheDocument(); // ticks
@@ -106,10 +118,7 @@ test("a database down (503) still shows the report and its problems", async () =
     controleur: null,
     ingestion: { ...health.ingestion!, perdus: 4 },
   };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn().mockImplementation(() => Promise.resolve(json(down, 503))),
-  );
+  const fetch = mockApi({ "/health": () => json(down, 503) });
   renderWithProviders(<Systeme />);
 
   expect(await screen.findByText("2 problèmes")).toBeInTheDocument();
@@ -119,18 +128,58 @@ test("a database down (503) still shows the report and its problems", async () =
   expect(screen.getByText("OperationalError: base arrêtée")).toBeInTheDocument();
   expect(screen.getByText(/Aucune nouvelle du contrôleur/)).toBeInTheDocument();
   expect(screen.getByText("Aucun nœud connu.")).toBeInTheDocument();
+  expect(appels(fetch, /\/agent\/bilan$/)).toHaveLength(0); // no database, no question
+});
+
+test("the answers to the proposals of the agent (docs/11 §6)", async () => {
+  mockApi({
+    "/health": health,
+    "/agent/bilan": {
+      ...vide,
+      total: 8,
+      validees: 3,
+      rejetees: 2,
+      expirees: 3,
+      bloquees: 1,
+      taux: 0.6,
+      par_outil: [
+        { ...compte, outil: "proposer_action", total: 4, validees: 3, rejetees: 1, taux: 0.75 },
+        { ...compte, outil: "proposer_consigne", total: 1, validees: 0, rejetees: 1, taux: 0 },
+        {
+          ...compte,
+          outil: "proposer_etat_plante",
+          total: 3,
+          validees: 0,
+          rejetees: 0,
+          taux: null,
+        },
+      ],
+    } satisfies BilanPropositions,
+  });
+  renderWithProviders(<Systeme />);
+  const valeur = async (label: string) =>
+    (await screen.findByText(label)).parentElement!.querySelector("dd")!.textContent;
+  expect(await valeur("Propositions validées sur 30 j")).toBe("60 % (3 sur 5)");
+  expect(await valeur("Actions")).toBe("75 % (3 sur 4)");
+  expect(await valeur("Consignes")).toBe("0 % (0 sur 1)");
+  expect(await valeur("États de plante")).toBe("— (0 sur 0)");
+  expect(await valeur("Validées puis bloquées (sécurité)")).toBe("1");
+  expect(await valeur("Expirées sans réponse")).toBe("3");
+  expect(screen.queryByText("En attente")).not.toBeInTheDocument();
+  const lien = screen.getByRole("link", { name: /motifs de rejet/ });
+  expect(new URL(lien.getAttribute("href")!, "http://x").searchParams.get("periode")).toBe("30 j");
 });
 
 test("refreshed periodically", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
-    const fetch = vi.fn().mockImplementation(() => Promise.resolve(json(health)));
-    vi.stubGlobal("fetch", fetch);
+    const fetch = mockApi({ "/health": health, "/agent/bilan": vide });
+    const lectures = () => appels(fetch, /\/health$/).length;
     renderWithProviders(<Systeme />);
     await screen.findByText("tout va bien");
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(lectures()).toBe(1);
     await vi.advanceTimersByTimeAsync(10_500);
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(lectures()).toBe(2));
   } finally {
     vi.useRealTimers();
   }

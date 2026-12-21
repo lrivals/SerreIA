@@ -13,6 +13,7 @@ import type {
   Alerte,
   CalibrationHumectation,
   Camera,
+  BilanPropositions,
   Capteur,
   Coherence,
   ConfigDiff,
@@ -225,6 +226,12 @@ export const useAgentStatut = () =>
     queryKey: ["agent", "statut"],
     queryFn: () => api<{ disponible: boolean; modele: string | null }>("/agent/statut"),
     refetchInterval: 60_000,
+  });
+/** Answers of the user to the proposals of the agent, last 30 days (docs/11 §6). */
+export const useBilanAgent = () =>
+  useQuery({
+    queryKey: ["agent", "bilan"],
+    queryFn: () => api<BilanPropositions>("/agent/bilan"),
   });
 export const useConversation = (id?: string | null) =>
   useQuery({
@@ -447,7 +454,13 @@ export const useAcquitter = () =>
     [["alertes"], ["tableau"]],
   );
 
-const DECISIONS: QueryKey[] = [["decisions"], ["tableau"], ["arbre"], ["conversations"]];
+const DECISIONS: QueryKey[] = [
+  ["decisions"],
+  ["tableau"],
+  ["arbre"],
+  ["conversations"],
+  ["agent", "bilan"],
+];
 
 export const useRepondre = () =>
   useApiMutation(

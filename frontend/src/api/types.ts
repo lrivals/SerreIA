@@ -86,6 +86,7 @@ export type PublicationRegles = Schemas["PublicationRegles"];
 
 // Agent (agent.py)
 export type Conversation = Schemas["ConversationResume"];
+export type BilanPropositions = Schemas["BilanPropositions"];
 export type ConversationDetail = Schemas["ConversationDetail"];
 
 /** A content block of the Claude API, as stored in a conversation (`MessageAgent.content`,

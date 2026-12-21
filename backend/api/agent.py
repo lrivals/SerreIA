@@ -6,18 +6,24 @@ these routes answer 503 and the rest of the API works the same (docs/11 §1).
 """
 
 import json
+from collections import Counter
 from collections.abc import Iterator
+from datetime import timedelta
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from ..db import models as m
 from ..db.session import utc
-from .deps import Db, User
+from .deps import Db, Now, User
 from .reponses import Route
 from .reponses import agent as rep
+
+# Statuses of a proposal the user validated: what the controller did with it comes after.
+VALIDEES = ("validee", "executee", "terminee", "bloquee_securite")
 
 router = APIRouter(prefix="/agent", tags=["agent"], route_class=Route)
 
@@ -58,6 +64,43 @@ def chat(msg: Message, request: Request, u: User) -> StreamingResponse:
     events = agent.chat(msg.message, msg.conversation_id, u or msg.utilisateur)
     return StreamingResponse(sse(events), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache"})  # fmt: skip
+
+
+def _bilan(statuts: Counter) -> dict:
+    validees = sum(statuts[x] for x in VALIDEES)
+    repondues = validees + statuts["rejetee"]
+    return dict(
+        total=statuts.total(),
+        en_attente=statuts["proposee"],
+        validees=validees,
+        rejetees=statuts["rejetee"],
+        expirees=statuts["expiree"],
+        bloquees=statuts["bloquee_securite"],
+        taux=round(validees / repondues, 3) if repondues else None,
+    )
+
+
+@router.get("/bilan", response_model=rep.BilanPropositions)
+def bilan(s: Db, now: Now, jours: Annotated[int, Query(ge=1, le=365)] = 30) -> dict:
+    """What the user answered to the proposals of the last `jours` days (docs/11 §6), as a
+    whole and per tool. `taux`: validated over answered, None without any answer; an expired
+    proposal got none. `demander_capture` runs without validation: not counted."""
+    debut = now - timedelta(days=jours)
+    par_outil: dict[str, Counter] = {}
+    for outil, statut, expire in s.execute(
+        select(m.AgentProposition.outil, m.Decision.statut, m.Decision.expire)
+        .join(m.Decision, m.Decision.id == m.AgentProposition.decision_id)
+        .where(m.Decision.ts >= utc(debut), m.AgentProposition.outil != "demander_capture")
+    ):
+        if statut == "proposee" and expire is not None and utc(expire) <= now:
+            statut = "expiree"  # `reconcile` will mark it
+        par_outil.setdefault(outil, Counter())[statut] += 1
+    return dict(
+        _bilan(sum(par_outil.values(), Counter())),
+        debut=debut,
+        jours=jours,
+        par_outil=[dict(_bilan(c), outil=o) for o, c in sorted(par_outil.items())],
+    )
 
 
 @router.get("/conversations", response_model=list[rep.ConversationResume])

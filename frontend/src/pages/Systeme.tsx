@@ -1,8 +1,10 @@
 // System screen (docs/18 U9): `GET /api/health` (A5) refreshed every 10 s. The server
 // (database, broker, simulation), the controller and the ingestion with their counters,
-// the budgets of the agent (tokens, euros: docs/18 G3), then the nodes with the age of their last message.
+// the budgets of the agent (tokens, euros: docs/18 G3) and the answers to its proposals
+// (docs/11 §6), then the nodes with the age of their last message.
 import type { ReactNode } from "react";
-import { useHealth } from "@/api/hooks";
+import { Link } from "react-router-dom";
+import { useBilanAgent, useHealth } from "@/api/hooks";
 import type { Health } from "@/api/types";
 import { ErrorBox, Loading, PageTitle } from "@/components/common";
 import { Badge, type Tone } from "@/components/ui/badge";
@@ -180,7 +182,49 @@ function Jauge({ part, label }: { part: number | null; label: string }) {
   );
 }
 
-function Agent({ a }: { a: Health["agent"] }) {
+const OUTILS: Record<string, string> = {
+  proposer_action: "Actions",
+  proposer_consigne: "Consignes",
+  proposer_etat_plante: "États de plante",
+};
+
+/** What the user answered to the proposals of the agent (docs/11 §6). */
+function Propositions() {
+  const { data: b, error } = useBilanAgent();
+  if (error) return <ErrorBox error={error} />;
+  if (!b) return null;
+  if (b.total === 0)
+    return (
+      <p className="text-sm text-muted-foreground">Aucune proposition depuis {b.jours} jours.</p>
+    );
+  const pct = (taux: number | null) => (taux === null ? "—" : `${fmtNum(taux * 100, 0)} %`);
+  return (
+    <>
+      <dl>
+        <Ligne label={`Propositions validées sur ${b.jours} j`}>
+          <strong>{pct(b.taux)}</strong> ({b.validees} sur {b.validees + b.rejetees})
+        </Ligne>
+        {b.par_outil.length > 1 &&
+          b.par_outil.map((o) => (
+            <Ligne key={o.outil} label={OUTILS[o.outil] ?? o.outil}>
+              {pct(o.taux)} ({o.validees} sur {o.validees + o.rejetees})
+            </Ligne>
+          ))}
+        {b.bloquees > 0 && <Ligne label="Validées puis bloquées (sécurité)">{b.bloquees}</Ligne>}
+        <Ligne label="Expirées sans réponse">{b.expirees}</Ligne>
+        {b.en_attente > 0 && <Ligne label="En attente">{b.en_attente}</Ligne>}
+      </dl>
+      <Link
+        to={`/decisions?${new URLSearchParams({ niveau: "agent", periode: "30 j" })}`}
+        className="text-xs text-primary hover:underline"
+      >
+        Voir ces propositions et les motifs de rejet
+      </Link>
+    </>
+  );
+}
+
+function Agent({ a, base }: { a: Health["agent"]; base: boolean }) {
   return (
     <Card>
       <CardHeader
@@ -205,6 +249,11 @@ function Agent({ a }: { a: Health["agent"] }) {
           <p className="mt-2 text-xs text-muted-foreground">
             {fmtNum(a.tokens_sans_prix, 0)} tokens d'un modèle sans tarif connu, hors coût.
           </p>
+        )}
+        {base && (
+          <div className="mt-3 border-t pt-2">
+            <Propositions />
+          </div>
         )}
       </CardBody>
     </Card>
@@ -284,7 +333,7 @@ export function Systeme() {
         <Serveur h={h} />
         <Controleur c={h.controleur} />
         <Ingestion i={h.ingestion} />
-        <Agent a={h.agent} />
+        <Agent a={h.agent} base={h.base.ok} />
       </div>
       <Noeuds noeuds={h.noeuds} />
     </div>

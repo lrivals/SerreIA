@@ -1157,6 +1157,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/bilan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bilan
+         * @description What the user answered to the proposals of the last `jours` days (docs/11 §6), as a
+         *     whole and per tool. `taux`: validated over answered, None without any answer; an expired
+         *     proposal got none. `demander_capture` runs without validation: not counted.
+         */
+        get: operations["bilan_api_agent_bilan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/conversations": {
         parameters: {
             query?: never;
@@ -1555,6 +1577,51 @@ export interface components {
             ok: boolean;
             /** Erreur */
             erreur?: string | null;
+        };
+        /** BilanOutil */
+        BilanOutil: {
+            /** Total */
+            total: number;
+            /** En Attente */
+            en_attente: number;
+            /** Validees */
+            validees: number;
+            /** Rejetees */
+            rejetees: number;
+            /** Expirees */
+            expirees: number;
+            /** Bloquees */
+            bloquees: number;
+            /** Taux */
+            taux: number | null;
+            /** Outil */
+            outil: string;
+        };
+        /** BilanPropositions */
+        BilanPropositions: {
+            /** Total */
+            total: number;
+            /** En Attente */
+            en_attente: number;
+            /** Validees */
+            validees: number;
+            /** Rejetees */
+            rejetees: number;
+            /** Expirees */
+            expirees: number;
+            /** Bloquees */
+            bloquees: number;
+            /** Taux */
+            taux: number | null;
+            /**
+             * Debut
+             * Format: date-time
+             */
+            debut: string;
+            /** Jours */
+            jours: number;
+            /** Par Outil */
+            par_outil: components["schemas"]["BilanOutil"][];
         };
         /** BrokerSante */
         BrokerSante: {
@@ -6391,6 +6458,37 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bilan_api_agent_bilan_get: {
+        parameters: {
+            query?: {
+                jours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BilanPropositions"];
                 };
             };
             /** @description Validation Error */
