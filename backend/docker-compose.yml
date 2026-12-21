@@ -8,6 +8,7 @@
 # Drop `--profile broker` when mosquitto already runs on the PC (apt) or on the Pi.
 # The broker is anonymous by default (mosquitto.dev.conf); with accounts and ACL (docs/18 M2):
 #   python -m tools.mqtt_passwords && SERREIA_MOSQUITTO_CONF=mosquitto.conf make stack-up
+# HTTPS in front of the API for the phones (docs/18 U6), profile "https": make https-up
 
 services:
   timescaledb:
@@ -51,7 +52,22 @@ services:
       - mosquitto-data:/mosquitto/data
     restart: unless-stopped
 
+  # On the network of the host: the API listens on 127.0.0.1 only (backend/caddy/Caddyfile).
+  https:
+    image: caddy:2.10.0-alpine
+    profiles: ["https"]
+    network_mode: host
+    environment:
+      SERREIA_HTTPS_HOTE: ${SERREIA_HTTPS_HOTE:-localhost}
+      SERREIA_HTTPS_PORT: ${SERREIA_HTTPS_PORT:-8443}
+      SERREIA_API_PORT: ${SERREIA_API_PORT:-8000}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    restart: unless-stopped
+
 volumes:
+  caddy-data:
   timescale-data:
   grafana-data:
   mosquitto-data:

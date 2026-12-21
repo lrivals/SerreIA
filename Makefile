@@ -131,6 +131,18 @@ stack-up:
 stack-down:
 	$(COMPOSE) down
 
+# HTTPS proxy of the UI for the phones (docs/18 U6): the PWA only installs over HTTPS.
+# HOTE: name or IP of this PC on the LAN (default <hostname>.local); API with a password.
+.PHONY: https-up https-down https-ca
+https-up:
+	tools/https.sh up $(HOTE)
+
+https-ca:
+	tools/https.sh ca
+
+https-down:
+	tools/https.sh down
+
 db-init:
 	$(PY) -m backend.db.seed
 
