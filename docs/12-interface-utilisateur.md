@@ -77,7 +77,7 @@ Fonctions :
 
 ### 2.2 Équipements
 Tableaux capteurs / actionneurs / caméras / nœuds ESP32 :
-- capteur : modèle, mesures, nœud, zone, emplacements couverts, plage physique, **date du dernier étalonnage** (rappel en orange au-delà de l'échéance) ;
+- capteur : modèle, mesures, nœud, zone, emplacements couverts, plage physique, **date du dernier étalonnage** (rappel en orange au-delà de l'échéance). Les emplacements couverts se choisissent dans la fiche du capteur : toute la zone (un emplacement ajouté plus tard est alors couvert aussi) ou une liste ; une sonde de sol garde le sien ;
 - actionneur : type (`Actuator`), puissance W, débit L/h, PPFD max, durée max, état courant (`etat/<actionneur>`) ;
 - nœud : `online` / `offline` (topic `status`), dernière mesure reçue ;
 - bouton de commande manuelle (crée une décision `manuel`, passe par `safety.py`).
@@ -229,4 +229,4 @@ facultatif.
 
 Écarts assumés par rapport à la conception : plan de serre en grille CSS + glisser-déposer natif (React Flow seulement pour l'arbre) ; schémas Zod écrits à la main ; pas de `sse-starlette` (la réponse en flux de FastAPI suffit) ; le dépôt d'images `POST /api/images` s'ajoute aux routes prévues pour recevoir l'`Uploader` du service caméra.
 
-Reste à faire : liste des emplacements couverts éditable dans la fiche capteur (l'API l'accepte, `emplacements_couverts`) ; Grad-CAM produit côté service caméra. Faits depuis : Alembic (18 D1), édition des règles et recettes (18 U8), jeton d'envoi propre au Pi (18 A2).
+Reste à faire : Grad-CAM produit côté service caméra. Faits depuis : emplacements couverts dans la fiche capteur (21/12/2026), Alembic (18 D1), édition des règles et recettes (18 U8), jeton d'envoi propre au Pi (18 A2).

@@ -3,7 +3,14 @@
 import { Pencil, Power } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useActionneurs, useCameras, useCapteurs, useNoeuds, useUpdateCapteur } from "@/api/hooks";
+import {
+  useActionneurs,
+  useCameras,
+  useCapteurs,
+  useNoeuds,
+  usePlan,
+  useUpdateCapteur,
+} from "@/api/hooks";
 import type { Actionneur, Capteur } from "@/api/types";
 import { CommandeManuelle } from "@/components/CommandeManuelle";
 import { Empty, ErrorBox, Loading, PageTitle } from "@/components/common";
@@ -154,9 +161,59 @@ function Capteurs({ zone }: { zone?: string }) {
   );
 }
 
+/** Emplacements covered by a sensor of the air: the whole zone, or a list. `value` null: the
+ * whole zone, emplacements added later included. */
+function EmplacementsCouverts({
+  ids,
+  value,
+  onChange,
+}: {
+  ids: string[];
+  value: string[] | null;
+  onChange: (v: string[] | null) => void;
+}) {
+  const coches = value ?? ids;
+  const basculer = (id: string) =>
+    onChange(coches.includes(id) ? coches.filter((x) => x !== id) : [...coches, id].sort());
+  return (
+    <fieldset className="col-span-2 text-sm">
+      <legend className="mb-1 text-xs font-medium text-muted-foreground">
+        Emplacements couverts
+      </legend>
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={value === null}
+          onChange={(e) => onChange(e.target.checked ? null : ids)}
+        />
+        toute la zone, emplacements ajoutés plus tard compris
+      </label>
+      {value !== null && (
+        <div className="mt-1.5 grid max-h-40 grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-1.5 overflow-y-auto">
+          {ids.map((id) => (
+            <label key={id} className="flex items-center gap-2 font-mono text-xs">
+              <input type="checkbox" checked={coches.includes(id)} onChange={() => basculer(id)} />
+              {id}
+            </label>
+          ))}
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
 function EditCapteur({ device, onClose }: { device: Device; onClose: () => void }) {
   const c = device.channels[0];
   const update = useUpdateCapteur();
+  // A soil probe covers its own emplacement, a probe of the tank none in particular.
+  const air = c.emplacement === null && c.cuve_id === null;
+  const plan = usePlan(air ? c.zone : undefined);
+  const ids = plan.data?.emplacements.map((e) => e.id) ?? [];
+  // undefined: left as it is.
+  const [couverts, setCouverts] = useState<string[] | null | undefined>(undefined);
+  const actuels = ids.every((id) => c.emplacements_couverts.includes(id))
+    ? null
+    : c.emplacements_couverts;
   const [f, setF] = useState({
     modele: c.modele ?? "",
     date: c.etalonnage?.date ?? "",
@@ -175,6 +232,7 @@ function EditCapteur({ device, onClose }: { device: Device; onClose: () => void 
           : ch.etalonnage,
         plage_min: num(f.plage_min),
         plage_max: num(f.plage_max),
+        ...(couverts !== undefined && { emplacements_couverts: couverts }),
       });
     onClose();
   };
@@ -217,9 +275,16 @@ function EditCapteur({ device, onClose }: { device: Device; onClose: () => void 
             inputMode="decimal"
           />
         </Field>
-        {update.error && (
+        {ids.length > 0 && (
+          <EmplacementsCouverts
+            ids={ids}
+            value={couverts === undefined ? actuels : couverts}
+            onChange={setCouverts}
+          />
+        )}
+        {(update.error ?? plan.error) && (
           <div className="col-span-2">
-            <ErrorBox error={update.error} />
+            <ErrorBox error={update.error ?? plan.error} />
           </div>
         )}
         <Button className="col-span-2 justify-self-end" onClick={save} disabled={update.isPending}>
