@@ -71,6 +71,9 @@ def build_config(session: Session) -> dict:
         known = set(session.scalars(select(m.Zone.id)))
         zones_hr = {z: v for z, v in risque["hr_humectation_zones"].items() if z in known}
         params["risque"] = {**risque, "hr_humectation_zones": zones_hr}
+    if params.get("eau_sol"):  # same for a deleted emplacement (docs/22 L10)
+        known = set(session.scalars(select(m.Emplacement.id)))
+        params["eau_sol"] = {e: v for e, v in params["eau_sol"].items() if e in known}
     params["lumiere"] = {**params.get("lumiere", {}), "lux_vers_ppfd": serre.lux_vers_ppfd}
 
     active = {

@@ -11,7 +11,8 @@
 | `ec.drainage` | drainage EC > max, or drainage − applied EC beyond ± 1 mS/cm → alert |
 | `hydro.temperature_solution` | nutrient solution outside `temp_racines` → alert (no actuator) |
 | `lumiere.photoperiode` | LEDs only inside the photoperiod; with lux + DLI target: complement ³ |
-| `sol.arrosage` | soil of an emplacement < min of its recipe → watering, every `delai_min_s` |
+| `sol.arrosage` | soil of an emplacement < min of its recipe, or too much of its available
+  water used when its probe is calibrated (`irrigation.py`) → watering, every `delai_min_s` |
 | `hydro.circulation` | hydro zone, except DWC: pump cycles of `duree_s` every `delai_min_s` |
 | `presence.intrusion` | presence outside the declared ranges (night) → alert; inside: logged |
 
@@ -40,6 +41,7 @@ from common.mqtt import Actuator, Preuves, SensorType
 
 from .context import Ctx
 from .decisions import AlertSpec, Order, Proposal, evidence, fmt, rule
+from .irrigation import dose_s, soil_water
 from .psychro import vpd
 
 log = logging.getLogger(__name__)
@@ -523,37 +525,21 @@ def soil(ctx: Ctx) -> list[Proposal]:
     cfg = ctx.act(Actuator.POMPE_NUTRI)
     if cfg is None or ctx.zcfg.hydro or ctx.since_on(Actuator.POMPE_NUTRI) < cfg.delai_min_s:
         return []
-    dry, capteurs = [], []
-    for emp in ctx.zs.emplacements(SensorType.HUMIDITE_SOL):
-        v = ctx.value(SensorType.HUMIDITE_SOL, emp)
-        sp = ctx.gh.emplacement_setpoints(ctx.zone, emp)
-        if v is None or sp is None or sp.humidite_sol is None:
-            continue
-        if v < sp.humidite_sol[0]:
-            dry.append(emp)
-            capteurs.append(
-                evidence(
-                    ctx.zone,
-                    SensorType.HUMIDITE_SOL,
-                    ctx.reading(SensorType.HUMIDITE_SOL, emp),
-                    seuil=sp.humidite_sol[0],
-                )
-            )
+    states = (soil_water(ctx, e) for e in ctx.zs.emplacements(SensorType.HUMIDITE_SOL))
+    dry = [w for w in states if w is not None and w.sec]
     if not dry:
         return []
-    duree = cfg.duree_s or 30.0
-    vals = ", ".join(
-        f"{c.emplacement} {fmt(c.valeur, 0)} % < {fmt(c.seuil, 0)} %" for c in capteurs
-    )
-    msg = f"sol sec ({vals}) → arrosage {duree:g} s"
+    duree = dose_s(ctx, dry, cfg.duree_s or 30.0)
+    msg = f"sol sec ({', '.join(w.texte for w in dry)}) → arrosage {duree:g} s"
     return [
         _proposal(
             ctx,
             "sol.arrosage",
             msg,
             [Order(Actuator.POMPE_NUTRI, "on", None, duree, msg)],
-            capteurs,
-            emplacements=dry,
+            [p for w in dry for p in w.preuves],
+            emplacements=[w.emplacement for w in dry],
+            version=2,
         )
     ]
 

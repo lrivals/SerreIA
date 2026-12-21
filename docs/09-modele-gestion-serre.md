@@ -149,6 +149,20 @@ Implémentation (`backend/consumption.py`, table `consommation_jour` par actionn
 
 **Humectation des feuilles** ([22 L6](22-idees-litterature.md#l6--seuil-dhumectation-calibré-sur-le-site-p1)) : table `humectation` (zone, `mouillee` ou `seche`, instant vu, notes), saisie dans la carte « Humectation des feuilles » du tableau de bord d'une zone. Noter `mouillee` quand les gouttelettes apparaissent et `seche` quand au moins 80 % de la canopée est sèche. Un couple forme un épisode (48 h au plus). À partir de 5 épisodes couverts à 90 % par la mesure d'HR, `backend/humectation.py` compare pour chaque seuil de 80 à 95 % la durée estimée à la durée vue, et propose le seuil d'erreur moyenne minimale. « Appliquer » l'écrit dans `risque.hr_humectation_zones` des paramètres de la serre, transmis au contrôleur à la prochaine publication (§8). En ligne de commande, sans rien écrire : `python -m tools.calibrer_humectation --zone z1`.
 
+**Étalonnage d'une sonde de sol** ([22 L10](22-idees-litterature.md#l10--irrigation-en-tension-ou-en-fraction-deau-disponible-p1)). Le % d'une sonde capacitive dépend de la sonde et du substrat. Sans étalonnage, l'arrosage part sous le min `humidite_sol` de la recette, pour une durée fixe. Avec un bloc `eau_sol` dans `serre.yaml` (ou dans les paramètres de la serre en base), il part quand plus de `eau_consommee_max` (0,3) de l'eau facilement disponible est consommée, et la durée est calculée : eau manquante × volume du contenant × (1 + `drainage`), au débit de la pompe partagé entre les emplacements de la zone, plafonnée par `duree_max_s` :
+
+```yaml
+eau_sol:
+  z1-A1: {points: [[20, 0.20], [40, 0.30], [80, 0.50]], capacite: 0.45, teneur_10kpa: 0.25}
+```
+
+Procédure par pesée, plante en place ou pot témoin du même substrat (les valeurs ci-dessus sont un exemple, pas une mesure) :
+1. Peser le pot rempli de substrat **sec** (étuve ou séchage long), noter son volume de substrat V en litres.
+2. Arroser à saturation, laisser drainer 1 à 2 h, peser : teneur = (masse − masse sèche) / V (1 kg d'eau = 1 L). C'est `capacite`. Noter le % de la sonde au même moment.
+3. Laisser sécher en notant deux ou trois fois la masse et le %, jusque sous `teneur_10kpa`. Cette teneur à −10 kPa se lit sur la fiche du substrat ou au tensiomètre.
+4. Reporter les couples (% sonde, teneur) dans `points`, du plus sec au plus humide. La courbe doit couvrir de `teneur_10kpa` à `capacite`, sinon la configuration est refusée.
+
+
 L'écart entre DLI obtenu et DLI cible de la recette alimente la règle de complément lumineux ([06 §4](06-capteurs-controle.md#niveau-1--règles-et-régulateurs-rulespy)).
 
 ## 6. Recettes de culture
