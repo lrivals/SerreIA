@@ -10,7 +10,9 @@
   within 5 min; a plant action sets `plante.etat_sante`. `ts_fin` = deadline of `duree_s`,
   or the next command of the actuator. A decision `executee` whose actions are all over
   becomes `terminee`; a `proposee` one past its `expire` becomes `expiree` (docs/10 §4),
-  and the actions of an expired or rejected proposal `annulee`.
+  and the actions of an expired or rejected proposal `annulee`. So does a manual order still
+  `validee` `SANS_REPONSE` after its `expire`: the controller is stopped, or cut from the
+  server, and will not run it any more (it checks the deadline itself).
 - `build_tree` / `render_text`: the tree of docs/10 §6 over a period — greenhouse → zones →
   routines (aggregated per rule: cycles, time on) / exceptional / safety / manual
   decisions → their actions.
@@ -24,7 +26,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.orm import Session
 
 from common.mqtt import decision_topic
@@ -35,6 +37,7 @@ from .db.session import utc
 
 CONFIRM_S = 10.0  # etat/ must reflect the command within this delay
 CAPTURE_CONFIRM_S = 300.0
+SANS_REPONSE = timedelta(minutes=1)  # after `expire`: tick of the controller and transport
 LOOKBACK = timedelta(hours=48)  # actions and decisions still followed by `reconcile`
 GROUPS = ("routine", "exceptionnelle", "securite", "manuelle")
 GROUP_LABELS = {
@@ -202,9 +205,17 @@ def reconcile(s: Session, now: datetime) -> None:
         if over:
             d.statut = "terminee"
     for d in s.scalars(
-        select(m.Decision).where(m.Decision.statut == "proposee", m.Decision.expire.isnot(None))
-    ):
-        if utc(d.expire) <= now:
+        select(m.Decision).where(
+            m.Decision.expire.isnot(None),
+            or_(
+                m.Decision.statut == "proposee",
+                and_(m.Decision.statut == "validee", m.Decision.type == "manuelle",
+                     m.Decision.niveau == "manuel"),
+            ),
+        )
+    ):  # fmt: skip
+        late = SANS_REPONSE if d.statut == "validee" else timedelta(0)
+        if utc(d.expire) + late <= now:  # `executee` received later still wins (RANG_STATUT)
             d.statut = "expiree"
     s.flush()
     # The orders of a proposal nobody validated never run.
