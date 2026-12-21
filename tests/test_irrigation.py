@@ -7,6 +7,7 @@ from sqlalchemy import select
 from backend.config.export import build_config
 from backend.db import models as m
 from edge.controller import rules, safety
+from edge.controller.coherence import check, known_species
 from edge.controller.config import EauSolCfg, SerreCfg
 from edge.controller.state import GreenhouseState
 
@@ -68,13 +69,37 @@ def test_watering_starts_on_the_share_used_with_the_missing_dose():
     assert rules.soil(ctx(gh, s, "z1", NOON)) == []
     soil(s, 56, t=NOON + minutes(1))  # 0.38: 35 % used, though above the 45 % of the recipe
     (p,) = rules.soil(ctx(gh, s, "z1", NOON + minutes(1)))
-    assert p.regle.version == 2 and p.emplacements == ["z1-A1"]
-    # 0.07 × 11 L × 1.2 = 0.924 L, at half of 120 L/h: 55 s
-    assert p.orders[0].duree_s == 55
+    assert p.regle.version == 3 and p.emplacements == ["z1-A1"]
+    # 0.07 × 11 L / (1 − 0.2) = 0.9625 L, at half of 120 L/h: 58 s
+    assert p.orders[0].duree_s == 58
     assert "35 % de l'eau disponible consommée > 30 %" in p.explication
     raw, used = p.preuves.capteurs
     assert raw.valeur == 56 and raw.seuil is None
     assert used.agregat == "eau_consommee" and used.valeur == 0.35 and used.seuil == 0.3
+
+
+def test_the_dripper_flow_replaces_the_even_share():
+    gh, s = calibrated(**{"z1-A1": COURBE | {"debit_l_h": 90}}), GreenhouseState()
+    soil(s, 56)
+    (p,) = rules.soil(ctx(gh, s, "z1", NOON))
+    assert p.orders[0].duree_s == round(0.9625 / 90 * 3600)
+    # both dry: the longest watering, here the small pot on a slow dripper
+    gh = calibrated(**{"z1-A1": COURBE | {"debit_l_h": 90}, "z1-A2": COURBE | {"debit_l_h": 9}})
+    soil(s, 56, a2=56, t=NOON + minutes(1))
+    (p,) = rules.soil(ctx(gh, s, "z1", NOON + minutes(1)))
+    assert p.orders[0].duree_s == round(0.07 * 3 / 0.8 / 9 * 3600) == 105
+
+
+def test_warnings_on_a_calibration_without_volume_and_on_impossible_drippers():
+    gh = calibrated(**{e: COURBE | {"debit_l_h": 70} for e in ("z1-A1", "z1-A2")})
+    assert [w for w in check(gh.cfg, known_species()) if "goutteurs à 140 L/h" in w]
+    zone = gh.cfg.zones[0]
+    bare = zone.emplacements[0].model_copy(update={"contenant": None})
+    z1 = zone.model_copy(update={"emplacements": [bare, *zone.emplacements[1:]]})
+    cfg = gh.cfg.model_copy(update={"zones": [z1, *gh.cfg.zones[1:]]})
+    assert [w for w in check(cfg, known_species()) if "z1-A1 : sonde de sol étalonnée sans" in w]
+    fine = calibrated(**{"z1-A1": COURBE | {"debit_l_h": 90}}).cfg
+    assert not [w for w in check(fine, known_species()) if "goutteurs" in w or "sonde" in w]
 
 
 def test_large_need_is_split_by_the_pump_limit():

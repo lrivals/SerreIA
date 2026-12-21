@@ -11,6 +11,8 @@
       temperature: [{de: J0 22:00, a: J1 07:00, valeur: -5}]     # outside T° (°C), held
       humidite: [{de: J0 11:00, a: J0 18:00, valeur: 25}]        # outside HR (%), held
     modele: {z1: {hausse_chauffage: 25}}       # parameters of a zone model (sim/model.py)
+                                               # or pots in litres (docs/22 L10):
+      # z1: {substrats: {z1-A1: {volume_l: 11, debit_l_h: 60, et_max_l_h: 0.25}}}
     modele_physique: true      # the physical model (docs/18 S3) instead of the simple one
     pannes:                                    # syntax of sim/faults.py (minutes), or:
       - fige:z1/temperature@840-930

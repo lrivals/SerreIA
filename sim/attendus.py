@@ -26,6 +26,9 @@
       - {nom: v2 au tick suivant, version: 2, de: J0 12:00, delai_s: 10, a: J0 14:00}
     dli:         # DLI of the controller at the end = the one of the `lux` readings of the bus
       - {nom: DLI continue, zone: z1, tolerance: 0.02, min: 5}   # (relative gap, mol/m² min)
+    drainage:    # pots simulated in litres (sim/substrat.py): drained share of the water brought
+      - {nom: drainage de la tomate, zone: z1, emplacement: z1-A1, min: 0.2, max: 0.3,
+         eau_consommee_max: 0.45}   # …and never drier than this share of its available water
 
 An entry with `connu: <texte>` is a known gap of the system (docs/16 §6): it is reported
 but does not fail the run, and its unexpected success is reported too (to remove `connu`).
@@ -76,6 +79,7 @@ class Bus:
     states: list[tuple[str, str, ActuatorState]] = field(default_factory=list)
     humidity: list[tuple[str, datetime, float]] = field(default_factory=list)  # zone, ts, %
     lux: list[tuple[str, SensorReading]] = field(default_factory=list)  # zone, reading
+    soil: dict[str, list[float]] = field(default_factory=dict)  # emplacement -> probe %
     errors: list[str] = field(default_factory=list)
 
     @classmethod
@@ -96,6 +100,8 @@ class Bus:
                 bus.humidity.append((parsed.scope, msg.ts, msg.valeur))
             elif parsed.kind is TopicKind.CAPTEUR and parsed.subject == "lux":
                 bus.lux.append((parsed.scope, msg))
+            elif parsed.kind is TopicKind.CAPTEUR and parsed.subject == "humidite_sol":
+                bus.soil.setdefault(msg.emplacement, []).append(msg.valeur)
             elif parsed.kind is TopicKind.ETAT:
                 bus.states.append((parsed.scope, parsed.subject, msg))
             elif parsed.kind is TopicKind.ALERTE:
@@ -215,6 +221,22 @@ def check_dli(e: dict, bus: Bus, controller, gh) -> str | None:
     if got.dli_day != ref.dli_day or abs(got.dli - ref.dli) > e.get("tolerance", 0.02) * ref.dli:
         return (f"DLI du contrôleur {got.dli:.2f} mol/m² ({got.dli_day}), des mesures "
                 f"{ref.dli:.2f} ({ref.dli_day})")  # fmt: skip
+    return None
+
+
+def check_drainage(e: dict, sim, bus: Bus) -> str | None:
+    pot = sim.models[e["zone"]].p.substrats.get(e["emplacement"]) if sim is not None else None
+    if pot is None:
+        return f"pas de substrat simulé en {e['emplacement']}"
+    f = pot.fraction_drainee
+    if pot.apport_l == 0 or not e.get("min", 0.0) <= f <= e.get("max", 1.0):
+        return f"{100 * f:.0f} % drainés ({pot.drainage_l:.2f} L sur {pot.apport_l:.2f} L)"
+    limit = e.get("eau_consommee_max")
+    eau = pot.capacite - pot.teneur_10kpa
+    used = max(((pot.capacite - pot.teneur(v)) / eau for v in bus.soil.get(e["emplacement"], [])),
+               default=0.0)  # fmt: skip
+    if limit is not None and used > limit:
+        return f"{100 * used:.0f} % de l'eau disponible consommée"
     return None
 
 
@@ -472,6 +494,10 @@ def verifier(run: Run, attendus: Path | dict | None = None, gh=None) -> Resultat
         problem = check_degraded(e, logs, run.scenario.debut, fin)
         if problem is not None:
             res.ecarts.append(f"degrade « {e.get('nom', e)} » : {problem}")
+    for e in raw.get("drainage") or []:
+        problem = check_drainage(e, sim, bus)
+        if problem is not None:
+            res.ecarts.append(f"drainage « {e.get('nom', e)} » : {problem}")
     for e in raw.get("config") or []:
         problem = check_config(e, sim.config_log if sim is not None else [], run.scenario.debut,
                                fin)  # fmt: skip
@@ -499,6 +525,12 @@ def rapport(run: Run, res: Resultat) -> str:
         dli = ", ".join(f"{z} {v:.1f}" for z, v in (t.get("dli") or {}).items())
         lines.append(f"consommation {day} : {t['kwh']:.3f} kWh, {t['litres']:.1f} L, "
                      f"{t.get('cout') or 0:.2f} €, DLI (mol/m²) {dli or '—'}")  # fmt: skip
+    for model in run.sim.models.values() if run.sim is not None else ():
+        for e, pot in model.p.substrats.items():
+            lines.append(
+                f"substrat {e} : {pot.apport_l:.2f} L apportés, {pot.et_l:.2f} L consommés, "
+                f"{pot.drainage_l:.2f} L drainés ({100 * pot.fraction_drainee:.0f} %)"
+            )
     lines.append("vérification : OK" if res.ok else f"vérification : {len(res.ecarts)} écart(s)")
     lines += [f"  ✖ {e}" for e in res.ecarts]
     lines += [f"  ⚠ {e}" for e in res.connus]

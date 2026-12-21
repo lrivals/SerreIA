@@ -51,6 +51,18 @@ def check(cfg: SerreCfg, especes: set[str] | frozenset[str]) -> list[str]:
                     f"{e.plante.id} : espèce {e.plante.espece} hors taxonomie, classification "
                     "vision affichée sans décision automatique"
                 )
+        pots = {e.id: e for e in z.emplacements if e.id in cfg.eau_sol}
+        for e in pots.values():
+            if e.contenant is None or e.contenant.volume_l is None:
+                out.append(f"{e.id} : sonde de sol étalonnée sans volume de contenant, arrosage de "
+                           "durée fixe")  # fmt: skip
+        pompe = next(
+            (a for a in cfg.actionneurs if a.zone == z.id and a.type == Actuator.POMPE_NUTRI), None
+        )
+        goutteurs = sum(cfg.eau_sol[e].debit_l_h or 0 for e in pots)
+        if pompe is not None and pompe.debit_l_h and goutteurs > pompe.debit_l_h:
+            out.append(f"{z.id} : goutteurs à {goutteurs:g} L/h au total, plus que la pompe "
+                       f"{pompe.id} ({pompe.debit_l_h:g} L/h)")  # fmt: skip
     for cam in cfg.cameras:
         if len(cam.emplacements_visibles) > 1:
             without = [e for e in cam.emplacements_visibles if e not in cam.regions]

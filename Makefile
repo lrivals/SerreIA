@@ -241,7 +241,7 @@ sim-demo:
 
 # Scripted scenarios (docs/16), NOM=journee|mildiou|sonde_muette_chauffage|redemarrage_controleur|
 # controleur_plante|broker_coupe|config_a_chaud|hiver_gel|canicule|physique_ete|
-# botrytis_nuit|stade_auto. `scenario`: replayed at full speed and checked against
+# botrytis_nuit|stade_auto|arrosage_substrat. `scenario`: replayed at full speed and checked against
 # sim/scenarios/<nom>.attendus.yaml; `scenario-figer`: frozen history in
 # data/scenarios/<nom>/ (SQLite, report) and its game view (/jeu?demo=<nom>);
 # `api-historique`: the API, UI and agent on that history (clock stopped at its end).
