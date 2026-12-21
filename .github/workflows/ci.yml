@@ -72,6 +72,16 @@ jobs:
         env:
           SERREIA_TEST_PG: postgresql+psycopg://serreia:serreia@localhost:5432/serreia_test
 
+  # Comptes, ACL et pont Pi-serveur contre de vrais mosquitto dans Docker (docs/18 M2).
+  broker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --extra backend --extra controle
+      - run: docker pull -q eclipse-mosquitto:2.0.20
+      - run: make test-broker PY="uv run python"
+
   front:
     runs-on: ubuntu-latest
     defaults:

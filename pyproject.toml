@@ -102,6 +102,7 @@ exclude = [
     "*.env",
     "secrets.h",
     "backend/mosquitto/passwd",
+    "backend/mosquitto/pont.conf",
     "backend/mosquitto/certs",
     "hardware/build",
     "hardware/tiers",

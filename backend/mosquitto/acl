@@ -45,6 +45,21 @@ topic write serre/+/cmd/led
 topic write serre/pi-serre/status
 topic write serre/vision-alerts/status
 
+# Bridge of the Pi's mosquitto (edge/mosquitto/pont.conf), on the broker of the server only: it
+# relays everything the Pi publishes, commands included (a record there: the nodes listen to
+# the broker of the Pi), and takes back the decisions of the API, nothing else. The broker of
+# the Pi must not know this account (edge/systemd/README.md).
+user pont
+topic read serre/+/decision
+topic write serre/+/capteur/+
+topic write serre/+/vision/+
+topic write serre/+/alerte
+topic write serre/+/cmd/+
+topic write serre/+/etat/+
+topic write serre/+/status
+topic write serre/+/sante
+topic write serre/+/decision
+
 # ESP32 nodes (firmware/platformio.ini, edge/controller/serre.yaml): the account is the node
 # id, which is also the client id. The zone is not in the account name, so the topics of
 # each node are listed below; its status topic is the pattern at the end.

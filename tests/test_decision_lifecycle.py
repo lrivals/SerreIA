@@ -147,6 +147,28 @@ def test_validated_decision_goes_through_safety():
     assert cmd.raison == f"{manual.id} | aérer"
 
 
+def test_manual_order_received_too_late_is_not_run():
+    """Kept in a queue while the broker or the bridge was cut (docs/18 M2)."""
+    ctl, bus = controller()
+    late = Decision(
+        id="dec-20261012-1200-z1-uitard",
+        ts=NOON,
+        zone="z1",
+        niveau="manuel",
+        origine="ui:leonard",
+        regle={"id": "manuel.ui", "version": 1},
+        type="manuelle",
+        explication="aérer",
+        ordres=[Ordre(cible="actionneur:ventilo", action="on", duree_s=600)],
+        statut="validee",
+        expire=NOON + minutes(5),
+    )
+    LoopbackPublisher("backend-api", bus).publish(decision_topic("z1"), late)
+    out = ctl.tick(NOON + minutes(6))
+    assert [d.statut for d in decisions(out) if d.id == late.id] == ["expiree"]
+    assert not [m for t, m in out if "/cmd/" in t and late.id in (m.raison or "")]
+
+
 def test_recapture_is_published_as_a_capture_request():
     ctl, _ = controller()
     feed_captures(ctl.state, "z1", "basilic/sain/sain", NOON, bbox=RIGHT, anomalie=0.9)

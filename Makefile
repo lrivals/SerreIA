@@ -47,6 +47,11 @@ test-pg:
 		tests/test_api_requetes.py tests/test_grafana.py; r=$$?; \
 		docker stop $(PG_TEST); exit $$r
 
+# Accounts, ACL and bridge against real mosquitto brokers in Docker (docs/18 M2).
+.PHONY: test-broker
+test-broker:
+	SERREIA_TEST_BROKER=1 $(PY) -m pytest -q tests/test_mqtt_auth.py tests/test_mqtt_pont.py
+
 # Firmware (firmware/README.md): native tests, then every node compiled, nothing flashed.
 # Needs firmware/include/secrets.h with an OTA password.
 PIO ?= pio

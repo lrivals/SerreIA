@@ -37,6 +37,9 @@
 2. **La sécurité ne dépend jamais d'un modèle ML** : les limites dures (température max, temps max de pompe, cuve vide) sont appliquées dans le firmware ESP32 **et** dans le contrôleur.
 3. **MQTT est le seul contrat entre les briques** : chaque brique peut être remplacée par un simulateur.
 
+### Pont Pi → serveur
+Avec un broker sur le serveur, celui du Pi lui est relié par un pont mosquitto (`edge/mosquitto/pont.conf`, installation : [05 §6](05-edge-deploiement.md)). Le Pi ouvre la connexion et relaie tout ce qu'il publie ; seul `serre/+/decision` revient du serveur (réponses de l'utilisateur, commandes manuelles, propositions validées de l'agent) : aucune commande n'entre dans la serre par là. Serveur injoignable : les messages, mesures comprises, attendent dans une file de 100 000 messages (environ une journée) et partent au retour. Sans broker sur le serveur, l'API et l'ingestion se connectent directement à celui du Pi.
+
 ## 2. Contrat MQTT
 
 ### Topics

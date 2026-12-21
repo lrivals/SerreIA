@@ -42,6 +42,7 @@ hardware/tiers/
 # Broker MQTT : mots de passe et certificats générés (tools/mqtt_passwords.py, tools/mqtt_certs.sh)
 backend/mosquitto/passwd
 backend/mosquitto/credentials.env
+backend/mosquitto/pont.conf
 backend/mosquitto/certs/
 # Certificat racine du proxy HTTPS (tools/https.sh)
 backend/caddy/racine.crt
