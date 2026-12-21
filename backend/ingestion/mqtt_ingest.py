@@ -111,12 +111,13 @@ class Ingestor:
             actuators = {(a.zone_id, a.type): a.id for a in s.scalars(select(m.Actionneur))}
             emplacements = set(s.scalars(select(m.Emplacement.id)))
             capteurs = set(s.scalars(select(m.Capteur.id)))
+            zones = list(s.scalars(select(m.Zone.id)))
             regions: dict[str, list[tuple[str, list[float] | None]]] = defaultdict(list)
             for r in s.scalars(select(m.CameraRegion)):
                 regions[r.camera_id].append((r.emplacement_id, r.bbox))
         with self.lock:
             self.actuators, self.emplacements = actuators, emplacements
-            self.capteurs, self.regions = capteurs, regions
+            self.capteurs, self.regions, self.zones = capteurs, regions, zones
         self._last_reload = time.monotonic()
 
     def start(self) -> None:

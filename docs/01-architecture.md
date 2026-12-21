@@ -44,7 +44,7 @@
 |---|---|---|---|---|
 | `serre/<zone>/capteur/<type>` | ESP32 / simulateur | 0 | non | mesure brute |
 | `serre/<zone>/vision/<camera_id>` | camera_service | 1 | non | résultat d'inférence |
-| `serre/<zone>/alerte` | controller | 1 | non | alerte consolidée |
+| `serre/<zone>/alerte` | controller, chaîne caméra, ingestion (contrôleur absent) | 1 | non | alerte consolidée |
 | `serre/<zone>/cmd/<actionneur>` | controller / dashboard | 1 | non | commande |
 | `serre/<zone>/cmd/capture` | controller / dashboard | 1 | non | capture d'image à la demande ([05 §3](05-edge-deploiement.md#3-service-caméra--edgecamera_servicepy)) |
 | `serre/<zone>/etat/<actionneur>` | ESP32 | 1 | oui | état réel de l'actionneur |

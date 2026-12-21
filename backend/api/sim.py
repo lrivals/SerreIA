@@ -30,6 +30,7 @@ from edge.publisher import LoopbackBus, LoopbackPublisher
 
 from ..ingestion.__main__ import ConsumptionJob
 from ..ingestion.mqtt_ingest import Ingestor
+from ..ingestion.veille import VeilleControleur
 
 log = logging.getLogger(__name__)
 
@@ -80,6 +81,10 @@ class SimRunner:
                               controller=controller, scenario=scenario,
                               modele=modele)  # fmt: skip
         self.api = LoopbackPublisher("backend-api", self.bus)
+        self.veille = VeilleControleur(
+            self.sim.pub.publish, lambda: self.ingestor.zones, self.clock
+        )
+        self.veille.attach(self.bus)
         self.job = ConsumptionJob(sessions)
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self._run, name="sim", daemon=True)
@@ -121,6 +126,7 @@ class SimRunner:
                 while not self.inbox.empty():
                     self.api.publish(*self.inbox.get_nowait())
                 self.sim.step()
+                self.veille.tick(self.sim.t)
                 self.job.maybe_run(self.sim.t)
                 if self.sim.t >= self.live_from:
                     self.ingestor.flush()

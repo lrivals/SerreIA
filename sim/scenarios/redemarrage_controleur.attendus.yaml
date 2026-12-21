@@ -8,7 +8,11 @@ attendus:
   - {nom: proposition validée après le redémarrage puis exécutée, regle: virus.isolement,
      zone: z1, statut: executee, max: 1}
   - {nom: alerte virus publiée une seule fois, zone: z1, alerte: isoler la plante, max: 1}
-  - {nom: aucune alerte au redémarrage, de: J0 12:00, a: J0 12:15, alerte: "", max: 0}
+  # Trois minutes d'arrêt : l'ingestion annonce l'arrêt puis le retour dans chaque zone (18 C2).
+  # Le contrôleur, lui, ne republie aucune alerte déjà ouverte.
+  - {nom: arrêt et retour annoncés par zone, de: J0 12:00, a: J0 12:15, alerte: contrôleur,
+     min: 4, max: 4}
+  - {nom: aucune autre alerte au redémarrage, de: J0 12:00, a: J0 12:15, alerte: "", max: 4}
   - {nom: régulation reprise après le redémarrage, zone: z1, de: J0 12:03, a: J0 16:00,
      actionneur: brumisateur}
 interdits:
