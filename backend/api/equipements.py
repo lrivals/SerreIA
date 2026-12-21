@@ -75,7 +75,7 @@ def _links(s, cid: str, zone: str, couverts: list[str] | None) -> None:
     s.execute(delete(m.CapteurEmplacement).where(m.CapteurEmplacement.capteur_id == cid))
     if couverts is None:
         couverts = list(s.scalars(select(m.Emplacement.id).where(m.Emplacement.zone_id == zone)))
-    for e in couverts:
+    for e in dict.fromkeys(couverts):  # an emplacement given twice is linked once
         if get(s, m.Emplacement, e, "emplacement").zone_id != zone:
             raise HTTPException(422, f"{e} n'est pas dans la zone {zone}")
         s.add(m.CapteurEmplacement(capteur_id=cid, emplacement_id=e))

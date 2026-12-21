@@ -288,7 +288,14 @@ export const useRetirerEtalonnageSol = () =>
 export const useDeleteRecolte = () =>
   useApiMutation((id: number) => api(`/recoltes/${id}`, { method: "DELETE" }), RECOLTE);
 
-const STRUCTURE: QueryKey[] = [["plan"], ["zones"], ["plantes"], ["config"], ["emplacements"]];
+const STRUCTURE: QueryKey[] = [
+  ["plan"],
+  ["zones"],
+  ["plantes"],
+  ["capteurs"],
+  ["config"],
+  ["emplacements"],
+];
 
 export const useCreateZone = () =>
   useApiMutation((body: Schemas["ZoneIn"]) => api<Zone>("/zones", { body }), STRUCTURE);
@@ -383,7 +390,7 @@ export const useUpdateCapteur = () =>
   useApiMutation(
     ({ id, ...body }: Schemas["CapteurPatch"] & { id: string }) =>
       api<Capteur>(`/capteurs/${encodeURIComponent(id)}`, { method: "PATCH", body }),
-    [["capteurs"], ["config"]],
+    [["capteurs"], ["config"], ["plan"]],
   );
 export const useUpdateActionneur = () =>
   useApiMutation(

@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from backend.config.export import build_config
 from common.mqtt import (
     ActuatorState,
     Alert,
@@ -61,6 +62,49 @@ def vision(api, image_id="img-1", classe="tomate/mildiou"):
     )
     api.send(vision_topic("z1", "cam-z1-a"), v)
     return v
+
+
+def couverts(api, cid="esp32-01-temperature"):
+    caps = {x["id"]: x for x in api.client.get("/api/capteurs").json()}
+    return caps[cid]["emplacements_couverts"]
+
+
+def test_covered_emplacements_of_a_sensor(api):
+    """docs/12 §2.2: a list, or the whole zone (null). A refused list changes nothing."""
+    url = "/api/capteurs/esp32-01-temperature"
+
+    def put(value):
+        return api.client.patch(url, json={"emplacements_couverts": value})
+
+    assert put(["z1-A2"]).json()["emplacements_couverts"] == ["z1-A2"]
+    assert put(["z1-A1", "z1-A1"]).json()["emplacements_couverts"] == ["z1-A1"]  # said twice
+    emps = api.client.get("/api/emplacements").json()
+    other = next(e["id"] for e in emps if e["zone_id"] == "z2")
+    assert put(["z1-A2", other]).status_code == 422
+    assert put(["z1-Z9"]).status_code == 404
+    assert couverts(api) == ["z1-A1"]
+    assert put([]).json()["emplacements_couverts"] == []
+    assert put(None).json()["emplacements_couverts"] == ["z1-A1", "z1-A2"]
+    # A soil probe keeps its own emplacement.
+    r = api.client.patch(
+        "/api/capteurs/esp32-02-humidite_sol-z1-A1", json={"emplacements_couverts": ["z1-A2"]}
+    )
+    assert r.json()["emplacements_couverts"] == ["z1-A1"]
+
+
+def test_new_emplacement_is_covered_by_the_sensors_of_the_whole_zone(api):
+    """`emplacements_couverts: "*"` of serre.yaml stays true when the zone grows."""
+    c = api.client
+    c.patch("/api/capteurs/esp32-01-co2", json={"emplacements_couverts": ["z1-A1"]})
+    body = {"zone_id": "z1", "code": "B1", "mode_culture": "substrat"}
+    assert c.post("/api/emplacements", json=body).status_code == 201
+    assert couverts(api) == ["z1-A1", "z1-A2", "z1-B1"]
+    assert couverts(api, "esp32-01-co2") == ["z1-A1"]  # a chosen list is kept
+    assert couverts(api, "esp32-02-humidite_sol-z1-A1") == ["z1-A1"]
+    with api.sessions() as s:
+        devices = {d["id"]: d for d in build_config(s)["capteurs"]}
+    assert devices["sht41-z1"]["emplacements_couverts"] == "*"
+    assert devices["scd41-z1"]["emplacements_couverts"] == ["z1-A1"]
 
 
 def test_equipment(api):
