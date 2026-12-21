@@ -81,6 +81,20 @@ for (const [url, nom, titre] of PAGES) {
   });
 }
 
+// Emplacements couverts par un capteur, choisis dans sa fiche (docs/12 §2.2).
+test("choisir les emplacements couverts par un capteur", async ({ page }) => {
+  await page.goto("/equipements?zone=z1");
+  const ligne = page.getByRole("row", { name: /scd41-z1/ });
+  await expect(ligne).toContainText("z1-A2");
+  await page.getByRole("button", { name: "Modifier scd41-z1" }).click();
+  await page.getByRole("checkbox", { name: /toute la zone/ }).uncheck();
+  await page.getByRole("checkbox", { name: "z1-A2" }).uncheck();
+  await verifierAccessibilite(page, "la fiche d'un capteur");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(ligne).not.toContainText("z1-A2");
+  await expect(ligne).toContainText("z1-A1");
+});
+
 // Récolte saisie dans la page Consommation, puis consommation par kg (docs/22 L15).
 test("saisir une récolte donne la consommation par kg", async ({ page }) => {
   await page.goto("/consommation");

@@ -428,6 +428,27 @@ def _contenant(s, body) -> int | None:
     return body.contenant_id
 
 
+def _cover(s, e: m.Emplacement) -> None:
+    """The sensors that cover the whole zone also cover its new emplacement
+    (`emplacements_couverts: "*"`, which the export reads as "linked to all of them").
+    A soil probe and a sensor with a chosen list are left as they are."""
+    in_zone = select(m.Emplacement.id).where(m.Emplacement.zone_id == e.zone_id)
+    others = set(s.scalars(in_zone.where(m.Emplacement.id != e.id)))
+    links: dict[str, set[str]] = {}
+    for cid, eid in s.execute(
+        select(m.CapteurEmplacement.capteur_id, m.CapteurEmplacement.emplacement_id).where(
+            m.CapteurEmplacement.emplacement_id.in_(others)
+        )
+    ):
+        links.setdefault(cid, set()).add(eid)
+    for cid in s.scalars(
+        select(m.Capteur.id).where(m.Capteur.zone == e.zone_id, m.Capteur.emplacement.is_(None))
+    ):
+        if links.get(cid, set()) == others:
+            s.add(m.CapteurEmplacement(capteur_id=cid, emplacement_id=e.id))
+    s.flush()
+
+
 @router.get("/emplacements", response_model=list[rep.Emplacement])
 def list_emplacements(s: Db, zone: str | None = None) -> list[dict]:
     q = select(m.Emplacement).order_by(m.Emplacement.id)
@@ -454,6 +475,7 @@ def create_emplacement(body: EmplacementIn, s: Db) -> dict:
     )
     s.add(e)
     s.flush()
+    _cover(s, e)
     return row(e)
 
 
