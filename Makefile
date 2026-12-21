@@ -44,7 +44,7 @@ test-pg:
 	until docker exec $(PG_TEST) pg_isready -h localhost -U serreia -d serreia_test; do sleep 1; done
 	SERREIA_TEST_PG=postgresql+psycopg://serreia:serreia@localhost:55439/serreia_test \
 		$(PY) -m pytest -q tests/test_ingestion_sim.py tests/test_migrations.py tests/test_series.py \
-		tests/test_api_requetes.py; r=$$?; \
+		tests/test_api_requetes.py tests/test_grafana.py; r=$$?; \
 		docker stop $(PG_TEST); exit $$r
 
 # Firmware (firmware/README.md): native tests, then every node compiled, nothing flashed.
