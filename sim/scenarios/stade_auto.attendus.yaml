@@ -1,0 +1,10 @@
+# Attendus du scénario « stade automatique » (docs/22 L1), vérifiés par sim/attendus.py.
+config:
+  - {nom: stade automatique pris en compte, version: 2, de: J0 20:30, delai_s: 10}
+attendus:
+  - {nom: changement de stade tracé à minuit, regle: recette.stade, zone: z2, de: J1 00:00,
+     a: J1 00:01, alerte: stade croissance → finition, min: 1, max: 1}
+interdits:
+  - {nom: passage en automatique non tracé comme un changement d'âge, regle: recette.stade,
+     a: J1 00:00}
+  - {nom: une seule décision, regle: recette.stade, de: J1 00:01}

@@ -146,6 +146,11 @@ Il sert aussi de base à l'agent (réponses reproductibles) : `make api-historiq
 alerte `maladie.botrytis.chauffage_ventilation` entre 22 h et 23 h 30, un ou deux chauffages de
 15 min entre 4 h et 6 h, aucun avant, pas de brumisation. Dans la matrice `scenarios` de la CI.
 
+### Stade automatique ([22 L1](22-idees-litterature.md#l1--laitue--stades-par-âge-programme-dec-et-plafond-de-dli-p0))
+`stade_auto` (14/07, 20 h + 6 h) : la laitue de z2 passe en `stade: auto` à 20 h 30 et change de
+stade à minuit, avec ses 30 jours. Attendu : une seule décision `recette.stade`, avec une alerte
+info. Dans la matrice `scenarios` de la CI.
+
 ### Scénarios saisonniers ([18 S4](18-ameliorations-logicielles.md))
 Deux scénarios rapides vérifient les limites de sécurité de T° par temps extrême. Ils sont dans
 la matrice `scenarios` de la CI, avec ceux de S1.

@@ -690,7 +690,7 @@ class _Ctx:
         reconcile(self.s, self.now)
         fin = self.now
         debut = fin - timedelta(hours=PERIODES[a.periode])
-        sp = zone_setpoints_db(self.s, z.id)
+        sp = zone_setpoints_db(self.s, z.id, self.now)
         jour = is_day(z, sp, fin, self.serre.fuseau)
         mesures = []
         for x in agg_series(self.s, z.id, [t.value for t in SensorType], debut, fin,

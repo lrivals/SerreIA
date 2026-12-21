@@ -28,6 +28,7 @@ securite.noeud_offline: {version: 1, niveau: 0, description: "alerte : nœud ESP
 securite.horloge_noeud: {version: 1, niveau: 0, description: "alerte : horloge d'un nœud décalée de celle du contrôleur (il refuse les commandes de plus de 60 s)", parametres: [securite.horloge_ecart_max_s]}
 
 # --- niveau 1 : régulation (rules.py) ----------------------------------------------------
+recette.stade: {version: 1, niveau: 1, description: "plante à stade automatique qui change de stade avec son âge (date_semis, duree_j de la recette) : les consignes de sa zone changent (alerte info)"}
 climat.temperature.ventilation:
   {version: 2, niveau: 1, description: "ventilation au-dessus de la T max de la recette (hystérésis), arrêtée tout de suite sous T min + hystérésis",
    parametres: [hysteresis.temperature]}

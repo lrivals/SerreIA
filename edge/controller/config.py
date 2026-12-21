@@ -567,13 +567,18 @@ def load_greenhouse(path: Path = DEFAULT_CONFIG, today: date | None = None) -> G
 class ConfigWatcher:
     """Hot reload: `get()` reloads the file when its mtime changed, or when the day changed
     and a plant has an automatic stage; a broken file keeps the previous configuration
-    (logged)."""
+    (logged). The day is the one last given by `on_day` (the controller, whose clock may be
+    simulated), else the one of the machine."""
 
     def __init__(self, path: Path = DEFAULT_CONFIG):
         self.path = Path(path)
         self.mtime = self.path.stat().st_mtime
+        self.day: date | None = None
         self.greenhouse = load_greenhouse(self.path)
         log.info("configuration v%d chargée (%s)", self.greenhouse.version, self.path)
+
+    def on_day(self, now: datetime) -> None:
+        self.day = now.astimezone(ZoneInfo(self.greenhouse.cfg.fuseau)).date()
 
     def get(self) -> Greenhouse:
         try:
@@ -581,11 +586,12 @@ class ConfigWatcher:
         except OSError:
             return self.greenhouse
         gh = self.greenhouse
-        new_day = gh.auto_stages and datetime.now(ZoneInfo(gh.cfg.fuseau)).date() != gh.today
+        today = self.day or datetime.now(ZoneInfo(gh.cfg.fuseau)).date()
+        new_day = gh.auto_stages and today != gh.today
         if mtime != self.mtime or new_day:
             self.mtime = mtime
             try:
-                self.greenhouse = load_greenhouse(self.path)
+                self.greenhouse = load_greenhouse(self.path, today)
                 log.info("configuration v%d rechargée", self.greenhouse.version)
             except (OSError, ValueError, KeyError, yaml.YAMLError):
                 log.exception(

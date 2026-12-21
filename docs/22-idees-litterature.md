@@ -892,7 +892,7 @@ Premier lot (branche `claude/quirky-mccarthy-xphaib`), d'après l'ordre du §13 
 | L8 | `nuisible.brumisation` v2 : brumisation pour un acarien seulement (`tetranyque`, `acarien*`), de jour, HR < 50 % ou VPD > 1,2, arrêt à 65 % d'HR, jamais avec un risque mildiou actif ; conseil de dépistage pour les autres nuisibles. `climat.humidite.brumisation` v2 : jamais la nuit, sauf `brumisation_nuit: true` | — |
 | L4 | `edge/controller/psychro.py` (VPD, point de rosée, humidité absolue), testé sur la Table 5. Champ `vpd` des stades : il bloque la brumisation sous le min et la permet seulement au-dessus du max ; la ventilation d'humidité démarre sous le min et reste en marche jusqu'à min + 0,1 kPa ; le VPD figure dans les preuves (`agregat: "vpd"`) | — (21/12/2026 : VPD dans `get_mesures` et courbe dans Grafana « Serre », calculé à la lecture, pas stocké par l'ingestion) |
 | L9 | `ec` = solution apportée (clé `ec_apport` acceptée), `ec_drainage`, capteur `ec_drainage` (contrat Python + firmware), règle `ec.drainage` (alerte au-dessus du max, ou écart avec l'apport de plus de ± 1). Tomate : EC décroissante par stade, pH [5.6, 6.2] | sonde réelle ; version du contrat (18 M1) |
-| L1 | Laitue en trois stades `pepiniere` / `croissance` / `finition` avec `duree_j`. `stade: auto` calcule le stade depuis `date_semis` (contrôleur, API, export) et le recalcule chaque jour. `dli_max` : aucun complément LED au-delà, alerte info | changement de stade tracé comme décision ; scénario `laitue_cycle` |
+| L1 | Laitue en trois stades `pepiniere` / `croissance` / `finition` avec `duree_j`. `stade: auto` calcule le stade depuis `date_semis` (contrôleur, API, export) et le recalcule chaque jour. `dli_max` : aucun complément LED au-delà, alerte info | — (21/12/2026 : règle `recette.stade`, décision et alerte info à chaque changement de stade automatique, même pendant un arrêt du contrôleur ; jour de la serre et non du PC ; scénario court `stade_auto` à la place des 40 jours de `laitue_cycle`, trop longs pour la CI) |
 | L3 | `temp_racines` + règle `hydro.temperature_solution` (alerte seule, hystérésis 0,5 °C) | actionneur de chauffe ; cuve dans le simulateur (L13) |
 | L2 | Recette `fraise-substrat` (stade `production`) | arbitrage EC Depardieu / Garcia ; photopériode (n/r) |
 | L7 | Oïdium v2 : HR 60–80 %, 20–28 °C. Plancher `hr_min_abaissement: 60` pour l'abaissement mildiou. Seuil vision 85 % lu depuis `risque.hr_vision` | `pathogenes.yaml`, Botrytis (avec L5) |
@@ -959,3 +959,5 @@ Intégrés à `main` le 21/12/2026. Sur les scénarios : Botrytis ajoute 4 déci
 Les attendus de ces deux scénarios sont inchangés.
 
 L6, L10, L11, L12 et L13 attendent des données réelles, un GPU ou une calibration.
+L3, L9 et L15 attendent un actionneur, une sonde ou une vraie culture ; L16 une clé API pour
+`make agent-eval` avec Claude réel (état au 21/12/2026).
