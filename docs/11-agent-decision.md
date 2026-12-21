@@ -44,7 +44,7 @@ Conséquences :
 |---|---|---|
 | `get_serre` | — | zones, emplacements, plantes actives, équipements |
 | `get_plante` | `emplacement` ou `plante_id` | fiche plante, recette, historique santé, dernières classifications |
-| `get_mesures` | `zone`, `types[]`, `debut`, `fin`, `agregat` (`brut`, `moy_15min`, `moy_1h`) | séries (sous-échantillonnées, max ~500 points) |
+| `get_mesures` | `zone`, `types[]`, `debut`, `fin`, `agregat` (`brut`, `moy_15min`, `moy_1h`) | séries (sous-échantillonnées, max ~500 points) ; avec `temperature` et `humidite`, aussi le VPD de l'air calculé d'elles (`vpd`, kPa, sans `ref`) |
 | `get_vision` | `emplacement`, `debut`, `fin` | `VisionResult` résolus par emplacement, URI images et Grad-CAM |
 | `get_decisions` | `zone`, `debut`, `fin`, `type`, `statut` | décisions avec preuves (doc 10 §2) |
 | `get_arbre_actions` | `zone`, `debut`, `fin` | arbre doc 10 §6 |

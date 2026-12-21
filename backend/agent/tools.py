@@ -44,6 +44,7 @@ from common.mqtt import PHYSICAL_RANGE, Actuator, Ordre, SensorType, sensor_topi
 from common.mqtt.schemas import Decision, PreuveCapteur, Preuves, PreuveVision, SanteEtat
 from common.paths import resolve
 from edge.controller.config import ReglesCfg
+from edge.controller.psychro import vpd
 from edge.controller.recipes import StageSetpoints
 
 from ..config.export import published_regles
@@ -235,7 +236,8 @@ SPECS = [
     ToolSpec("get_plante", "Fiche d'une plante (par emplacement ou id) : espèce, stade, recette "
              "du stade, état de santé et son historique, dernières classifications.", PlanteArgs),
     ToolSpec("get_mesures", "Séries de mesures d'une zone (≤ 500 points par type), avec min, max, "
-             "moyenne et une référence `ref` citable dans les propositions.", MesuresArgs),
+             "moyenne et une référence `ref` citable dans les propositions ; avec temperature et "
+             "humidite, aussi le VPD de l'air (`vpd`, kPa) calculé d'elles.", MesuresArgs),
     ToolSpec("get_vision", "Résultats vision d'un emplacement (classe, confiances, anomalie, "
              "surface verte, image_id), du plus récent au plus ancien.", VisionArgs),
     ToolSpec("get_decisions", "Journal des décisions avec leurs preuves (vision, capteurs, "
@@ -554,7 +556,24 @@ class _Ctx:
             )
         out = dict(zone=a.zone, debut=self.t(debut), fin=self.t(fin), agregat=a.agregat,
                    series=series)  # fmt: skip
+        t, hr = found.get(SensorType.TEMPERATURE.value), found.get(SensorType.HUMIDITE.value)
+        if t is not None and hr is not None:
+            out |= self._vpd(t.points, hr.points)
         return ToolResult(out, resume=f"mesures {a.zone} {', '.join(t.value for t in a.types)}")
+
+    def _vpd(self, t: list, hr: list) -> dict:
+        """VPD of the air at the points common to both series (docs/22 L4), with the formula
+        of the controller. Derived, not measured: no `ref`, the evidence is its two sources."""
+        humidite = dict(hr)
+        points = [(ts, vpd(v, humidite[ts])) for ts, v in t if ts in humidite]
+        if not points:
+            return {}
+        values = [v for _, v in points]
+        return dict(vpd=dict(
+            unite="kPa", calcule_de=["temperature", "humidite"], min=round(min(values), 3),
+            max=round(max(values), 3), moyenne=round(sum(values) / len(values), 3),
+            points=[[self.t(ts), round(v, 3)] for ts, v in points],
+        ))  # fmt: skip
 
     def get_vision(self, a: VisionArgs) -> ToolResult:
         if self.s.get(m.Emplacement, a.emplacement) is None:
