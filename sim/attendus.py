@@ -440,11 +440,13 @@ def invariants(bus: Bus, gh, run: Run | None = None) -> list[str]:
 
 
 def _cold_stop(d: Decision | None) -> bool:
-    """The humidity ventilation stopped early because the zone got cold (docs/18 C5)."""
-    return (
-        d is not None
-        and d.regle.id == "climat.humidite.ventilation"
-        and any(c.topic.endswith("/temperature") for c in d.preuves.capteurs)
+    """A ventilation stopped early because the zone got cold: humidity (docs/18 C5), or T°
+    (docs/18 S4, told by the threshold of its evidence)."""
+    if d is None:
+        return False
+    froid = [c for c in d.preuves.capteurs if c.topic.endswith("/temperature")]
+    return (d.regle.id == "climat.humidite.ventilation" and bool(froid)) or (
+        d.regle.id == "climat.temperature.ventilation" and any(c.seuil is not None for c in froid)
     )
 
 

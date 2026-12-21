@@ -276,3 +276,91 @@ def test_orders_are_refused_while_a_temperature_alert_is_held(gh):
         assert v.ok != held, t
         if t == 34.5:
             assert v.limite == "securite.t_max" and "pas encore sous 34" in v.note
+
+
+# --- heating without effect (docs/18 S4) -------------------------------------------------
+
+SANS_EFFET = "securite.chauffage_sans_effet"
+
+
+def heated_zone(s, temps, start=NOON, every=1.0):
+    """T° readings of z1, one per minute from `start` (day: min 21 °C); time of the last one."""
+    for i, t in enumerate(temps):
+        feed(s, "z1", "temperature", t, start + minutes(i * every))
+    return start + minutes((len(temps) - 1) * every)
+
+
+def test_heating_without_effect_alerts_until_the_temperature_is_back(gh):
+    s = GreenhouseState()
+    set_actuator(s, "z1", "chauffage", "on", NOON)
+    noise = [0.1, -0.1]
+    now = heated_zone(s, [17 + noise[i % 2] for i in range(15)])
+    assert SANS_EFFET not in watch(gh, s, now)  # on for 14 min only
+    now = heated_zone(s, [17.0, 16.9], now + minutes(1))
+    p = watch(gh, s, now)[SANS_EFFET]
+    assert p.alerte.niveau == "warning" and p.orders == []  # the heating stays requested
+    assert "16,9 °C sous le min de 21,0 °C" in p.explication
+    assert p.preuves.capteurs[0].seuil == 21
+    # Held while it warms up again, while the heating is off and while the T° is muted.
+    now = heated_zone(s, [18, 19, 20.5], now + minutes(1))
+    set_actuator(s, "z1", "chauffage", "off", now)
+    assert SANS_EFFET in watch(gh, s, now)
+    assert "non mesurée" in watch(gh, s, now + minutes(10))[SANS_EFFET].explication
+    feed(s, "z1", "temperature", 21.0, now + minutes(11))
+    assert SANS_EFFET not in watch(gh, s, now + minutes(11))
+    assert not s.zone("z1").heating_no_effect
+
+
+@pytest.mark.parametrize(
+    "case, temps",
+    [
+        ("warms up", [15 + 0.1 * i for i in range(21)]),
+        ("inside the hysteresis", [20.2] * 21),
+        ("no measure at the start of the window", [None] * 15 + [17.0] * 6),
+    ],
+)
+def test_no_alert_without_a_proven_failure(gh, case, temps):
+    s = GreenhouseState()
+    set_actuator(s, "z1", "chauffage", "on", NOON)
+    for i, t in enumerate(temps):
+        if t is not None:
+            feed(s, "z1", "temperature", t, NOON + minutes(i))
+    assert SANS_EFFET not in watch(gh, s, NOON + minutes(20)), case
+
+
+def test_heating_run_starts_after_the_last_stop_and_goes_through_renewals(gh):
+    s = GreenhouseState()
+    zs = s.zone("z1")
+    assert zs.running_since("chauffage") is None
+    set_actuator(s, "z1", "chauffage", "on", NOON)
+    set_actuator(s, "z1", "chauffage", "off", NOON + minutes(5))
+    assert zs.running_since("chauffage") is None
+    set_actuator(s, "z1", "chauffage", "on", NOON + minutes(10))
+    set_actuator(s, "z1", "chauffage", "on", NOON + minutes(20))  # renewed
+    assert zs.running_since("chauffage") == NOON + minutes(10)
+    now = heated_zone(s, [17.0] * 25)
+    assert SANS_EFFET not in watch(gh, s, now)  # 14 min in this run
+    feed(s, "z1", "temperature", 17.0, now + minutes(1))
+    assert SANS_EFFET in watch(gh, s, now + minutes(1))
+
+
+def test_no_heating_alert_in_a_zone_without_heating(gh):
+    s = GreenhouseState()
+    set_actuator(s, "z2", "chauffage", "on", NOON)
+    for i in range(21):
+        feed(s, "z2", "temperature", 8.0, NOON + minutes(i), node="esp32-05")
+    assert SANS_EFFET not in watch(gh, s, NOON + minutes(20))
+
+
+def test_heating_not_judged_while_the_fan_cools_the_zone(gh):
+    """Mildew or critical humidity: the fan runs with the heating on, the zone stays cold."""
+    s = GreenhouseState()
+    set_actuator(s, "z1", "chauffage", "on", NOON)
+    set_actuator(s, "z1", "ventilo", "pwm", NOON, 100)
+    now = heated_zone(s, [17.0] * 31)
+    assert SANS_EFFET not in watch(gh, s, now)
+    set_actuator(s, "z1", "ventilo", "off", now)
+    now = heated_zone(s, [17.0] * 14, now + minutes(1))
+    assert SANS_EFFET not in watch(gh, s, now)  # fan off for 14 min
+    feed(s, "z1", "temperature", 17.0, now + minutes(1))
+    assert SANS_EFFET in watch(gh, s, now + minutes(1))

@@ -90,6 +90,7 @@ class ZoneState:
     episodes: dict[str, Episode] = field(default_factory=dict)  # see `follow`
     first_tick: datetime | None = None  # first time the safety level watched the zone
     heating_cut: bool = False  # heating cut on a muted temperature, until it comes back
+    heating_no_effect: bool = False  # alert held until the T° is back at its min (docs/18 S4)
     t_limite: str | None = None  # "min" / "max": T° safety alert held (hysteresis)
     dli: float = 0.0  # mol/m², measured light of the current local day
     dli_day: object = None
@@ -224,6 +225,25 @@ class ZoneState:
     def actuator_on(self, actuator: str) -> bool:
         s = self.actuators.get(actuator)
         return s is not None and s.action != "off"
+
+    def running_since(self, actuator: str) -> datetime | None:
+        """Start of the current run of the actuator, by its `etat/` (renewals included);
+        None when it is off."""
+        since = None
+        for t, level in reversed(self.history.get(f"etat_{actuator}", ())):
+            if level <= 0:
+                break
+            since = t
+        return since
+
+    def ran_within(self, actuator: str, now: datetime, window: timedelta) -> bool:
+        """The actuator was on at some time of the last `window`, by its `etat/`."""
+        for t, level in reversed(self.history.get(f"etat_{actuator}", ())):
+            if level > 0:
+                return True
+            if now - t >= window:
+                break
+        return False
 
     def actuator_level(self, actuator: str) -> float:
         """0..1 (on = 1, pwm = valeur / 100), for energy and forecast inputs."""

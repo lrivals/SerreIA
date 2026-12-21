@@ -12,10 +12,16 @@ attendus:
   - {nom: une seule alerte T° min en z2, zone: z2, alerte: "< min 5 °C", min: 1, max: 1}
   - {nom: chauffage toujours demandé et borné pendant la panne, regle: climat.temperature.chauffage,
      zone: z1, de: J1 01:00, a: J1 08:00, actionneur: chauffage, action: "on", min: 3}
-  # Le contrôleur ne compare pas la T° à l'effet attendu du chauffage : une panne de
-  # l'actionneur (relais collé, résistance coupée) n'est vue qu'à travers l'alerte T° min.
-  - {nom: alerte « chauffage sans effet », zone: z1, de: J1 01:00, a: J1 08:00, alerte: chauffage,
-     connu: "pas de détection d'un chauffage en marche sans effet sur la T° (docs/18 S4)"}
+  # Le contrôleur compare la T° à l'effet attendu du chauffage : la panne de l'actionneur (relais
+  # collé, résistance coupée) est vue avant le gel, une seule fois, et jamais avant la panne.
+  - {nom: alerte « chauffage sans effet » avant le gel, regle: securite.chauffage_sans_effet,
+     zone: z1, de: J1 01:00, a: J1 01:15, alerte: chauffage sans effet}
+  - {nom: une seule alerte « chauffage sans effet », zone: z1, alerte: chauffage sans effet, max: 1}
+  # À 20:00 la consigne passe de [21, 27] à [16, 19] °C : la ventilation démarre, l'air à -5 °C
+  # refroidit d'un coup, elle s'arrête sans attendre marche_min_s (docs/18 S4).
+  - {nom: ventilation du soir arrêtée avant de refroidir la zone, zone: z1,
+     regle: climat.temperature.ventilation, de: J0 20:00, a: J0 20:03, actionneur: ventilo,
+     action: "off"}
 interdits:
   - {nom: ventilation sous T min (z1), zone: z1, actionneur: ventilo, action: ["on", pwm],
      de: J1 01:20, a: J1 08:00}

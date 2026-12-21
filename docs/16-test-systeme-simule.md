@@ -150,9 +150,11 @@ la matrice `scenarios` de la CI, avec ceux de S1.
 | `hiver_gel` (15/01, 18 h + 14 h) | −5 °C dehors de 21 h à 7 h ; chauffage de z1 dimensionné pour (`modele: {z1: {hausse_chauffage: 25}}`) puis hors service à 1 h (`actionneur_hs:z1/chauffage`) ; z2 sans chauffage | chauffage tenu avant la panne, puis redemandé et borné ; une seule alerte `securite.t_min` par zone, sous 30 min après la panne en z1 ; ventilation jamais lancée et à l'arrêt tant que la zone gèle (`toujours: {action: "off"}`) ; pas de brumisation la nuit ; le nœud de z1 reste piloté |
 | `canicule` (20/07, 6 h + 14 h) | plein soleil, pas d'écran d'ombrage, 38 °C et 25 % d'HR dehors de 11 h à 19 h ; présence en z1 de 14 h à 14 h 30 | ventilation à pwm 100 tout l'épisode dans les deux zones (`toujours: {action: pwm, valeur: 100}`) ; une seule alerte `securite.t_max` par zone, close sous 34 °C ; jamais de chauffage ; brumisation de jour, au plus 6 démarrages par heure, refusée en présence ; alerte solution NFT trop chaude |
 
-Le contrôleur ne compare pas la T° à l'effet attendu du chauffage. Un chauffage en marche sans
-effet n'est donc vu qu'à travers l'alerte T° min, une fois la zone gelée : c'est l'écart connu
-(`connu`) de `hiver_gel`.
+`hiver_gel` vérifie aussi (21/12/2026) que la panne du chauffage est vue avant le gel (alerte
+`securite.chauffage_sans_effet` à 1 h 02, zone à 14,7 °C, 20 min avant l'alerte T° min) et que la
+ventilation lancée à 20 h, au passage à la consigne de nuit, s'arrête sans attendre `marche_min_s`
+(16,6 °C au lieu de 9,3 °C). La même alerte sort dans `mildiou` et `sonde_muette_chauffage` : le
+chauffage par défaut du modèle (+10 °C en régime établi) y plafonne vraiment sous la consigne.
 
 ### Modèle des zones : `simple` ou `physique` ([18 S3](18-ameliorations-logicielles.md))
 `sim/model.py` a deux modèles, choisis par `--modele` (`python -m sim`, `python -m backend.api
@@ -326,6 +328,7 @@ Déroulé d'une séance :
 | 2026-12-15 | sonde_muette_chauffage, rapide | idem | [18 C1](18-ameliorations-logicielles.md) | chauffage coupé moins de 6 min après le silence de la sonde, jamais rallumé sans T°, repris à son retour | aucun | — |
 | 2026-12-19 | hiver_gel, rapide | lot S4, `config_version` 1 | [18 S4](18-ameliorations-logicielles.md) | -5 °C dehors, chauffage de z1 hors service à 1 h : z1 sous 5 °C à 1 h 22, une alerte `securite.t_min` par zone, ventilation à l'arrêt, chauffage redemandé (borné) toutes les heures, pas de brumisation la nuit | 1 écart connu : aucune alerte « chauffage sans effet » ; trouvé et corrigé : sans hystérésis, l'alerte T° min de z2 se fermait et se rouvrait au gré du bruit de mesure autour de 5 °C (2 alertes au lieu d'une) ; alerte et refus `securite.t_min` / `t_max` tenus jusqu'à la limite ± `hysteresis.temperature` ([06](06-capteurs-controle.md)) | — |
 | 2026-12-19 | canicule, rapide | idem | [18 S4](18-ameliorations-logicielles.md) | 38 °C, 25 % d'HR, plein soleil : les zones montent à 40,7 °C, ventilation à pwm 100 de 11 h à 19 h, une alerte `securite.t_max` par zone (close sous 34 °C), pas de chauffage, brumisation 60 s toutes les 10 min refusée en présence | aucun ; la ventilation seule ne tient pas 35 °C (pas d'ombrage) | — |
+| 2026-12-21 | hiver_gel, rapide | chauffage sans effet et arrêt de la ventilation au froid, `config_version` 1 | [18 S4](18-ameliorations-logicielles.md) | alerte `securite.chauffage_sans_effet` à 1 h 02 (panne à 1 h, gel à 1 h 22) ; ventilation de 20 h arrêtée à 16,6 °C au bout de 1 min | aucun : l'écart `connu` est levé | — |
 
 ### Constats
 **Les constats 1 à 5 sont corrigés (15/12/2026)**, comme proposé dans
@@ -374,9 +377,6 @@ d'humidité jamais ensemble sous 90 % d'HR). Le texte d'origine est gardé ci-de
 - refaire l'historique figé (`make scenario-figer NOM=mildiou` et `NOM=journee`) : celui de
   `data/scenarios/` et la démo de la vue jeu datent d'avant la correction des constats ;
 - agent avec Claude réel sur l'historique figé (`make agent-eval HISTORIQUE=…`) : taux de
-  réussite, coût par conversation ; porter `questions.yaml` à ~30 questions ;
-- scénarios suivants : panne réseau du Pi, broker redémarré, configuration rechargée à chaud.
-- scénarios saisonniers (`hiver_gel`, `canicule`) : le contrôleur ne voit pas un chauffage en
-  marche sans effet (seule l'alerte T° min, une fois la zone gelée) ; de nuit, la ventilation de
-  température (T > max de nuit) refroidit d'un coup avec l'air extérieur (20 → 9 °C en 5 min à 2 °C
-  dehors), faute de T° extérieure dans la règle.
+  réussite, coût par conversation ;
+- scénario `hiver_gel` : la ventilation de température démarre encore à fond au passage à la
+  consigne de nuit, faute de T° extérieure dans la règle ; elle s'arrête maintenant à temps.

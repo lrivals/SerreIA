@@ -11,11 +11,13 @@
   temperature is muted (`capteur_muet_s`), ventilation off below T min (both alerts held
   until the T° is back `hysteresis.temperature` inside the limit: one alert, not one per
   crossing of a noisy reading, docs/18 S4), pumps off on an
-  empty tank, misting off on presence, alerts on pH out of [4.5, 8], on a muted sensor
-  (no reading for 5 min), on a declared sensor never received `capteur_absent_s` after the
-  start (docs/18 C6), on a frozen one (same value for 30 min), on an offline node and on a
-  node clock more than `horloge_ecart_max_s` away from the controller's (docs/18 M3: the
-  nodes refuse a command older than 60 s, a node ahead would refuse them all).
+  empty tank, misting off on presence, alerts on a heating that runs without warming the
+  zone (`chauffage_effet_s`, docs/18 S4: broken or undersized), on pH out of [4.5, 8], on a
+  muted sensor (no reading for 5 min), on a declared sensor never received
+  `capteur_absent_s` after the start (docs/18 C6), on a frozen one (same value for 30 min),
+  on an offline node and on a node clock more than `horloge_ecart_max_s` away from the
+  controller's (docs/18 M3: the nodes refuse a command older than 60 s, a node ahead would
+  refuse them all).
 
 The ESP32 firmware enforces its own limits (pump deadline, local empty-tank switch,
 degraded mode): this module never replaces them.
@@ -160,6 +162,72 @@ def _heating_without_probe(ctx: Ctx) -> list[Proposal]:
     ]
 
 
+def _warms_up(ctx: Ctx, window: timedelta) -> bool | None:
+    """The T° rose by `chauffage_effet_min` over the last `window` (means of its first and
+    last fifths, against the noise); None without measures at both ends."""
+    edge, first, last = window / 5, [], []
+    for ts, v in reversed(ctx.zs.history.get(SensorType.TEMPERATURE, ())):
+        age = ctx.now - ts
+        if age > window:
+            break
+        if age <= edge:
+            last.append(v)
+        elif age >= window - edge:
+            first.append(v)
+    if not first or not last:
+        return None
+    rise = sum(last) / len(last) - sum(first) / len(first)
+    return rise >= ctx.gh.cfg.securite.chauffage_effet_min
+
+
+def _heating_without_effect(ctx: Ctx) -> list[Proposal]:
+    """Heating on for `chauffage_effet_s`, zone still under its min and not warming up
+    (docs/18 S4): stuck relay, dead element, open door, or not enough power. Alert only (the
+    heating stays requested), `warning`: a heating at its limit on a cold night is no
+    emergency, `securite.t_min` is. Not judged while the fan runs or ran in the window: the
+    outside air it brings (critical humidity, mildew) explains a cold zone by itself. Held
+    until the T° is back at the min of the recipe, also while the T° is muted."""
+    zs, lim, zone = ctx.zs, ctx.gh.cfg.securite, ctx.zone
+    if ctx.sp is None or ctx.act(Actuator.CHAUFFAGE) is None:
+        zs.heating_no_effect = False
+        return []
+    lo, t = ctx.sp.temperature(ctx.jour)[0], ctx.value(SensorType.TEMPERATURE)
+    window = timedelta(seconds=lim.chauffage_effet_s)
+    if t is not None and t >= lo:
+        zs.heating_no_effect = False
+    elif t is not None and t < lo - ctx.gh.cfg.hysteresis.temperature:
+        since = zs.running_since(Actuator.CHAUFFAGE)
+        if (
+            since is not None
+            and ctx.now - since >= window
+            and not zs.ran_within(Actuator.VENTILO, ctx.now, window)
+            and _warms_up(ctx, window) is False
+        ):
+            zs.heating_no_effect = True
+    if not zs.heating_no_effect:
+        return []
+    mins = window.total_seconds() / 60
+    msg = f"chauffage sans effet : en marche depuis plus de {mins:.0f} min, "
+    msg += f"T° {fmt(t)} °C" if t is not None else "T° non mesurée"
+    msg += f" sous le min de {fmt(lo)} °C (panne, porte ouverte ou puissance insuffisante)"
+    r = ctx.reading(SensorType.TEMPERATURE)
+    return [
+        _safety(
+            ctx,
+            "securite.chauffage_sans_effet",
+            msg,
+            (),
+            AlertSpec(
+                "warning",
+                f"{zone} : {msg}",
+                f"{zone}/securite.chauffage_sans_effet",
+                f"{zone} : T° revenue à son min, chauffage efficace",
+            ),
+            [evidence(zone, SensorType.TEMPERATURE, r, seuil=lo)] if r is not None else [],
+        )
+    ]
+
+
 def _temperature_limit(ctx: Ctx) -> str | None:
     """ "max" above T max, "min" below T min, held until the T° is back `hysteresis.temperature`
     inside the limit (`ZoneState.t_limite`); None otherwise or without a usable T°."""
@@ -180,7 +248,7 @@ def _temperature_limit(ctx: Ctx) -> str | None:
 def watch_zone(ctx: Ctx) -> list[Proposal]:
     lim = ctx.gh.cfg.securite
     h = ctx.gh.cfg.hysteresis.temperature
-    zone, out = ctx.zone, _heating_without_probe(ctx)
+    zone, out = ctx.zone, _heating_without_probe(ctx) + _heating_without_effect(ctx)
     t = ctx.value(SensorType.TEMPERATURE)
     limite = _temperature_limit(ctx)
     if limite == "max":

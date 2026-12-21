@@ -205,6 +205,9 @@ class SecuriteCfg(_Cfg):
     capteur_fige_s: float = 1800.0
     capteur_absent_s: float = 600.0  # declared sensor never received since the start
     horloge_ecart_max_s: float = 30.0  # node clock vs controller clock (docs/18 M3)
+    # heating on for `chauffage_effet_s` without + `chauffage_effet_min` °C (docs/18 S4)
+    chauffage_effet_s: float = 900.0
+    chauffage_effet_min: float = 0.5
 
 
 class RisqueCfg(_Cfg):
