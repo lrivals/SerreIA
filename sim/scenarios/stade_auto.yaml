@@ -1,0 +1,15 @@
+# Scénario « stade automatique » (docs/22 L1) : le stade de la laitue de z2 suit son âge. À
+# 20:30 la configuration passe en `stade: auto` (semis le 15 juin, 29 jours : croissance, EC
+# 0,5–1,0) ; à minuit la plante a 30 jours : finition (EC 0,9–1,5). Heures locales, J0 = 14
+# juillet. Attendus : stade_auto.attendus.yaml.
+#   python -m sim --scenario stade_auto --mqtt none --accel 0
+nom: stade_auto
+debut: 2026-07-14T20:00+02:00
+duree_h: 6
+seed: 11
+pannes: []
+forcages: []
+configs:
+  - {t: J0 20:30, remplacer: [["config_version: 1", "config_version: 2"],
+                              ["recette: laitue-hydro, stade: finition",
+                               "recette: laitue-hydro, stade: auto, date_semis: 2026-06-15"]]}

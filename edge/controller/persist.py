@@ -5,11 +5,12 @@ Two files in the state directory (`python -m edge.controller --etat DIR`):
 - `etat.json`: snapshot of what the controller decided and follows, written every minute
   (`PERIODE`) at the end of a tick, and at the stop (`SIGTERM`): proposals waiting for the
   user and every recent `proposee` (`issued`), validated decisions not run yet, ids already
-  run (`done`), open alerts, latches, actuator owners and co-owners, pending commands, last
-  starts and stops, temporary setpoints, spells, episodes, mildew infections, waterings due,
-  DLI of the day, last readings, actuator states, node status, decision counters, error counters,
-  solution temperature side, forecast residuals. It is written to a temporary file then
-  `os.replace`d: a crash leaves the old snapshot or the new one, never half of one.
+  run (`done`), automatic stages, open alerts, latches, actuator owners and co-owners,
+  pending commands, last starts and stops, temporary setpoints, spells, episodes, mildew
+  infections, waterings due, DLI of the day, last readings, actuator states, node status,
+  decision counters, error counters, solution temperature side, forecast residuals. It is
+  written to a temporary file then `os.replace`d: a crash leaves the old snapshot or the new
+  one, never half of one.
 - `historique.db`: SQLite with the 26 h history of the series (`ZoneState.history`) and the
   48 h of vision results, appended at every snapshot and rotated (older rows deleted, the
   file keeps its size). At the start it fills the in-memory deques again, which
@@ -136,6 +137,7 @@ def snapshot(ctl, now: datetime) -> dict:
         "issued": [_dump(d) for d in ctl.issued.values()],
         "validated": [_dump(d) for d in ctl.validated],
         "done": list(ctl.done),
+        "stades": ctl.stades,
         "erreurs": ctl.erreurs,
         "counters": [[m, z, n] for (m, z), n in ctl.factory.counters.items()],
         "temp_eau": side,
@@ -164,6 +166,7 @@ class Restored:
     nodes: dict[str, str]
     node_seen: dict[str, datetime]
     zones: dict[str, ZoneState] = field(default_factory=dict)
+    stades: dict[str, str] = field(default_factory=dict)
 
 
 def decode(raw: dict) -> Restored:
@@ -189,6 +192,8 @@ def decode(raw: dict) -> Restored:
         nodes={n: str(s) for n, s in raw["nodes"].items()},
         node_seen={n: _dt(t) for n, t in raw["node_seen"].items()},
         zones={name: _unzone(name, z) for name, z in raw["zones"].items()},
+        # absent from a state saved before docs/22 L1
+        stades={p: str(s) for p, s in raw.get("stades", {}).items()},
     )
 
 
@@ -198,7 +203,7 @@ def apply(ctl, r: Restored) -> None:
 
     ctl.alerts, ctl.latched = r.alerts, r.latched
     ctl.proposals, ctl.issued, ctl.validated, ctl.done = r.proposals, r.issued, r.validated, r.done
-    ctl.erreurs = r.erreurs
+    ctl.erreurs, ctl.stades = r.erreurs, r.stades
     ctl.factory.counters.update(r.counters)
     for rule in ctl.rules.rules:
         if isinstance(rule, SolutionTemperature):

@@ -68,7 +68,7 @@ from common.mqtt import (
     sante_topic,
 )
 
-from . import risk, safety
+from . import risk, safety, stages
 from .config import DEFAULT_CONFIG, ConfigWatcher, Greenhouse
 from .context import Ctx, make_ctx
 from .decisions import DecisionFactory, Order, Proposal
@@ -107,6 +107,7 @@ class Controller:
         self.done: dict[str, None] = {}  # ids of validated decisions already run
         self.lock = threading.Lock()
         self.published: list[tuple[str, object]] = []
+        self.stades: dict[str, str] = {}  # plant with an automatic stage -> stage last seen
         self.erreurs: dict[str, int] = {}  # zone -> failed ticks in a row
         self.failed: set[str] = set()  # zones with an error in the current tick
         self.tick_ok = True  # last tick: at least one zone went through (watchdog)
@@ -173,13 +174,16 @@ class Controller:
         with self.lock:
             if self.stopped:
                 return []
+            if isinstance(self.config, ConfigWatcher):
+                self.config.on_day(now)
             gh = self.greenhouse
             self.failed = set()
             ctxs: dict[str, Ctx] = {}
             for z in gh.cfg.zones:
                 with self._guard(z.id, "contexte"):
                     ctxs[z.id] = make_ctx(gh, self.state.zone(z.id), now)
-            proposals: list[Proposal] = []
+            proposals = [p for p in stages.changes(gh, self.stades) if p.zone in ctxs]
+            self.stades = stages.auto_stages(gh)
             for zone, ctx in ctxs.items():
                 for step in (
                     safety.watch_zone,

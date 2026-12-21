@@ -7,7 +7,7 @@ import binascii
 import json
 import re
 import threading
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
@@ -107,17 +107,20 @@ def mesures(
 # --- tableau de bord -----------------------------------------------------------------
 
 
-def _stage(p: m.Plante, recipes: dict[str, Recipe]) -> str:
+def _stage(p: m.Plante, recipes: dict[str, Recipe], today: date) -> str:
     """Declared stage, or the stage of the plant's age for "auto" (docs/22 L1)."""
     r = recipes.get(p.recette_id)
     if p.stade != STADE_AUTO or r is None or p.date_semis is None:
         return p.stade
-    return r.stage_for_age((datetime.now().date() - p.date_semis).days) or p.stade
+    return r.stage_for_age((today - p.date_semis).days) or p.stade
 
 
-def zone_setpoints_db(s, zid: str) -> Setpoints | None:
+def zone_setpoints_db(s, zid: str, now: datetime) -> Setpoints | None:
     """Setpoints of a zone from the database (the controller computes the same from the
-    published serre.yaml): intersection of the recipes of its current plants."""
+    published serre.yaml): intersection of the recipes of its current plants. `now`: time
+    of the greenhouse, for the automatic stages (local day of the serre)."""
+    fuseau = s.scalars(select(m.Serre.fuseau)).first() or "Europe/Paris"
+    today = now.astimezone(ZoneInfo(fuseau)).date()
     rows = s.execute(
         select(m.Plante)
         .join(m.Affectation, m.Affectation.plante_id == m.Plante.id)
@@ -128,7 +131,7 @@ def zone_setpoints_db(s, zid: str) -> Setpoints | None:
     recipes = {}
     for r in s.scalars(select(m.Recette).where(m.Recette.id.in_({p.recette_id for p in rows}))):
         recipes[r.id] = Recipe.model_validate({"espece": r.espece, "stades": r.stades})
-    plants = [PlantStage(p.recette_id, _stage(p, recipes), p.prioritaire) for p in rows]
+    plants = [PlantStage(p.recette_id, _stage(p, recipes, today), p.prioritaire) for p in rows]
     plants = [p for p in plants if p.recette in recipes and p.stade in recipes[p.recette].stades]
     hydro = any(
         mode in HYDRO
@@ -182,7 +185,7 @@ def dashboard(zid: str, s: Db, now: Now) -> dict:
     alerts and proposals waiting for a validation."""
     z = get(s, m.Zone, zid, "zone")
     serre = s.get(m.Serre, z.serre_id)
-    sp = zone_setpoints_db(s, zid)
+    sp = zone_setpoints_db(s, zid, now)
     jour = is_day(z, sp, now, serre.fuseau if serre else "Europe/Paris")
     debut = now - timedelta(hours=24)
     curves = series(s, zid, [t.value for t in SensorType], debut, now, TILE_SPARK, 48)

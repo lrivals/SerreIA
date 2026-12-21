@@ -37,6 +37,6 @@ def consommation(
     zones = [zone] if zone else list(s.scalars(select(m.Zone.id).order_by(m.Zone.id)))
     cibles = {}
     for z in zones:
-        sp = zone_setpoints_db(s, z)
+        sp = zone_setpoints_db(s, z, now)
         cibles[z] = sp.dli_cible if sp is not None else None
     return dict(out, dli_cible=cibles, estime=True)
