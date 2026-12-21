@@ -6,7 +6,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": false,
   "refresh": "30s",
   "time": {
@@ -278,13 +278,50 @@
       "options": {}
     },
     {
+      "id": 26,
+      "type": "timeseries",
+      "title": "VPD de l'air (kPa)",
+      "description": "Déficit de pression de vapeur, même formule que le contrôleur (edge/controller/psychro.py) ; il contraint la ventilation et la brumisation (docs/22 L4).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescale"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescale"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time, t.valeur_s * (1 - h.hr / 100) AS \"VPD\"\nFROM (SELECT time_bucket('$__interval', ts) AS time,\n             avg(0.6108 * exp(17.27 * valeur / (valeur + 237.3))) AS valeur_s\n      FROM mesure\n      WHERE $__timeFilter(ts) AND zone = '$zone' AND type = 'temperature' AND qualite <> 'erreur'\n      GROUP BY 1) t\nJOIN (SELECT time_bucket('$__interval', ts) AS time, avg(least(100, greatest(0, valeur))) AS hr\n      FROM mesure\n      WHERE $__timeFilter(ts) AND zone = '$zone' AND type = 'humidite' AND qualite <> 'erreur'\n      GROUP BY 1) h USING (time)\nORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "pressurekpa",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
       "id": 8,
       "type": "row",
       "title": "Solution nutritive",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 25,
+        "y": 33,
         "w": 24,
         "h": 1
       },
@@ -300,7 +337,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 26,
+        "y": 34,
         "w": 12,
         "h": 8
       },
@@ -333,7 +370,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 26,
+        "y": 34,
         "w": 12,
         "h": 8
       },
@@ -365,7 +402,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 34,
+        "y": 42,
         "w": 24,
         "h": 1
       },
@@ -381,7 +418,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 35,
+        "y": 43,
         "w": 16,
         "h": 8
       },
@@ -404,7 +441,10 @@
             "mode": "continuous-GrYlRd"
           },
           "min": 0,
-          "max": 100
+          "max": 100,
+          "custom": {
+            "spanNulls": true
+          }
         },
         "overrides": []
       },
@@ -423,7 +463,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 35,
+        "y": 43,
         "w": 8,
         "h": 8
       },
@@ -453,7 +493,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 43,
+        "y": 51,
         "w": 24,
         "h": 1
       },
@@ -469,7 +509,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 44,
+        "y": 52,
         "w": 10,
         "h": 9
       },
@@ -502,7 +542,7 @@
       },
       "gridPos": {
         "x": 10,
-        "y": 44,
+        "y": 52,
         "w": 14,
         "h": 9
       },
@@ -532,7 +572,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 53,
+        "y": 61,
         "w": 24,
         "h": 1
       },
@@ -548,7 +588,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 54,
+        "y": 62,
         "w": 8,
         "h": 8
       },
@@ -592,7 +632,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 54,
+        "y": 62,
         "w": 8,
         "h": 8
       },
@@ -636,7 +676,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 54,
+        "y": 62,
         "w": 8,
         "h": 8
       },
@@ -679,7 +719,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 62,
+        "y": 70,
         "w": 6,
         "h": 4
       },
@@ -714,7 +754,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 62,
+        "y": 70,
         "w": 6,
         "h": 4
       },
@@ -749,7 +789,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 62,
+        "y": 70,
         "w": 6,
         "h": 4
       },
@@ -784,7 +824,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 62,
+        "y": 70,
         "w": 6,
         "h": 4
       },
@@ -817,7 +857,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 66,
+        "y": 74,
         "w": 12,
         "h": 8
       },

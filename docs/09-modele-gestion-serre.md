@@ -231,7 +231,7 @@ L'ingestion (`backend/ingestion/`, `python -m backend.ingestion`) s'abonne aux `
 
 La consommation n'est **pas** un agrégat continu TimescaleDB : la durée d'un état demande une fonction fenêtre, interdite dans un continuous aggregate. Elle est recalculée toutes les heures par l'ingestion (jour courant et veille) ou à la demande (`python -m backend.consumption --jour …`).
 
-Dashboard : `backend/docker-compose.yml` (TimescaleDB, Grafana, mosquitto de développement) et `backend/grafana/` (source de données et dashboard « Serre » provisionnés : climat, sol, solution, états des actionneurs, nœuds, alertes, décisions, consommation). `make stack-up && make db-init && make sim-demo` remplit la base avec 24 h simulées.
+Dashboard : `backend/docker-compose.yml` (TimescaleDB, Grafana, mosquitto de développement) et `backend/grafana/` (source de données, dashboard « Système » ([18 A5](18-ameliorations-logicielles.md)) et dashboard « Serre » provisionnés : climat, sol, solution, états des actionneurs, nœuds, alertes, décisions, consommation). `make stack-up && make db-init && make sim-demo` remplit la base avec 24 h simulées.
 
 ## 8. Configuration exportée vers le contrôleur
 
