@@ -1,10 +1,11 @@
-"""Accounts and ACL of the broker (docs/18 M2): the credentials of the clients, the rules of
-backend/mosquitto/acl, the password file; then the real broker in Docker
+"""Accounts, ACL and TLS of the broker (docs/18 M2): the credentials of the clients, the rules of
+backend/mosquitto/acl, the password file, the certificates; then the real broker in Docker
 (SERREIA_TEST_BROKER=1)."""
 
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import time
 import uuid
@@ -177,12 +178,47 @@ def test_passwords_kept_overridden_or_renewed(tmp_path):
 
 def test_generated_files_are_ignored_by_git():
     paths = ["backend/mosquitto/passwd", "backend/mosquitto/credentials.env",
-             "backend/mosquitto/pont.conf", "backend/mosquitto/certs/ca.key"]  # fmt: skip
+             "backend/mosquitto/pont.conf", "backend/mosquitto/certs/ca.key",
+             "firmware/include/mqtt_ca.h"]  # fmt: skip
     if shutil.which("git") is None or not (ROOT / ".git").exists():
         pytest.skip("git absent")
     out = subprocess.run(["git", "check-ignore", *paths], cwd=ROOT, capture_output=True,
                          text=True, check=False)  # fmt: skip
     assert out.stdout.split() == paths
+
+
+# --- certificates ------------------------------------------------------------------------
+
+
+def certs(folder: Path, *args: str, ok: bool = True) -> subprocess.CompletedProcess:
+    if shutil.which("openssl") is None:
+        pytest.skip("openssl absent")
+    out = subprocess.run([ROOT / "tools" / "mqtt_certs.sh", *args], capture_output=True,
+                         env={**os.environ, "MQTT_CERTS_DIR": str(folder)}, text=True,
+                         check=False)  # fmt: skip
+    assert (out.returncode == 0) is ok, out.stderr
+    return out
+
+
+def test_the_ca_carried_by_the_nodes_survives_a_new_address(tmp_path):
+    certs(tmp_path, "192.168.1.10")
+    ca, cert = (tmp_path / "ca.crt").read_text(), (tmp_path / "serveur.crt").read_text()
+    certs(tmp_path, "192.168.1.20", "pi.local")
+    assert (tmp_path / "ca.crt").read_text() == ca
+    assert (tmp_path / "serveur.crt").read_text() != cert
+    for option, name in (("-verify_ip", "192.168.1.20"), ("-verify_hostname", "pi.local")):
+        subprocess.run(["openssl", "verify", "-CAfile", tmp_path / "ca.crt", option, name,
+                        tmp_path / "serveur.crt"], check=True, capture_output=True)  # fmt: skip
+    # The header of the firmware holds the same PEM, line for line.
+    header = (tmp_path / "mqtt_ca.h").read_text()
+    assert "".join(re.findall(r'^    "(.*)\\n";?$', header, re.M)) == ca.replace("\n", "")
+    assert header.count(";") == 1 and header.endswith('-----\\n";\n')
+
+    (tmp_path / "ca.key").unlink()  # never a new CA by accident
+    assert "ca.key absent" in certs(tmp_path, "192.168.1.20", ok=False).stderr
+    assert (tmp_path / "ca.crt").read_text() == ca
+    certs(tmp_path, "--renouveler", "192.168.1.20")
+    assert (tmp_path / "ca.crt").read_text() != ca
 
 
 # --- the real broker (Docker) ------------------------------------------------------------
@@ -196,8 +232,14 @@ def _docker_ok() -> bool:
     return subprocess.run(["docker", "info"], capture_output=True, check=False).returncode == 0
 
 
+def _port(name: str, port: int) -> int:
+    out = subprocess.run(["docker", "port", name, f"{port}/tcp"], check=True,
+                         capture_output=True, text=True).stdout  # fmt: skip
+    return int(out.split()[0].rsplit(":", 1)[1])
+
+
 @pytest.fixture(scope="module")
-def broker(tmp_path_factory):
+def tls_broker(tmp_path_factory):
     """mosquitto with backend/mosquitto.conf, the versioned ACL and fresh passwords."""
     conf_dir = tmp_path_factory.mktemp("mosquitto")
     conf_dir.chmod(0o755)  # read by the mosquitto user of the container
@@ -205,26 +247,36 @@ def broker(tmp_path_factory):
     (conf_dir / "acl").chmod(0o644)
     creds = mp.passwords(mp.accounts(), {}, env={})
     mp.write_files(conf_dir, creds)
+    certs(conf_dir / "certs", "127.0.0.1")
+    (conf_dir / "certs").chmod(0o755)
+    text = (ROOT / "backend" / "mosquitto.conf").read_text()
+    text, n = re.subn(r"^#(listener 8883|(?:ca|cert|key)file )", r"\1", text, flags=re.M)
+    assert n == 4  # the optional TLS listener
+    (conf_dir / "mosquitto.conf").write_text(text)
+    (conf_dir / "mosquitto.conf").chmod(0o644)
     name = f"serreia-test-broker-{uuid.uuid4().hex[:8]}"
     subprocess.run(
         ["docker", "run", "-d", "--rm", "--name", name, "-p", "127.0.0.1::1883",
-         "-v", f"{ROOT / 'backend' / 'mosquitto.conf'}:/mosquitto/config/mosquitto.conf:ro",
-         "-v", f"{conf_dir}:/mosquitto/config/serreia:ro", IMAGE],
+         "-p", "127.0.0.1::8883", "-v", f"{conf_dir}:/mosquitto/config/serreia:ro", IMAGE,
+         "mosquitto", "-c", "/mosquitto/config/serreia/mosquitto.conf"],
         check=True, capture_output=True,
     )  # fmt: skip
     try:
-        out = subprocess.run(["docker", "port", name, "1883/tcp"], check=True,
-                             capture_output=True, text=True).stdout  # fmt: skip
-        port = int(out.split()[0].rsplit(":", 1)[1])
+        port, tls_port = (_port(name, p) for p in (1883, 8883))
         deadline = time.monotonic() + 20
         while _connect(port, "controleur", creds["controleur"]) != 0:
             if time.monotonic() > deadline:
                 logs = subprocess.run(["docker", "logs", name], capture_output=True, text=True)
                 pytest.fail(f"broker absent : {logs.stdout}{logs.stderr}")
             time.sleep(0.3)
-        yield port, creds
+        yield port, creds, tls_port, conf_dir / "certs"
     finally:
         subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)
+
+
+@pytest.fixture(scope="module")
+def broker(tls_broker):
+    return tls_broker[:2]
 
 
 def _client(port: int, user: str | None, password: str | None, client_id: str | None = None):
@@ -329,3 +381,33 @@ def test_services_connect_with_their_account(broker, monkeypatch):
     sub.loop_stop()
     sub.disconnect()
     assert expected <= set(got)
+
+
+@needs_broker
+def test_node_connects_in_tls_and_checks_the_broker(tls_broker, tmp_path):
+    """What a node with MQTT_TLS does: TLS 1.2 (the Arduino core has no 1.3), the CA of
+    tools/mqtt_certs.sh, the address of the broker checked, its own account."""
+    import paho.mqtt.client as mqtt
+
+    _, creds, port, folder = tls_broker
+
+    def connect(ca: Path, host: str = "127.0.0.1") -> bool:
+        ctx = ssl.create_default_context(cafile=str(ca))
+        ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+        c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="esp32-01")
+        c.username_pw_set("esp32-01", creds["esp32-01"])
+        c.tls_set_context(ctx)
+        c.connect(host, port, 10)
+        c.loop_start()
+        sent = c.publish(status_topic("esp32-01"), b"online", qos=1)
+        sent.wait_for_publish(5)
+        c.loop_stop()
+        c.disconnect()
+        return sent.is_published()
+
+    assert connect(folder / "ca.crt")
+    with pytest.raises(ssl.SSLCertVerificationError):  # a name absent from the certificate
+        connect(folder / "ca.crt", "localhost")
+    certs(tmp_path, "127.0.0.1")
+    with pytest.raises(ssl.SSLCertVerificationError):  # a broker of another CA
+        connect(tmp_path / "ca.crt")
