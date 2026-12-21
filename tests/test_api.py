@@ -95,6 +95,7 @@ def test_manual_action(api):
     assert r.status_code == 200
     (msg,) = published(bus)
     assert msg.type == "manuelle" and msg.niveau == "manuel" and msg.statut == "validee"
+    assert msg.expire - msg.ts == timedelta(minutes=5)  # not run hours later (docs/18 M2)
     assert msg.origine == "ui:leonard" and msg.ordres[0].cible == "actionneur:ventilo"
     assert client.get(f"/api/decisions/{msg.id}").json()["statut"] == "validee"
     bad = dict(body, actionneur="pompe_nutri", duree_s=None)  # a pump must be bounded

@@ -16,6 +16,10 @@ from .deps import Db, Now, Pub, User
 from .reponses import Route
 from .reponses import decisions as rep
 
+# A manual order is for now: kept in a queue while the broker or the bridge of the Pi is cut,
+# it must not run hours later. The controller answers `expiree` past this delay.
+MANUEL_EXPIRE = timedelta(minutes=5)
+
 router = APIRouter(prefix="/actions", tags=["actions"], route_class=Route)
 
 
@@ -67,6 +71,7 @@ def manual(a: Manuelle, s: Db, now: Now, pub: Pub, u: User) -> dict:
         actions=[f"proposee:{ordre.label()}"],
         ordres=[ordre],
         statut="validee",
+        expire=now + MANUEL_EXPIRE,
     )
     s.merge(m.Decision(**stored_row(d)))
     s.commit()  # before the controller can answer (docs/18 A3)
