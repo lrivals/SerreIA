@@ -12,7 +12,7 @@ it into the database and `backend/config/export.py` writes it back.
 import logging
 from datetime import date, datetime, time
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 import yaml
@@ -228,7 +228,12 @@ class SecuriteCfg(_Cfg):
 
 
 class RisqueCfg(_Cfg):
-    hr_humectation: float = 90.0  # % above which the leaves are assumed wet
+    # % above which the leaves are assumed wet: default, and per zone once calibrated on
+    # visual observations (docs/22 L6, `backend/humectation.py`).
+    hr_humectation: float = 90.0
+    hr_humectation_zones: dict[str, Annotated[float, Field(ge=50, lt=100)]] = Field(
+        default_factory=dict
+    )
     humectation_h: float = 10.0
     t_min: float = 10.0
     t_max: float = 25.0
@@ -245,6 +250,9 @@ class RisqueCfg(_Cfg):
         if self.hr_vision_fin > self.hr_vision:
             raise ValueError("hr_vision_fin doit être <= hr_vision")
         return self
+
+    def seuil_humectation(self, zone: str) -> float:
+        return self.hr_humectation_zones.get(zone, self.hr_humectation)
 
 
 class LumiereCfg(_Cfg):
@@ -375,6 +383,8 @@ class SerreCfg(_Cfg):
             if (a.zone, a.type) in seen:
                 raise ValueError(f"{a.id}: un seul {a.type} par zone (topic cmd/{a.type})")
             seen.add((a.zone, a.type))
+        if unknown := set(self.risque.hr_humectation_zones) - set(zones):
+            raise ValueError(f"risque.hr_humectation_zones : zones inconnues {sorted(unknown)}")
         declared = {c.id for c in self.cuves}
         for z in self.zones:
             if isinstance(z.cuve, str) and z.cuve not in declared:

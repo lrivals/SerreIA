@@ -3084,6 +3084,228 @@
     }
    }
   },
+  "/api/humectation": {
+   "get": {
+    "tags": [
+     "risque"
+    ],
+    "summary": "List Observations",
+    "description": "Latest first.",
+    "operationId": "list_observations_api_humectation_get",
+    "parameters": [
+     {
+      "name": "zone",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Zone"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 50,
+       "title": "Limit"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Humectation"
+         },
+         "title": "Response List Observations Api Humectation Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "risque"
+    ],
+    "summary": "Create Observation",
+    "operationId": "create_observation_api_humectation_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HumectationIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Humectation"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/humectation/{oid}": {
+   "delete": {
+    "tags": [
+     "risque"
+    ],
+    "summary": "Delete Observation",
+    "operationId": "delete_observation_api_humectation__oid__delete",
+    "parameters": [
+     {
+      "name": "oid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Oid"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/humectation/calibration": {
+   "get": {
+    "tags": [
+     "risque"
+    ],
+    "summary": "Calibration",
+    "operationId": "calibration_api_humectation_calibration_get",
+    "parameters": [
+     {
+      "name": "zone",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Zone"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Calibration"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/humectation/appliquer": {
+   "post": {
+    "tags": [
+     "risque"
+    ],
+    "summary": "Appliquer",
+    "description": "Puts the recommended threshold in the greenhouse parameters; the controller gets it at\nthe next publication of the configuration, like any change of the constructor.",
+    "operationId": "appliquer_api_humectation_appliquer_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppliquerIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Calibration"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/alertes": {
    "get": {
     "tags": [
@@ -4896,6 +5118,21 @@
     ],
     "title": "AlerteResume"
    },
+   "AppliquerIn": {
+    "properties": {
+     "zone": {
+      "type": "string",
+      "maxLength": 16,
+      "minLength": 1,
+      "title": "Zone"
+     }
+    },
+    "type": "object",
+    "required": [
+     "zone"
+    ],
+    "title": "AppliquerIn"
+   },
    "BaseSante": {
     "properties": {
      "ok": {
@@ -4949,6 +5186,86 @@
      "mode"
     ],
     "title": "BrokerSante"
+   },
+   "Calibration": {
+    "properties": {
+     "zone": {
+      "type": "string",
+      "title": "Zone"
+     },
+     "actuel": {
+      "type": "number",
+      "title": "Actuel"
+     },
+     "episodes": {
+      "type": "integer",
+      "title": "Episodes"
+     },
+     "episodes_utilisables": {
+      "type": "integer",
+      "title": "Episodes Utilisables"
+     },
+     "episodes_min": {
+      "type": "integer",
+      "title": "Episodes Min"
+     },
+     "seuils": {
+      "items": {
+       "$ref": "#/components/schemas/SeuilErreur"
+      },
+      "type": "array",
+      "title": "Seuils"
+     },
+     "recommande": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Recommande"
+     },
+     "erreur_mediane_h": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Erreur Mediane H"
+     },
+     "fiable": {
+      "type": "boolean",
+      "title": "Fiable"
+     },
+     "liste": {
+      "items": {
+       "$ref": "#/components/schemas/EpisodeHumide"
+      },
+      "type": "array",
+      "title": "Liste"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "zone",
+     "actuel",
+     "episodes",
+     "episodes_utilisables",
+     "episodes_min",
+     "seuils",
+     "recommande",
+     "erreur_mediane_h",
+     "fiable",
+     "liste"
+    ],
+    "title": "Calibration",
+    "description": "`recommande`: None under `episodes_min` usable spells."
    },
    "Camera": {
     "properties": {
@@ -7438,6 +7755,32 @@
     ],
     "title": "EntreeJournal"
    },
+   "EpisodeHumide": {
+    "properties": {
+     "debut": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Debut"
+     },
+     "fin": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Fin"
+     },
+     "heures": {
+      "type": "number",
+      "title": "Heures"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "debut",
+     "fin",
+     "heures"
+    ],
+    "title": "EpisodeHumide"
+   },
    "Etalonnage": {
     "properties": {
      "date": {
@@ -7712,6 +8055,113 @@
      "maintenant"
     ],
     "title": "Horloge"
+   },
+   "Humectation": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "zone": {
+      "type": "string",
+      "title": "Zone"
+     },
+     "etat": {
+      "type": "string",
+      "enum": [
+       "mouillee",
+       "seche"
+      ],
+      "title": "Etat"
+     },
+     "ts": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ts"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes"
+     },
+     "saisie": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Saisie"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "zone",
+     "etat",
+     "ts",
+     "notes",
+     "saisie"
+    ],
+    "title": "Humectation"
+   },
+   "HumectationIn": {
+    "properties": {
+     "zone": {
+      "type": "string",
+      "maxLength": 16,
+      "minLength": 1,
+      "title": "Zone"
+     },
+     "etat": {
+      "type": "string",
+      "enum": [
+       "mouillee",
+       "seche"
+      ],
+      "title": "Etat"
+     },
+     "ts": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ts"
+     },
+     "il_y_a_min": {
+      "type": "integer",
+      "maximum": 2880.0,
+      "minimum": 0.0,
+      "title": "Il Y A Min",
+      "default": 0
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes"
+     }
+    },
+    "type": "object",
+    "required": [
+     "zone",
+     "etat"
+    ],
+    "title": "HumectationIn"
    },
    "ImageRecue": {
     "properties": {
@@ -10036,6 +10486,30 @@
     },
     "type": "object",
     "title": "SerrePatch"
+   },
+   "SeuilErreur": {
+    "properties": {
+     "seuil": {
+      "type": "integer",
+      "title": "Seuil"
+     },
+     "erreur_moyenne_h": {
+      "type": "number",
+      "title": "Erreur Moyenne H"
+     },
+     "erreur_mediane_h": {
+      "type": "number",
+      "title": "Erreur Mediane H"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "seuil",
+     "erreur_moyenne_h",
+     "erreur_mediane_h"
+    ],
+    "title": "SeuilErreur"
    },
    "SimulationSante": {
     "properties": {

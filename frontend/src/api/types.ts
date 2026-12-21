@@ -66,6 +66,8 @@ export type TreeNode = Schemas["NoeudArbre"];
 export type ConsoActionneur = Schemas["ConsoActionneur"];
 export type Consommation = Schemas["Consommation"];
 export type Recolte = Schemas["Recolte"];
+export type Humectation = Schemas["Humectation"];
+export type CalibrationHumectation = Schemas["Calibration"];
 
 // Configuration (config.py)
 export type Coherence = Schemas["Coherence"];

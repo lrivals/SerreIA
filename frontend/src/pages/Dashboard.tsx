@@ -8,6 +8,7 @@ import type { Tuile } from "@/api/types";
 import { MiniCourbe } from "@/components/ChartsLazy";
 import { CarteProposition } from "@/components/CarteProposition";
 import { Empty, ErrorBox, Loading, PageTitle } from "@/components/common";
+import { Humectation } from "@/components/Humectation";
 import { ImageAnnotee, visionLabel } from "@/components/ImageAnnotee";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -197,6 +198,7 @@ export function Dashboard() {
                 ))}
               </CardBody>
             </Card>
+            {zone && <Humectation key={zone} zone={zone} />}
           </div>
         </div>
       )}

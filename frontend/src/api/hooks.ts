@@ -5,6 +5,7 @@ import { api } from "./client";
 import type {
   Actionneur,
   Alerte,
+  CalibrationHumectation,
   Camera,
   Capteur,
   Coherence,
@@ -26,6 +27,7 @@ import type {
   VersionRegles,
   Health,
   Historique,
+  Humectation,
   Mesures,
   Noeud,
   Plante,
@@ -144,6 +146,20 @@ export const useRecoltes = (params: Params = {}) =>
     queryFn: () => api<Recolte[]>("/recoltes", { params }),
   });
 
+// Leaf wetness observations and the threshold they give (docs/22 L6).
+export const useHumectation = (zone?: string) =>
+  useQuery({
+    queryKey: ["humectation", "liste", zone],
+    queryFn: () => api<Humectation[]>("/humectation", { params: { zone, limit: 6 } }),
+    enabled: !!zone,
+  });
+export const useCalibrationHumectation = (zone?: string) =>
+  useQuery({
+    queryKey: ["humectation", "calibration", zone],
+    queryFn: () => api<CalibrationHumectation>("/humectation/calibration", { params: { zone } }),
+    enabled: !!zone,
+  });
+
 export const useAlertes = (params: Params = {}) =>
   useQuery({ queryKey: ["alertes", params], queryFn: () => api<Alerte[]>("/alertes", { params }) });
 
@@ -226,6 +242,19 @@ export function useApiMutation<TVars, TOut = unknown>(
 const RECOLTE: QueryKey[] = [["recoltes"], ["consommation"]];
 export const useCreateRecolte = () =>
   useApiMutation((body: Schemas["RecolteIn"]) => api<Recolte>("/recoltes", { body }), RECOLTE);
+const HUMECTATION: QueryKey[] = [["humectation"]];
+export const useCreateHumectation = () =>
+  useApiMutation(
+    (body: Schemas["HumectationIn"]) => api<Humectation>("/humectation", { body }),
+    HUMECTATION,
+  );
+export const useDeleteHumectation = () =>
+  useApiMutation((id: number) => api(`/humectation/${id}`, { method: "DELETE" }), HUMECTATION);
+export const useAppliquerHumectation = () =>
+  useApiMutation(
+    (zone: string) => api<CalibrationHumectation>("/humectation/appliquer", { body: { zone } }),
+    [...HUMECTATION, ["serres"], ["config"]],
+  );
 export const useDeleteRecolte = () =>
   useApiMutation((id: number) => api(`/recoltes/${id}`, { method: "DELETE" }), RECOLTE);
 
