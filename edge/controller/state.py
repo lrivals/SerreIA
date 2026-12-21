@@ -103,6 +103,8 @@ class ZoneState:
     heating_cut: bool = False  # heating cut on a muted temperature, until it comes back
     heating_no_effect: bool = False  # alert held until the T° is back at its min (docs/18 S4)
     t_limite: str | None = None  # "min" / "max": T° safety alert held (hysteresis)
+    # Watering due and not seen since (docs/22 L15): cause (cycle, sec, muet) -> start
+    irrigation_due: dict[str, datetime] = field(default_factory=dict)
     infections: dict[str, Infection] = field(default_factory=dict)  # "mildiou/<espece>"
     dli: float = 0.0  # mol/m², measured light of the current local day
     dli_day: object = None

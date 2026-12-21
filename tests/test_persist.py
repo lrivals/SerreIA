@@ -54,6 +54,7 @@ def test_round_trip(tmp_path):
     ctl.state.zone("z1").t_limite = "min"  # T° alert held by its hysteresis (docs/18 S4)
     infection = Infection(NOON - minutes(600), 0.15, NOON, None)  # days long (docs/22 L5)
     ctl.state.zone("z1").infections["mildiou/concombre"] = infection
+    ctl.state.zone("z1").irrigation_due["sec"] = NOON - minutes(60)
     ctl.done["dec-deja-faite"] = None
     assert Store(tmp_path).save(ctl, NOON)
 
@@ -70,6 +71,7 @@ def test_round_trip(tmp_path):
     assert b.owner == a.owner and b.first_tick == a.first_tick
     assert b.t_limite == a.t_limite == "min"
     assert b.heating_no_effect
+    assert b.irrigation_due == a.irrigation_due and "sec" in b.irrigation_due
     assert b.infections == {"mildiou/concombre": infection}
     assert {k: list(v) for k, v in b.history.items()} == {k: list(v) for k, v in a.history.items()}
     assert list(b.vision) == list(a.vision)

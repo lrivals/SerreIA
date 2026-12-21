@@ -117,6 +117,11 @@ class ZoneCfg(_Cfg):
         return {e.mode_culture for e in self.emplacements}
 
     @property
+    def cycles(self) -> bool:
+        """Roots watered by pump cycles (NFT…); not in DWC, where they stay in the tank."""
+        return self.hydro and not self.modes & set(HYDRO) <= {"hydro_dwc"}
+
+    @property
     def plants(self) -> list[PlanteCfg]:
         return [e.plante for e in self.emplacements if e.plante is not None]
 
@@ -216,6 +221,10 @@ class SecuriteCfg(_Cfg):
     # heating on for `chauffage_effet_s` without + `chauffage_effet_min` °C (docs/18 S4)
     chauffage_effet_s: float = 900.0
     chauffage_effet_min: float = 0.5
+    # No watering seen although one is due (docs/22 L15): `irrigation_manquee` waterings in a
+    # row (soil dry, or NFT cycles), or `irrigation_sonde_h` with a muted soil probe.
+    irrigation_manquee: int = Field(default=3, ge=1)
+    irrigation_sonde_h: float = Field(default=12.0, gt=0)
 
 
 class RisqueCfg(_Cfg):

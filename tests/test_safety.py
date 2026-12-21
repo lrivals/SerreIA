@@ -364,3 +364,68 @@ def test_heating_not_judged_while_the_fan_cools_the_zone(gh):
     assert SANS_EFFET not in watch(gh, s, now)  # fan off for 14 min
     feed(s, "z1", "temperature", 17.0, now + minutes(1))
     assert SANS_EFFET in watch(gh, s, now + minutes(1))
+
+
+# --- missing irrigation (docs/22 L15) ------------------------------------------------------
+
+ABSENTE = "securite.irrigation_absente"
+
+
+def soil(s, a1, a2, now):
+    for emp, v in (("z1-A1", a1), ("z1-A2", a2)):
+        if v is not None:
+            feed(s, "z1", "humidite_sol", v, now, node="esp32-02", emplacement=emp)
+
+
+def test_nft_without_pump_cycles_is_critical(gh):
+    s = GreenhouseState()
+    assert ABSENTE not in watch(gh, s, NOON)
+    assert ABSENTE not in watch(gh, s, NOON + minutes(89))
+    p = watch(gh, s, NOON + minutes(90))[ABSENTE]  # 3 cycles of 30 min
+    assert p.zone == "z2" and p.alerte.niveau == "critique" and p.orders == []
+    assert "depuis 1,5 h (cycles de circulation attendus)" in p.explication
+    # The pump runs between two ticks: the alert ends, the count starts again.
+    set_actuator(s, "z2", "pompe_nutri", "on", NOON + minutes(95))
+    set_actuator(s, "z2", "pompe_nutri", "off", NOON + minutes(96))
+    assert ABSENTE not in watch(gh, s, NOON + minutes(100))
+    assert ABSENTE not in watch(gh, s, NOON + minutes(189))
+    assert ABSENTE in watch(gh, s, NOON + minutes(190))
+
+
+def z1_alert(gh, s, now):
+    ps = safety.watch_zone(ctx(gh, s, "z1", now))
+    return next((p for p in ps if p.regle.id == ABSENTE), None)
+
+
+def test_dry_soil_never_watered_alerts_after_three_missed_waterings(gh):
+    s = GreenhouseState()
+    for m in range(0, 180, 4):  # tomato dry (min 60 %), basil moist
+        soil(s, 40, 70, NOON + minutes(m))
+        assert z1_alert(gh, s, NOON + minutes(m)) is None
+    soil(s, 40, 70, NOON + minutes(180))
+    p = z1_alert(gh, s, NOON + minutes(180))
+    assert p.alerte.niveau == "warning" and "sol sec en z1-A1" in p.explication
+    assert [c.emplacement for c in p.preuves.capteurs] == ["z1-A1"]
+    soil(s, 75, 70, NOON + minutes(184))  # moist again (watered by hand): nothing is due
+    assert z1_alert(gh, s, NOON + minutes(184)) is None
+    assert s.zone("z1").irrigation_due == {}
+
+
+def test_moist_soil_needs_no_watering_but_a_muted_probe_does(gh):
+    s = GreenhouseState()
+    for m in range(0, 24 * 60, 4):
+        soil(s, 75, 70, NOON + minutes(m))
+        assert z1_alert(gh, s, NOON + minutes(m)) is None
+    mute = NOON + minutes(24 * 60)
+    for m in range(0, 13 * 60, 4):  # the probe of the basil goes silent
+        soil(s, 75, None, mute + minutes(m))
+        p = z1_alert(gh, s, mute + minutes(m))
+        assert (p is not None) == (m > 12 * 60 + 1), m
+    assert "sonde de sol muette en z1-A2" in p.explication
+
+
+def test_deep_water_culture_has_no_cycles_to_miss(gh):
+    zone = gh.cfg.zone("z2")
+    e = zone.emplacements[0].model_copy(update={"mode_culture": "hydro_dwc"})
+    zone = zone.model_copy(update={"emplacements": [e]})
+    assert not zone.cycles and gh.cfg.zone("z2").cycles and not gh.cfg.zone("z1").cycles

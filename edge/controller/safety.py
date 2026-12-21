@@ -12,8 +12,9 @@
   until the T° is back `hysteresis.temperature` inside the limit: one alert, not one per
   crossing of a noisy reading, docs/18 S4), pumps off on an
   empty tank, misting off on presence, alerts on a heating that runs without warming the
-  zone (`chauffage_effet_s`, docs/18 S4: broken or undersized), on pH out of [4.5, 8], on a
-  muted sensor (no reading for 5 min), on a declared sensor never received
+  zone (`chauffage_effet_s`, docs/18 S4: broken or undersized), on a zone whose watering is
+  due and never seen (`irrigation_manquee`, `irrigation_sonde_h`, docs/22 L15), on pH out of
+  [4.5, 8], on a muted sensor (no reading for 5 min), on a declared sensor never received
   `capteur_absent_s` after the start (docs/18 C6), on a frozen one (same value for 30 min),
   on an offline node and on a node clock more than `horloge_ecart_max_s` away from the
   controller's (docs/18 M3: the nodes refuse a command older than 60 s, a node ahead would
@@ -33,6 +34,7 @@ from .decisions import AlertSpec, Order, Proposal, evidence, fmt, rule
 from .state import GreenhouseState
 
 SOURCE = "safety"
+IRRIGATION_MIN_S = 1800.0  # shortest delay of `_missing_irrigation` (pump without delai_min_s)
 # Noisy measurements: an identical value for `capteur_fige_s` means a frozen sensor.
 FROZEN_CHECK = (
     SensorType.TEMPERATURE,
@@ -228,6 +230,72 @@ def _heating_without_effect(ctx: Ctx) -> list[Proposal]:
     ]
 
 
+def _missing_irrigation(ctx: Ctx) -> list[Proposal]:
+    """Watering due and never seen on `etat/pompe_nutri` (docs/22 L15: an almost absent
+    irrigation, unnoticed for days, ruined a team of the 2018 challenge, `2019-hemming`).
+    Due: an NFT zone (cycles), a soil under its min, or a soil probe without a fresh
+    reading (the rule `sol.arrosage` cannot see the soil dry). Alert only: whatever the
+    reason (pump refused, node offline, empty tank, wiring), no order would fix it. The
+    message says "constatée": a node cut from the broker may be watering on its own."""
+    zs, lim, cfg = ctx.zs, ctx.gh.cfg.securite, ctx.act(Actuator.POMPE_NUTRI)
+    if cfg is None or ctx.sp is None:
+        zs.irrigation_due.clear()
+        return []
+    missed = max(lim.irrigation_manquee * cfg.delai_min_s, IRRIGATION_MIN_S)
+    due: dict[str, tuple[float, str]] = {}  # cause -> (delay before the alert, text)
+    dry, capteurs = [], []
+    if ctx.zcfg.hydro:
+        if ctx.zcfg.cycles:
+            due["cycle"] = (missed, "cycles de circulation attendus")
+    else:
+        muted = []
+        declared = {
+            c.emplacement
+            for c in ctx.gh.cfg.capteurs
+            if c.zone == ctx.zone and SensorType.HUMIDITE_SOL in c.mesures and c.emplacement
+        }
+        for emp in sorted(declared | set(zs.emplacements(SensorType.HUMIDITE_SOL))):
+            sp = ctx.gh.emplacement_setpoints(ctx.zone, emp)
+            if sp is None or sp.humidite_sol is None:
+                continue
+            v = ctx.value(SensorType.HUMIDITE_SOL, emp)
+            if v is None:
+                muted.append(emp)
+            elif v < sp.humidite_sol[0]:
+                dry.append(emp)
+                r = ctx.reading(SensorType.HUMIDITE_SOL, emp)
+                ev = evidence(ctx.zone, SensorType.HUMIDITE_SOL, r, seuil=sp.humidite_sol[0])
+                capteurs.append(ev)
+        if dry:
+            due["sec"] = (missed, f"sol sec en {', '.join(dry)}")
+        if muted:
+            text = f"sonde de sol muette en {', '.join(muted)}"
+            due["muet"] = (lim.irrigation_sonde_h * 3600, text)
+    late = []
+    for cause in list(zs.irrigation_due):
+        since = zs.irrigation_due[cause]
+        if cause not in due or zs.ran_within(Actuator.POMPE_NUTRI, ctx.now, ctx.now - since):
+            del zs.irrigation_due[cause]
+    for cause, (delay, text) in due.items():
+        age = (ctx.now - zs.irrigation_due.setdefault(cause, ctx.now)).total_seconds()
+        if age >= delay:
+            late.append((age, text))
+    if not late:
+        return []
+    age, causes = max(a for a, _ in late), ", ".join(t for _, t in late)
+    msg = (
+        f"aucune irrigation constatée depuis {fmt(age / 3600)} h ({causes}) : "
+        "vérifier la pompe, la cuve et le nœud"
+    )
+    alerte = AlertSpec(
+        "critique" if ctx.zcfg.hydro else "warning",  # bare roots dry within hours
+        f"{ctx.zone} : {msg}",
+        f"{ctx.zone}/securite.irrigation_absente",
+        f"{ctx.zone} : irrigation de nouveau normale",
+    )
+    return [_safety(ctx, "securite.irrigation_absente", msg, (), alerte, capteurs)]
+
+
 def _temperature_limit(ctx: Ctx) -> str | None:
     """ "max" above T max, "min" below T min, held until the T° is back `hysteresis.temperature`
     inside the limit (`ZoneState.t_limite`); None otherwise or without a usable T°."""
@@ -249,6 +317,7 @@ def watch_zone(ctx: Ctx) -> list[Proposal]:
     lim = ctx.gh.cfg.securite
     h = ctx.gh.cfg.hysteresis.temperature
     zone, out = ctx.zone, _heating_without_probe(ctx) + _heating_without_effect(ctx)
+    out += _missing_irrigation(ctx)
     t = ctx.value(SensorType.TEMPERATURE)
     limite = _temperature_limit(ctx)
     if limite == "max":

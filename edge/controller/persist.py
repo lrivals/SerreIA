@@ -6,8 +6,8 @@ Two files in the state directory (`python -m edge.controller --etat DIR`):
   (`PERIODE`) at the end of a tick, and at the stop (`SIGTERM`): proposals waiting for the
   user and every recent `proposee` (`issued`), validated decisions not run yet, ids already
   run (`done`), open alerts, latches, actuator owners and co-owners, pending commands, last
-  starts and stops, temporary setpoints, spells, episodes, mildew infections, DLI of the
-  day, last readings, actuator states, node status, decision counters, error counters,
+  starts and stops, temporary setpoints, spells, episodes, mildew infections, waterings due,
+  DLI of the day, last readings, actuator states, node status, decision counters, error counters,
   solution temperature side, forecast residuals. It is written to a temporary file then
   `os.replace`d: a crash leaves the old snapshot or the new one, never half of one.
 - `historique.db`: SQLite with the 26 h history of the series (`ZoneState.history`) and the
@@ -80,6 +80,7 @@ def _zone(zs: ZoneState) -> dict:
             k: [_t(i.debut), i.progression, _t(i.maj), _t(i.atteinte)]
             for k, i in zs.infections.items()
         },
+        "irrigation_due": {c: _t(t) for c, t in zs.irrigation_due.items()},
         "first_tick": _t(zs.first_tick),
         "heating_cut": zs.heating_cut,
         "heating_no_effect": zs.heating_no_effect,
@@ -107,6 +108,8 @@ def _unzone(name: str, raw: dict) -> ZoneState:
         k: Infection(_dt(debut), float(p), _dt(maj), _dt(atteinte))
         for k, (debut, p, maj, atteinte) in raw.get("infections", {}).items()
     }
+    # absent from a state saved before docs/22 L15
+    zs.irrigation_due = {c: _dt(t) for c, t in raw.get("irrigation_due", {}).items()}
     zs.first_tick = _dt(raw["first_tick"])
     zs.heating_cut = bool(raw["heating_cut"])
     zs.heating_no_effect = bool(raw.get("heating_no_effect"))  # absent before docs/18 S4 (2)
