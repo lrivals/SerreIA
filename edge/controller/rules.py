@@ -38,7 +38,6 @@ from datetime import timedelta
 
 from common.mqtt import Actuator, Preuves, SensorType
 
-from .config import HYDRO
 from .context import Ctx
 from .decisions import AlertSpec, Order, Proposal, evidence, fmt, rule
 from .psychro import vpd
@@ -561,9 +560,7 @@ def soil(ctx: Ctx) -> list[Proposal]:
 
 def circulation(ctx: Ctx) -> list[Proposal]:
     cfg = ctx.act(Actuator.POMPE_NUTRI)
-    if cfg is None or not ctx.zcfg.hydro or ctx.since_on(Actuator.POMPE_NUTRI) < cfg.delai_min_s:
-        return []
-    if ctx.zcfg.modes & set(HYDRO) <= {"hydro_dwc"}:  # DWC: immersed roots, no cycles
+    if cfg is None or not ctx.zcfg.cycles or ctx.since_on(Actuator.POMPE_NUTRI) < cfg.delai_min_s:
         return []
     duree = cfg.duree_s or 600.0
     msg = f"cycle de circulation {duree:g} s toutes les {cfg.delai_min_s / 60:g} min"
