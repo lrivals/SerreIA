@@ -9,7 +9,8 @@ on the simulated clock (demo and tests without broker nor Pi). The daily consump
 the current and previous days is recomputed every hour (of simulated time with --sim).
 On a broker, the counters (received, rejected, written, lost, queue) are published every
 `SANTE_S` on `serre/backend-ingestion/sante`, retained: the API shows them (docs/18 A5).
-The controller is watched too: an alert when it has been gone for 2 min (veille.py, C2).
+The controller is watched too: an alert when it has been gone or silent for 2 min
+(veille.py, C2).
 Settings come from `backend.settings` (docs/18 A4), logged once with the secrets masked;
 with `SERREIA_ENV=prod`, no start on the compose database or (broker) without MQTT account.
 """
@@ -35,7 +36,7 @@ from ..db.seed import seed
 from ..db.session import init_db, make_engine, make_sessions
 from ..settings import ReglagesInvalides, reglages
 from .mqtt_ingest import Ingestor
-from .veille import VeilleControleur
+from .veille import VeilleControleur, alertes_ouvertes
 
 log = logging.getLogger("backend.ingestion")
 
@@ -120,7 +121,8 @@ def run_broker(args, sessions) -> None:
     client = MqttPublisher(NODE, args.host or reg.mqtt_host, args.port or reg.mqtt_port,
                            role="ingestion", env=reg.mqtt_env("ingestion"))  # fmt: skip
     ingestor.attach(client)
-    veille = VeilleControleur(client.publish, lambda: ingestor.zones, lambda: datetime.now(UTC))
+    veille = VeilleControleur(client.publish, lambda: ingestor.zones, lambda: datetime.now(UTC),
+                              client.client.is_connected, alertes_ouvertes(sessions))  # fmt: skip
     veille.attach(client)
     job = ConsumptionJob(sessions)
     stop = threading.Event()
