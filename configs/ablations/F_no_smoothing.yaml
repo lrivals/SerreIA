@@ -1,0 +1,5 @@
+# F : D sans label smoothing, à calibrer ensuite par température (docs/22 L12). Se juge sur
+# l'ECE et la NLL après température (cross_domain_eval, « Calibration »), pas avant.
+_base_: D_ccmt.yaml
+loss:
+  label_smoothing: 0.0

@@ -29,6 +29,7 @@ import numpy as np
 import torch
 
 from common.decision import CropFilter, DecisionRule, load_decision
+from edge.vision.classifier import head_temperatures
 from vision.datasets.augment import build_transform
 from vision.datasets.batch_augment import BatchAugment
 from vision.datasets.build_index import DATA_DIR
@@ -88,21 +89,26 @@ class YoloDetector:
 class CropClassifier:
     """Phase 1 multi-head classifier applied to crops (same eval transform as phase 1).
 
-    temperature: divides the sante logits (vision.eval.temperature); default: the
-    `temperature.json` next to the checkpoint, 1 without it.
+    temperature: per head divisor of the logits, a bare number for sante only
+    (vision.eval.temperature); default: the `temperature.json` next to the checkpoint, 1
+    without it.
     """
 
     def __init__(
-        self, ckpt: Path, device: torch.device, batch: int = 64, temperature: float | None = None
+        self,
+        ckpt: Path,
+        device: torch.device,
+        batch: int = 64,
+        temperature: float | dict[str, float] | None = None,
     ):
-        from vision.eval.temperature import read_temperature
+        from vision.eval.temperature import read_temperatures
 
         self.model, self.labels, cfg = load_checkpoint(ckpt, device)
         self.tf = build_transform("eval", cfg["data"]["size"])
         self.norm = BatchAugment("eval").to(device)
         self.device, self.batch = device, batch
         self.i_anormal = self.labels.sante.index("anormal")
-        self.temperature = read_temperature(ckpt) if temperature is None else temperature
+        self.temperature = read_temperatures(ckpt) if temperature is None else temperature
 
     @torch.no_grad()
     def logits(self, crops: list[np.ndarray]) -> dict[str, np.ndarray]:
@@ -116,9 +122,9 @@ class CropClassifier:
         return {h: np.concatenate(v) if v else np.zeros((0, k[h])) for h, v in out.items()}
 
     def __call__(self, crops: list[np.ndarray]) -> list[dict]:
+        t = head_temperatures(self.temperature)  # may be replaced after the construction
         z = self.logits(crops)
-        z["sante"] = z["sante"] / self.temperature
-        probs = {h: torch.softmax(torch.from_numpy(z[h]), 1).numpy() for h in HEADS}
+        probs = {h: torch.softmax(torch.from_numpy(z[h] / t[h]), 1).numpy() for h in HEADS}
         out = []
         for j in range(len(crops)):
             row = {h: self.labels.vocab(h)[int(probs[h][j].argmax())] for h in HEADS}
@@ -177,11 +183,13 @@ class TwoStagePipeline:
 
 @dataclass
 class Scene:
-    """Annotated image: pixel boxes and the sante of each box."""
+    """Annotated image: pixel boxes, the sante and, if known, the classe of each box (None:
+    ambiguous class, docs/02 §2)."""
 
     path: Path
     boxes: np.ndarray
     sante: list[str]
+    classe: list[str | None] | None = None
 
 
 def plantdoc_scenes(data_dir: Path, split: str = "test") -> list[Scene]:
@@ -200,10 +208,12 @@ def plantdoc_scenes(data_dir: Path, split: str = "test") -> list[Scene]:
         img_path, _, boxes = found
         known = [(lbl, b) for lbl, b in boxes if taxo.has("plantdoc", lbl)]
         if known:
+            infos = [taxo.lookup("plantdoc", lbl) for lbl, _ in known]
             scenes.append(Scene(
                 img_path,
                 np.array([b for _, b in known], float),
-                [taxo.lookup("plantdoc", lbl).sante for lbl, _ in known],
+                [i.sante for i in infos],
+                [None if i.ambigu else i.classe for i in infos],
             ))  # fmt: skip
     return scenes
 

@@ -205,7 +205,7 @@ dans `edge/config.yaml` et les résultats dans [14](14-resultats-phase1.md) §8.
 | B1 | outil | `vision_alerts --replay` compte les alertes par jour et caméra ; attend une archive de serre saine |
 | B2 | fait | `vision/eval/decision_search.py` (`choose_rule`) ; `pondere` pondère par la surface seule (pas de confiance de détection dans le contrat MQTT) |
 | B3 | fait | `CropFilter` (inactif par défaut), `decision_search.suggest_crop_filter`, `two_stage.apply_crop_filter` |
-| B4 | fait | `vision/eval/temperature.py` (tête `sante`, crops de vérité de PlantDoc val), `runs/<clf>/temperature.json` repris par `vision.export.package` et `EdgeClassifier` |
+| B4 | fait | `vision/eval/temperature.py` (têtes `sante` et `classe`, [22 L12](22-idees-litterature.md), crops de vérité de PlantDoc val), `runs/<clf>/temperature.json` repris par `vision.export.package` et `EdgeClassifier` |
 | C1 | outil | `pseudo_labels detector --voc --top 500` ; `build_yolo_dataset --extra-labels <export>` |
 | C2, C4 | outil | `vision.labeling.serre_loop` (sélection, import Label Studio, split figé par caméra × jour, `data_serre.yaml`, crops `serre`, journal ; `make serre-*`) ; attend les captures |
 | C3, D | à faire | réentraînements (`PV_PER_CLASS`, surcharges `SET` du notebook 05) |

@@ -958,6 +958,13 @@ Troisième lot :
 Intégrés à `main` le 21/12/2026. Sur les scénarios : Botrytis ajoute 4 décisions à `journee` et 11 à `mildiou`, sans oscillation.
 Les attendus de ces deux scénarios sont inchangés.
 
-L6, L10, L11, L12 et L13 attendent des données réelles, un GPU ou une calibration.
+Quatrième lot (21/12/2026) : la partie logicielle d'idées dont seule la **validation** attend des
+données réelles ou un GPU, testée sur données synthétiques.
+
+| # | Fait | Reste à faire |
+|---|---|---|
+| L12 | Une température par tête (`sante`, `classe`) ajustée sur PlantDoc val, jamais sur TEST (`vision/eval/temperature.py`) ; `espece` n'est comparée à aucun seuil et reste brute. `temperature.json` et manifest par tête, l'ancien format (un nombre, `sante`) reste lu. `cross_domain_eval` : ECE et NLL avant et après, diagramme de fiabilité (`fiabilite.png`), et choix de `classe_conf_min` sur `val_xdomain` (seuil le plus haut qui garde 80 % des classes correctes), mesuré sur `test_xdomain`. `vision/export/calibrate_bundle.py` réajuste T sur les sorties du modèle quantifié (`temperature_hef`) ; la porte `evaluate_backend` refuse une hausse de l'ECE de plus de 0,05. Config `configs/ablations/F_no_smoothing.yaml` | lancer `cross_domain_eval` sur le classifieur retenu, puis reporter `classe_conf_min` dans `regles.yaml` ; ablation F sur GPU ; HEF réel |
+
+L10 et L11 attendent des données réelles ou un GPU.
 L3, L9 et L15 attendent un actionneur, une sonde ou une vraie culture ; L16 une clé API pour
 `make agent-eval` avec Claude réel (état au 21/12/2026).

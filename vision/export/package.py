@@ -19,7 +19,7 @@ import shutil
 from pathlib import Path
 
 from edge.vision.bundle import MANIFEST
-from vision.eval.temperature import read_temperature
+from vision.eval.temperature import read_temperatures
 
 log = logging.getLogger(__name__)
 
@@ -100,10 +100,10 @@ def package(
             "source": str(classifier),
         },  # fmt: skip
     }
-    temperature = read_temperature(classifier)
-    if temperature != 1.0:
+    temperature = {h: t for h, t in read_temperatures(classifier).items() if t != 1.0}
+    if temperature:
         manifest["classifieur"]["temperature"] = temperature
-        log.info("température sante %.3f (docs/15 B4)", temperature)
+        log.info("températures %s (docs/15 B4, docs/22 L12)", temperature)
     if detector is not None:
         from vision.export.yolo_onnx import export_yolo
 

@@ -22,6 +22,8 @@ from vision.datasets.dataset import HEADS, IGNORE_INDEX, LabelSpace
 ANORMAL = 1  # index of "anormal" in LabelSpace.sante
 # Specificity required of the sante head (docs/18 V2, docs/15 §2: false alarms < 15 %).
 SPEC_MIN = 0.85
+# Share of the correct classe predictions kept by the choice of classe_conf_min (docs/22 L12).
+CONF_RECALL_MIN = 0.80
 
 
 @dataclass
@@ -60,16 +62,64 @@ def collect_predictions(
     return Predictions({h: np.concatenate(v) for h, v in logits.items()}, np.concatenate(targets))
 
 
-def expected_calibration_error(probs: np.ndarray, target: np.ndarray, n_bins: int = 15) -> float:
-    conf = probs.max(1)
-    correct = probs.argmax(1) == target
+def confidence_bins(conf: np.ndarray, correct: np.ndarray, n_bins: int = 15) -> list[dict]:
+    """Non-empty confidence bins: mean confidence, accuracy and count."""
+    conf, correct = np.asarray(conf, float), np.asarray(correct, bool)
     edges = np.linspace(0.0, 1.0, n_bins + 1)
-    ece = 0.0
+    out = []
     for lo, hi in zip(edges[:-1], edges[1:], strict=True):
-        in_bin = (conf > lo) & (conf <= hi)
-        if in_bin.any():
-            ece += in_bin.mean() * abs(correct[in_bin].mean() - conf[in_bin].mean())
-    return float(ece)
+        b = (conf > lo) & (conf <= hi)
+        if b.any():
+            out.append(
+                {"conf": float(conf[b].mean()), "exactitude": float(correct[b].mean()),
+                 "n": int(b.sum())}
+            )  # fmt: skip
+    return out
+
+
+def calibration_error(conf: np.ndarray, correct: np.ndarray, n_bins: int = 15) -> float:
+    """ECE from the confidence of the predicted class and whether it is right."""
+    bins = confidence_bins(conf, correct, n_bins)
+    return float(sum(b["n"] * abs(b["exactitude"] - b["conf"]) for b in bins) / len(conf))
+
+
+def reliability_curve(probs: np.ndarray, target: np.ndarray, n_bins: int = 15) -> list[dict]:
+    return confidence_bins(probs.max(1), probs.argmax(1) == target, n_bins)
+
+
+def expected_calibration_error(probs: np.ndarray, target: np.ndarray, n_bins: int = 15) -> float:
+    return calibration_error(probs.max(1), probs.argmax(1) == target, n_bins)
+
+
+def negative_log_likelihood(probs: np.ndarray, target: np.ndarray) -> float:
+    p = probs[np.arange(len(target)), target]
+    return float(-np.log(np.clip(p, 1e-12, 1.0)).mean())
+
+
+def confidence_threshold(
+    conf: np.ndarray, correct: np.ndarray, recall_min: float = CONF_RECALL_MIN
+) -> dict[str, float]:
+    """Highest confidence threshold still keeping recall_min of the correct predictions
+    (`classe_conf_min` of edge/controller/regles.yaml, docs/22 L12), with the accuracy of the
+    predictions kept and their share. nan without a correct prediction."""
+    conf, correct = np.asarray(conf, float), np.asarray(correct, bool)
+    good = np.sort(conf[correct])
+    if not len(good):
+        return dict.fromkeys(("seuil", "rappel", "exactitude", "couverture"), float("nan"))
+    # At most n - ceil(recall_min * n) correct predictions may fall under the threshold.
+    seuil = float(good[len(good) - max(1, math.ceil(recall_min * len(good) - 1e-9))])
+    return {"seuil": seuil, **confidence_rates(conf, correct, seuil)}
+
+
+def confidence_rates(conf: np.ndarray, correct: np.ndarray, seuil: float) -> dict[str, float]:
+    """Share of the correct predictions kept at conf >= seuil, accuracy and share of the kept."""
+    conf, correct = np.asarray(conf, float), np.asarray(correct, bool)
+    kept = conf >= seuil
+    return {
+        "rappel": float(kept[correct].mean()) if correct.any() else float("nan"),
+        "exactitude": float(correct[kept].mean()) if kept.any() else float("nan"),
+        "couverture": float(kept.mean()) if len(kept) else float("nan"),
+    }
 
 
 def top_k_accuracy(probs: np.ndarray, target: np.ndarray, k: int) -> float:

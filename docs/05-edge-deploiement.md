@@ -26,7 +26,8 @@ PyTorch (.pt) ──to_onnx.py──► ONNX (opset 17, entrée fixe 1×3×224×
 - **Calibration INT8** : 512 à 1 024 images représentatives, *incluant des images de serre* dès que possible (sinon un mélange des splits `val`).
 - Un modèle multi-têtes produit 3 sorties : vérifier leur nom et leur ordre dans le HEF.
 - Pour YOLO : partir de la configuration du **Hailo Model Zoo** (`yolov8n`) avec post-processing NMS sur la puce.
-- Critère : écart de précision **HEF vs ONNX < 2 points** sur `test` et `test_xdomain`.
+- Critère : écart de précision **HEF vs ONNX < 2 points** sur `test` et `test_xdomain`, et **hausse de l'ECE ≤ 0,05** pour `sante` et `classe` (`evaluate_backend --max-ece`, [22 L12](22-idees-litterature.md#l12--vision--calibration-par-tête-et-après-int8-p0)). L'ECE est bruitée sur un petit jeu : élargir `--max-ece` si la porte compare moins de quelques centaines d'images.
+- Températures : la quantification change les logits. Après compilation, `python -m vision.export.calibrate_bundle edge/models/<v> --backend har:<v>/clf.q.har` réajuste T sur `val_xdomain` et l'écrit dans `temperature_hef` du manifest, utilisé par le backend Hailo à la place de `temperature`. À lancer avant `evaluate_backend`.
 - Benchmark sur le Pi : latence et FPS (`hailortcli benchmark`), température du SoC.
 
 ## 3. Service caméra — `edge/camera_service.py`
@@ -84,7 +85,8 @@ Sans Pi ni Hailo, tout tourne sur PC : les modèles passent par **ONNX Runtime**
 | `vision/export/package.py` | bundle `edge/models/<version>/` (`manifest.json`), lien `current`, `--add-hef` |
 | `vision/export/calibration.py` | jeu de calibration INT8 (serre d'abord, puis `val`) |
 | `vision/export/hailo/` | `compile_clf.py`, `clf.alls`, `compile_yolo.sh` (Docker Hailo AI SW Suite, x86) |
-| `vision/export/evaluate_backend.py` | écart ONNX / INT8 (émulateur DFC ou HEF) et porte anti-régression (§5) |
+| `vision/export/evaluate_backend.py` | écart ONNX / INT8 (émulateur DFC ou HEF) en exactitude et en ECE, et porte anti-régression (§5) |
+| `vision/export/calibrate_bundle.py` | températures réajustées sur les sorties du modèle quantifié (`temperature_hef`) |
 | `edge/vision/` | backends ONNX / Hailo, YOLO (letterbox, NMS), classifieur, balance des blancs, pipeline → `VisionResult` |
 | `edge/camera_service.py` | planification, `cmd/capture`, LED, inférence, publication, archive (`edge/archive.py`) |
 | `edge/controller/vision_alerts.py` | lissage N = 3, fusion humidité, niveaux `info` / `warning` / `critique` ; caméra ne voyant que des espèces hors taxonomie (`--config serre.yaml`, [09 §2](09-modele-gestion-serre.md#2-plante)) : lissage sur `score_anomalie`, plafonné à `warning` |
