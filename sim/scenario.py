@@ -407,6 +407,7 @@ def run_fast(scenario: Scenario, sessions=None, config: Path | None = None,
     import shutil
     import tempfile
 
+    from backend.ingestion.veille import VeilleControleur
     from edge.controller.config import DEFAULT_CONFIG
     from edge.controller.persist import Store
     from edge.controller.service import NODE, build
@@ -438,6 +439,10 @@ def run_fast(scenario: Scenario, sessions=None, config: Path | None = None,
     sim = Simulation(LoopbackPublisher("sim", bus), scenario.debut, scenario.seed,
                      scenario.faults(extra_faults), controller=controller_at(scenario.debut),
                      scenario=scenario, restart=controller_at if etat else None)  # fmt: skip
+    # The watch of the ingestion on the controller (docs/18 C2), with or without a database.
+    zones = [z.id for z in sim.controller.greenhouse.cfg.zones]
+    veille = VeilleControleur(sim.pub.publish, lambda: zones, lambda: clock["t"])
+    veille.attach(bus)
     try:
         while sim.t < scenario.fin:
             while edits and edits[0].t <= sim.t:
@@ -445,6 +450,7 @@ def run_fast(scenario: Scenario, sessions=None, config: Path | None = None,
                 _write_config(config, text)
             sim.step()
             clock["t"] = sim.t
+            veille.tick(sim.t)
             if job is not None:
                 job.maybe_run(sim.t)
     finally:

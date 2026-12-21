@@ -18,10 +18,16 @@ attendus:
      actionneur: pompe_nutri, action: "on"}
   - {nom: aucune décision pendant la panne, de: J0 10:00, a: J0 10:20, statut: proposee, max: 0}
   # C2 couvre les erreurs d'un contrôleur vivant (alerte `controleur.erreur`) ; un contrôleur
-  # arrêté ne publie plus rien. Seul son statut `offline` (dernière volonté) passe sur le bus,
-  # enregistré par l'ingestion (noeud_status) et relayé à l'interface.
-  - {nom: alerte « contrôleur arrêté », alerte: contrôleur, de: J0 10:00, a: J0 10:30,
-     connu: "aucune alerte publiée quand le contrôleur s'arrête : seul son statut offline (docs/18 C2)"}
+  # arrêté ne publie plus rien. Seul son statut `offline` (dernière volonté) passe sur le bus :
+  # l'ingestion le surveille (backend/ingestion/veille.py) et alerte au bout de 2 min, une fois
+  # par zone, puis annonce le retour. La coupure d'une minute de 09:00 ne donne pas d'alerte.
+  - {nom: alerte « contrôleur arrêté » (z1), zone: z1, alerte: contrôleur arrêté, de: J0 10:01,
+     a: J0 10:03}
+  - {nom: alerte « contrôleur arrêté » (z2), zone: z2, alerte: contrôleur arrêté, de: J0 10:01,
+     a: J0 10:03}
+  - {nom: une seule alerte « contrôleur arrêté » par zone, alerte: contrôleur arrêté, max: 2}
+  - {nom: retour du contrôleur annoncé, zone: z1, alerte: contrôleur de retour, de: J0 10:20,
+     a: J0 10:22, max: 1}
 limites:
   - {nom: pas de rafale de commandes au retour, de: J0 10:20, a: J0 10:30, commandes_max: 6,
      fenetre_s: 60}

@@ -445,7 +445,7 @@ Q1 précède toute installation en serre réelle. Q2 précède l'essai de 7 jour
 | Item | État |
 |---|---|
 | C1 | ✅ ordre borné et renouvelé, coupure sur sonde muette, échéance dans le firmware, scénario `sonde_muette_chauffage` |
-| C2 | ✅ isolation par zone **et par étape** (la sécurité d'une zone survit à une règle cassée), alerte, watchdog |
+| C2 | ✅ isolation par zone **et par étape** (la sécurité d'une zone survit à une règle cassée), alerte, watchdog. Complété le 21/12/2026 : un contrôleur **arrêté** ne publie plus rien, c'est donc l'ingestion qui surveille son statut (`backend/ingestion/veille.py`) : absent depuis 2 min (délai de repli des nœuds, C4) ⇒ une alerte `critique` par zone, puis une `info` après 30 s de présence ; un contrôleur relancé en boucle compte comme absent. Même veille dans `--mqtt sim` et les scénarios : l'attendu `connu` de `controleur_plante` est levé. ACL : le compte `ingestion` écrit `serre/+/alerte`. Limites : contrôleur figé mais connecté (watchdog systemd), alerte répétée si l'ingestion redémarre pendant l'absence |
 | C5 | ✅ les 5 constats (2, 4 et 5 étaient prévus en Q3) |
 | D5 | ✅ id d'alerte haché sur `(zone, ts, niveau, source, message)` (le contrat n'a pas de clé), thread d'écriture, configuration relue toutes les 60 s, `perdus` avec alerte. `perdus` n'est pas encore exposé par l'API (A5) |
 | A3 | ✅ mise à jour conditionnelle, commit puis publication, statut jamais rétrogradé, nouvel essai sur la version de configuration. Vérifié aussi sur TimescaleDB (`make test-pg`) |

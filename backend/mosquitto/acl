@@ -23,12 +23,13 @@ topic read serre/#
 topic write serre/+/decision
 topic write serre/backend-api/status
 
-# Ingestion into TimescaleDB (backend/ingestion): reads everything, writes only its status
-# and its counters.
+# Ingestion into TimescaleDB (backend/ingestion): reads everything, writes only its status,
+# its counters and the alert of an absent controller (docs/18 C2).
 user ingestion
 topic read serre/#
 topic write serre/backend-ingestion/status
 topic write serre/backend-ingestion/sante
+topic write serre/+/alerte
 
 # Camera chain of the Pi: edge/camera_service.py (node `pi-serre` of edge/config.yaml) and
 # edge/controller/vision_alerts.py. The LEDs are switched off during a capture

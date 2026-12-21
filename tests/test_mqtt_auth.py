@@ -14,7 +14,13 @@ import pytest
 import yaml
 
 from common.mqtt import Actuator, SensorType, cmd_topic, sensor_topic, state_topic, status_topic
-from common.mqtt.topics import SUBSCRIPTIONS, capture_topic, decision_topic, vision_topic
+from common.mqtt.topics import (
+    SUBSCRIPTIONS,
+    alert_topic,
+    capture_topic,
+    decision_topic,
+    vision_topic,
+)
 from edge.controller.service import NODE as CONTROLLER_NODE
 from edge.publisher import configure, credentials
 from tests.test_firmware_contract import node_envs
@@ -135,6 +141,9 @@ def test_services_write_their_status_and_read_what_they_subscribe():
         assert can("camera", "read", topic)
     assert can("camera", "write", vision_topic("z2", "cam-z2-a"))
     assert not can("ingestion", "write", sensor_topic("z1", "co2"))
+    assert can("ingestion", "write", alert_topic("z2"))  # absent controller (docs/18 C2)
+    assert not can("ingestion", "write", cmd_topic("z1", Actuator.LED))
+    assert not can("ingestion", "write", decision_topic("z1"))
 
 
 # --- password file -----------------------------------------------------------------------
