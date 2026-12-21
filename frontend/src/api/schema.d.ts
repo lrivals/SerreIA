@@ -809,6 +809,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/humectation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Observations
+         * @description Latest first.
+         */
+        get: operations["list_observations_api_humectation_get"];
+        put?: never;
+        /** Create Observation */
+        post: operations["create_observation_api_humectation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/humectation/{oid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Observation */
+        delete: operations["delete_observation_api_humectation__oid__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/humectation/calibration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calibration */
+        get: operations["calibration_api_humectation_calibration_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/humectation/appliquer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Appliquer
+         * @description Puts the recommended threshold in the greenhouse parameters; the controller gets it at
+         *     the next publication of the configuration, like any change of the constructor.
+         */
+        post: operations["appliquer_api_humectation_appliquer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alertes": {
         parameters: {
             query?: never;
@@ -1376,6 +1452,11 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** AppliquerIn */
+        AppliquerIn: {
+            /** Zone */
+            zone: string;
+        };
         /** BaseSante */
         BaseSante: {
             /** Ok */
@@ -1392,6 +1473,32 @@ export interface components {
             mode: "broker" | "simulation" | "interne" | "aucun";
             /** Connecte */
             connecte?: boolean | null;
+        };
+        /**
+         * Calibration
+         * @description `recommande`: None under `episodes_min` usable spells.
+         */
+        Calibration: {
+            /** Zone */
+            zone: string;
+            /** Actuel */
+            actuel: number;
+            /** Episodes */
+            episodes: number;
+            /** Episodes Utilisables */
+            episodes_utilisables: number;
+            /** Episodes Min */
+            episodes_min: number;
+            /** Seuils */
+            seuils: components["schemas"]["SeuilErreur"][];
+            /** Recommande */
+            recommande: number | null;
+            /** Erreur Mediane H */
+            erreur_mediane_h: number | null;
+            /** Fiable */
+            fiable: boolean;
+            /** Liste */
+            liste: components["schemas"]["EpisodeHumide"][];
         };
         /** Camera */
         Camera: {
@@ -2098,6 +2205,21 @@ export interface components {
             request_id: string | null;
             tokens: components["schemas"]["TokensJournal"];
         };
+        /** EpisodeHumide */
+        EpisodeHumide: {
+            /**
+             * Debut
+             * Format: date-time
+             */
+            debut: string;
+            /**
+             * Fin
+             * Format: date-time
+             */
+            fin: string;
+            /** Heures */
+            heures: number;
+        };
         /**
          * Etalonnage
          * @description {date, methode, coefficients…}: free form, `date` read for the reminder.
@@ -2186,6 +2308,49 @@ export interface components {
              * Format: date-time
              */
             maintenant: string;
+        };
+        /** Humectation */
+        Humectation: {
+            /** Id */
+            id: number;
+            /** Zone */
+            zone: string;
+            /**
+             * Etat
+             * @enum {string}
+             */
+            etat: "mouillee" | "seche";
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Notes */
+            notes: string | null;
+            /**
+             * Saisie
+             * Format: date-time
+             */
+            saisie: string;
+        };
+        /** HumectationIn */
+        HumectationIn: {
+            /** Zone */
+            zone: string;
+            /**
+             * Etat
+             * @enum {string}
+             */
+            etat: "mouillee" | "seche";
+            /** Ts */
+            ts?: string | null;
+            /**
+             * Il Y A Min
+             * @default 0
+             */
+            il_y_a_min?: number;
+            /** Notes */
+            notes?: string | null;
         };
         /** ImageRecue */
         ImageRecue: {
@@ -2950,6 +3115,15 @@ export interface components {
             parametres?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** SeuilErreur */
+        SeuilErreur: {
+            /** Seuil */
+            seuil: number;
+            /** Erreur Moyenne H */
+            erreur_moyenne_h: number;
+            /** Erreur Mediane H */
+            erreur_mediane_h: number;
         };
         /** SimulationSante */
         SimulationSante: {
@@ -5406,6 +5580,164 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_observations_api_humectation_get: {
+        parameters: {
+            query?: {
+                zone?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Humectation"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_observation_api_humectation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HumectationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Humectation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_observation_api_humectation__oid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                oid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    calibration_api_humectation_calibration_get: {
+        parameters: {
+            query: {
+                zone: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calibration"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    appliquer_api_humectation_appliquer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppliquerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calibration"];
+                };
             };
             /** @description Validation Error */
             422: {

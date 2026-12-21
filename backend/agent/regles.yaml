@@ -57,7 +57,7 @@ presence.intrusion: {version: 1, niveau: 1, description: "alerte de présence ho
 # --- niveau 1 : risque et vision (risk.py, vision_rules.py) -------------------------------
 maladie.mildiou.ventilation:
   {version: 3, niveau: 1, description: "infection mildiou (humectation assez longue à une T° pendant l'humectation favorable, degrés-heures selon l'espèce, pathogenes.yaml) ou mildiou confirmé par la vision → ventilation et alerte ; incubation suivie quand l'espèce a un taux sourcé (date de symptômes attendus)",
-   parametres: [risque.hr_humectation, risque.humectation_h, risque.t_min, risque.t_max, risque.hr_vision, risque.hr_vision_fin, risque.ventilation_s, risque.periode_s, regles.confirmations, regles.classe_conf_min, regles.fin_sans_cause_s]}
+   parametres: [risque.hr_humectation, risque.hr_humectation_zones, risque.humectation_h, risque.t_min, risque.t_max, risque.hr_vision, risque.hr_vision_fin, risque.ventilation_s, risque.periode_s, regles.confirmations, regles.classe_conf_min, regles.fin_sans_cause_s]}
 maladie.botrytis.chauffage_ventilation:
   {version: 1, niveau: 1, description: "nuit à 15–22 °C avec HR > 90 % et VPD < 0,5 kPa (moyennes sur 1 h, pathogenes.yaml) → alerte Botrytis ; dans les 2 h avant le jour, chauffage et ventilation 15 min",
    parametres: [risque.periode_s]}
@@ -89,7 +89,7 @@ prevision.humidite.ventilation_preventive:
    parametres: [prevision.hr_max_nuit, prevision.ventilation_s]}
 prevision.maladie.preavis:
   {version: 1, niveau: 2, description: "zone humide maintenant et HR prévue à +6 h au-dessus du seuil d'humectation : le critère d'infection mildiou appliqué à l'humectation projetée → préavis (alerte seule)",
-   parametres: [risque.hr_humectation]}
+   parametres: [risque.hr_humectation, risque.hr_humectation_zones]}
 prevision.anomalie_capteur:
   {version: 1, niveau: 2, description: "mesure trop loin de la prévision → capteur suspect, alerte",
    parametres: [prevision.ecart_sigma]}

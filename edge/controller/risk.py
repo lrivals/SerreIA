@@ -3,7 +3,8 @@
 Parameters per pathogen and crop: `pathogenes.yaml` (`pathogenes.py`), each with its sources.
 
 Mildew (docs/22 L5), per species of the zone:
-- leaf wetness duration (LWD) = hours with HR above `risque.hr_humectation`, and the mean
+- leaf wetness duration (LWD) = hours with HR above `risque.hr_humectation` (per zone
+  in `hr_humectation_zones`, docs/22 L6), and the mean
   temperature **during** the wetness (TLWD), not over a fixed 12 h;
 - infection when LWD ≥ `lwd_min_h`, TLWD inside `t_humectation` and, when the block asks
   for it, LWD × TLWD ≥ `degres_heures_min` (two-stage model, `2022-liu#004.0`);
@@ -126,7 +127,7 @@ def zone_species(ctx: Ctx) -> list[str]:
 
 def wetness(ctx: Ctx) -> tuple[float, float | None]:
     """Current wet spell: (hours, mean T° during it)."""
-    wet = ctx.zs.spell(ctx.gh.cfg.risque.hr_humectation).hours(ctx.now)
+    wet = ctx.zs.spell(ctx.gh.cfg.risque.seuil_humectation(ctx.zone)).hours(ctx.now)
     if wet <= 0:
         return 0.0, None
     return wet, ctx.zs.mean(SensorType.TEMPERATURE, ctx.now, timedelta(hours=wet))
@@ -285,7 +286,7 @@ def mildew(ctx: Ctx) -> list[Proposal]:
             valeur=risk.humectation_h,
             unite="h",
             agregat="duree_au_dessus",
-            seuil=cfg.hr_humectation,
+            seuil=cfg.seuil_humectation(zone),
         ),
         evidence(
             zone, SensorType.TEMPERATURE, valeur=risk.t_moyenne, unite="°C", agregat="moyenne_12h"
@@ -300,7 +301,8 @@ def mildew(ctx: Ctx) -> list[Proposal]:
                      agregat="degres_heures"),
         ]  # fmt: skip
     t_txt = risk.t_humectation if risk.t_humectation is not None else risk.t_moyenne
-    why = f"HR > {cfg.hr_humectation:g} % depuis {fmt(risk.humectation_h)} h à {fmt(t_txt)} °C"
+    seuil = cfg.seuil_humectation(zone)
+    why = f"HR > {seuil:g} % depuis {fmt(risk.humectation_h)} h à {fmt(t_txt)} °C"
     if risk.vision:
         why += f", mildiou vu sur {risk.vision[0].camera} ({len(risk.vision)} captures)"
     orders, fired = [], ctx.zs.rule_fired.get(RULE_ID)

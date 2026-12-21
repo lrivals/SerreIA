@@ -262,7 +262,8 @@ class VisionRules:
         risque, regles = ctx.gh.cfg.risque, ctx.gh.regles
         hr = ctx.value(SensorType.HUMIDITE)
         t = ctx.zs.mean(SensorType.TEMPERATURE, ctx.now, timedelta(hours=12))
-        wet = ctx.zs.spell(risque.hr_humectation).hours(ctx.now)
+        seuil_humide = risque.seuil_humectation(ctx.zone)
+        wet = ctx.zs.spell(seuil_humide).hours(ctx.now)
         episode = f"maladie.mildiou.plante/{emp}"
         humid, t_ok = mildew_climate(ctx, episode, t)
         cause = t_ok and (humid or wet >= risque.humectation_h)
@@ -277,7 +278,7 @@ class VisionRules:
             evidence(ctx.zone, SensorType.HUMIDITE, ctx.reading(SensorType.HUMIDITE),
                      seuil=risque.hr_vision),
             evidence(ctx.zone, SensorType.HUMIDITE, valeur=wet, unite="h",
-                     agregat="duree_au_dessus", seuil=risque.hr_humectation),
+                     agregat="duree_au_dessus", seuil=seuil_humide),
             evidence(ctx.zone, SensorType.TEMPERATURE, valeur=t, unite="°C",
                      agregat="moyenne_12h"),
         ]  # fmt: skip

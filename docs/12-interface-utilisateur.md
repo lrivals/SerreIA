@@ -140,6 +140,7 @@ Préfixe `/api`. Schémas pydantic partagés avec `common/` quand ils existent (
 | Décisions | `GET /decisions?…`, `GET /decisions/{id}`, `POST /decisions/{id}/valider`, `POST /decisions/{id}/rejeter` |
 | Actions | `GET /actions/arbre?zone=&debut=&fin=`, `POST /actions/manuelle` |
 | Consommation | `GET /consommation?zone=&periode=jour\|semaine\|mois\|trimestre&jour=` (totaux, par actionneur, par jour, DLI vs cible, récolte et consommation par kg, `estime`) ; `GET /recoltes?zone=&plante=&du=&au=`, `POST /recoltes`, `DELETE /recoltes/{id}` |
+| Humectation | `GET /humectation?zone=&limit=`, `POST /humectation` (`etat` `mouillee` ou `seche`, `ts` ou `il_y_a_min`), `DELETE /humectation/{id}` ; `GET /humectation/calibration?zone=` (erreur par seuil, seuil proposé) ; `POST /humectation/appliquer` (écrit le seuil proposé dans les paramètres de la serre, à publier ensuite) |
 | Alertes | `GET /alertes?actives=1`, `POST /alertes/{id}/acquitter` |
 | Agent | `GET /agent/statut`, `POST /agent/chat` (SSE), `GET /agent/conversations`, `GET /agent/conversations/{id}` |
 | Temps réel | `WS /ws/live` (hors `/api`) : messages `{kind, zone, subject, payload}` relayés depuis MQTT (capteur, vision, etat, status, alerte, decision, cmd) |

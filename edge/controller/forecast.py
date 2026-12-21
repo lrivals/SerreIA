@@ -462,7 +462,8 @@ class Level2:
             return []
         hr6, t6 = pred.get(("humidite", "+6h")), pred.get(("temperature", "+6h"))
         hr = ctx.value(SensorType.HUMIDITE)
-        if None in (hr6, t6, hr) or hr <= cfg.hr_humectation or hr6 <= cfg.hr_humectation:
+        seuil = cfg.seuil_humectation(ctx.zone)
+        if None in (hr6, t6, hr) or hr <= seuil or hr6 <= seuil:
             return []
         risk = mildew_risk(ctx)
         t_now = risk.t_humectation
@@ -504,7 +505,7 @@ class Level2:
                     capteurs=[
                         evidence(ctx.zone, SensorType.HUMIDITE, ctx.reading(SensorType.HUMIDITE)),
                         evidence(ctx.zone, SensorType.HUMIDITE, valeur=risk.humectation_h,
-                                 unite="h", agregat="duree_au_dessus", seuil=cfg.hr_humectation),
+                                 unite="h", agregat="duree_au_dessus", seuil=seuil),
                     ],
                     prevision=[
                         PreuvePrevision(grandeur=g, horizon="+6h", valeur=round(v, 2),

@@ -338,10 +338,12 @@ def _bounds(rid: str, recipe: Recipe, cfg: SerreCfg | None, v: Verification) -> 
                 f"{at}.ph : [{st.ph[0]:g}, {st.ph[1]:g}] hors des limites de sécurité "
                 f"[{sec.ph_min:g}, {sec.ph_max:g}]"
             )
-        if cfg and st.humidite[1] >= cfg.risque.hr_humectation:
+        # Lowest threshold of the greenhouse: a zone calibrated under the default is wet sooner.
+        humide = min(cfg.risque.seuil_humectation(z.id) for z in cfg.zones) if cfg else None
+        if humide is not None and st.humidite[1] >= humide:
             v.avertissements.append(
                 f"{at}.humidite : max {st.humidite[1]:g} % >= risque.hr_humectation "
-                f"({cfg.risque.hr_humectation:g} %), feuilles humides (mildiou)"
+                f"({humide:g} %), feuilles humides (mildiou)"
             )
 
 

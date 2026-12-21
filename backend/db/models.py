@@ -451,6 +451,21 @@ class Recolte(Base):
     ts: Mapped[datetime] = mapped_column(Ts)  # when it was typed
 
 
+class Humectation(Base):
+    """Leaves seen wet or dry by the user (docs/22 L6), base of the calibration of the leaf
+    wetness threshold (`backend/humectation.py`)."""
+
+    __tablename__ = "humectation"
+    __table_args__ = (Index("ix_humectation_zone_ts", "zone", "ts"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    zone: Mapped[str] = mapped_column(String(16))
+    etat: Mapped[str] = mapped_column(String(8))  # mouillee | seche
+    ts: Mapped[datetime] = mapped_column(Ts)  # when it was seen
+    notes: Mapped[str | None] = mapped_column(Text)
+    saisie: Mapped[datetime] = mapped_column(Ts)  # when it was typed
+
+
 class AgentConversation(Base):
     """One conversation with the agent; `messages` is the history in the format of the
     Claude API (content blocks as returned, thinking included), replayed at each turn.

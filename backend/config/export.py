@@ -66,6 +66,11 @@ def build_config(session: Session) -> dict:
     if serre is None:
         raise RuntimeError("aucune serre en base : lancer d'abord python -m backend.db.seed")
     params = dict(serre.parametres or {})
+    risque = params.get("risque") or {}
+    if risque.get("hr_humectation_zones"):  # a zone deleted since its calibration (docs/22 L6)
+        known = set(session.scalars(select(m.Zone.id)))
+        zones_hr = {z: v for z, v in risque["hr_humectation_zones"].items() if z in known}
+        params["risque"] = {**risque, "hr_humectation_zones": zones_hr}
     params["lumiere"] = {**params.get("lumiere", {}), "lux_vers_ppfd": serre.lux_vers_ppfd}
 
     active = {

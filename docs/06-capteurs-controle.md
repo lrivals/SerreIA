@@ -116,6 +116,7 @@ Présence détectée par le radar → brumisation et traitements suspendus tant 
 
 ### Indice de risque maladie
 `risque = f(heures d'humectation foliaire estimées, T° moyenne, détections vision récentes)`.
+Feuilles supposées mouillées au-dessus de `risque.hr_humectation` (90 %), ou du seuil de la zone dans `risque.hr_humectation_zones` une fois calibré sur observations ([09 §5](09-modele-gestion-serre.md#5-consommations)).
 On commence avec des règles agronomiques connues, puis on les apprend sur nos données. Les paramètres sont par pathogène et par espèce, avec leur source, dans `edge/controller/pathogenes.yaml` ([22 L5 et L7](22-idees-litterature.md#l5--mildiou--infection-incubation-et-préavis-p0)) :
 - **mildiou** : HR > 90 % assez longtemps, à une T° favorable **pendant** l'humectation. Tomate et toute espèce sans source : 10 h à 10–25 °C, pas d'incubation. Concombre : 2 h, 5–30 °C et 40 h·°C, puis incubation (67 h à 20 °C) avec la date attendue des symptômes ;
 - **Botrytis** : de nuit, moyennes sur 1 h de 15–22 °C, HR > 90 % et VPD < 0,5 kPa → alerte ; dans les 2 h avant le jour, chauffage et ventilation de 15 min ;
