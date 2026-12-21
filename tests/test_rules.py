@@ -58,6 +58,26 @@ def test_night_setpoints_and_heating(gh):
     assert p.orders[0].action == "on"
 
 
+def test_night_ventilation_stops_at_once_when_the_zone_gets_cold(gh):
+    """docs/18 S4: at −5 °C outside the zone loses 10 °C within `marche_min_s`."""
+    s, rid = GreenhouseState(), "climat.temperature.ventilation"
+
+    def orders(t, at):
+        feed(s, "z1", "temperature", t, at)
+        return [o.action for p in rules.temperature(ctx(gh, s, "z1", at))
+                if p.regle.id == rid for o in p.orders]  # fmt: skip
+
+    assert orders(20.5, NIGHT) == ["pwm"]  # night: [16, 19]
+    set_actuator(s, "z1", "ventilo", "pwm", NIGHT, 100)
+    z = s.zone("z1")
+    z.last_on["ventilo"], z.owner["ventilo"] = NIGHT, "climat.humidite.ventilation"
+    assert orders(16.9, NIGHT + minutes(1)) == []  # another rule's ventilation
+    z.owner["ventilo"] = rid
+    assert orders(17.5, NIGHT + minutes(1)) == []  # < 18: waits for `marche_min_s`…
+    assert orders(16.9, NIGHT + minutes(1)) == ["off"]  # …but not below min + h
+    assert orders(17.5, NIGHT + minutes(6)) == ["off"]
+
+
 def test_misting_respects_delay(gh):
     s = GreenhouseState()
     feed(s, "z1", "humidite", 45, NOON)

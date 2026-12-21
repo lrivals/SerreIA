@@ -50,6 +50,7 @@ def test_round_trip(tmp_path):
     ctl = busy()
     assert ctl.proposals and ctl.alerts and ctl.latched
     ctl.state.zone("z1").owner["ventilo"] = "climat.humidite.ventilation"
+    ctl.state.zone("z1").heating_no_effect = True
     ctl.state.zone("z1").t_limite = "min"  # T° alert held by its hysteresis (docs/18 S4)
     ctl.done["dec-deja-faite"] = None
     assert Store(tmp_path).save(ctl, NOON)
@@ -66,6 +67,7 @@ def test_round_trip(tmp_path):
     assert b.readings == a.readings and b.actuators == a.actuators
     assert b.owner == a.owner and b.first_tick == a.first_tick
     assert b.t_limite == a.t_limite == "min"
+    assert b.heating_no_effect
     assert {k: list(v) for k, v in b.history.items()} == {k: list(v) for k, v in a.history.items()}
     assert list(b.vision) == list(a.vision)
     t = NOON + minutes(3)

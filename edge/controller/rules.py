@@ -2,7 +2,7 @@
 
 | Rule id | Behaviour |
 |---|---|
-| `climat.temperature.ventilation` | T > max of the recipe → fan on; off below max − hysteresis |
+| `climat.temperature.ventilation` | T > max of the recipe → fan on; off below max − hysteresis ⁰ |
 | `climat.temperature.chauffage` | T < min → heating on; off above min + hysteresis |
 | `climat.humidite.ventilation` | HR > max or VPD < min → fan on, above the heating band ¹ |
 | `climat.humidite.brumisation` | HR < min → misting `duree_s`, every `delai_min_s` at most ² |
@@ -15,6 +15,8 @@
 | `hydro.circulation` | hydro zone, except DWC: pump cycles of `duree_s` every `delai_min_s` |
 | `presence.intrusion` | presence outside the declared ranges (night) → alert; inside: logged |
 
+⁰ at once below min + hysteresis, `marche_min_s` or not: in winter the outside air cools the
+zone by 10 °C in 5 min (docs/18 S4).
 ¹ off below max − hysteresis, once the VPD is back above its min + 0.1 kPa; never with the
 heating on, unless HR > `hr_critique` (docs/18 C5).
 ² only when the VPD is above the max of the recipe (when it has one), never below its min,
@@ -138,9 +140,10 @@ def temperature(ctx: Ctx) -> list[Proposal]:
         return []
     lo, hi = ctx.sp.temperature(ctx.jour)
     h = ctx.gh.cfg.hysteresis.temperature
+    rid = "climat.temperature.ventilation"
     out = _hysteresis(
         ctx,
-        "climat.temperature.ventilation",
+        rid,
         Actuator.VENTILO,
         SensorType.TEMPERATURE,
         t,
@@ -148,7 +151,17 @@ def temperature(ctx: Ctx) -> list[Proposal]:
         hi - h,
         "°C",
         "T°",
+        version=2,
     )
+    # `marche_min_s` gives way when the zone gets cold, before the heating has to start.
+    cold = min(hi - h, lo + h)
+    venting = ctx.zs.actuator_on(Actuator.VENTILO) and ctx.zs.owner.get(Actuator.VENTILO) == rid
+    if not out and venting and t < cold:
+        reading = ctx.reading(SensorType.TEMPERATURE)
+        ev = evidence(ctx.zone, SensorType.TEMPERATURE, reading, seuil=cold)
+        msg = f"T° {fmt(t)} °C < {fmt(cold)} °C → ventilo off sans attendre (air extérieur froid)"
+        orders = [Order(Actuator.VENTILO, "off", texte=msg)]
+        out.append(_proposal(ctx, rid, msg, orders, [ev], version=2))
     # Heating: the low threshold, with the signs flipped.
     if ctx.act(Actuator.CHAUFFAGE) is not None:
         ev = evidence(ctx.zone, SensorType.TEMPERATURE, ctx.reading(SensorType.TEMPERATURE))
