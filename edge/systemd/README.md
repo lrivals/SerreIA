@@ -39,6 +39,28 @@ alerte `warning` sur `serre/<zone>/alerte` (remontée des erreurs au serveur).
 Mise à jour : `edge/deploy.sh [--tag vX] [bundle]` (dernier tag par défaut, uv sync, bascule du modèle,
 redémarrage, contrôle de santé, retour arrière automatique). Retour à la main : `edge/deploy.sh --rollback`.
 
+## Pont vers le broker du serveur (docs/18 M2)
+
+Seulement si le serveur a son propre broker (`SERREIA_MOSQUITTO_CONF=mosquitto.conf make
+stack-up`) ; sinon l'API et l'ingestion se connectent à celui du Pi. Sur le PC :
+
+```bash
+python -m tools.mqtt_passwords --pont <nom ou IP du serveur>   # --pont-tls : port 8883
+```
+
+Copier `backend/mosquitto/pont.conf` sur le Pi (il contient un mot de passe), puis sur le Pi :
+
+```bash
+sudo install -o root -g mosquitto -m 640 pont.conf /etc/mosquitto/conf.d/serreia-pont.conf
+sudo mosquitto_passwd -D /etc/mosquitto/passwd pont   # ce compte n'existe que sur le serveur
+# avec --pont-tls : sudo install -m 644 ca.crt /etc/mosquitto/serreia-ca.crt
+sudo systemctl restart mosquitto
+journalctl -u mosquitto -n 20                         # « Connecting bridge serreia-pont »
+```
+
+Le mosquitto du Pi doit garder `persistence true` (réglage de Debian) : la file d'attente
+survit alors à un redémarrage.
+
 ## Mise à jour par release (docs/18 O4)
 
 Le Pi installe une version construite par la CI au lieu de faire `git checkout` et `uv sync`

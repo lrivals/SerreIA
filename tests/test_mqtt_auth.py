@@ -29,6 +29,7 @@ from tools import mqtt_passwords as mp
 ROOT = Path(__file__).resolve().parents[1]
 ACL = mp.parse_acl(mp.ACL.read_text())
 ROLES = ("controleur", "api", "ingestion", "camera")
+PONT = mp.PONT_USER  # bridge of the Pi, on the broker of the server (tests/test_mqtt_pont.py)
 NODES = node_envs()  # ESP32 node id -> zone (firmware/platformio.ini)
 # Client ids (status topics) of each account: edge/publisher.py, services' NODE.
 CLIENT_IDS = {
@@ -89,23 +90,24 @@ def test_configure_sets_the_account_and_tls():
 
 
 def test_one_account_per_role_and_per_node():
-    assert set(mp.accounts()) == {*ROLES, *NODES}
+    assert set(mp.accounts()) == {*ROLES, PONT, *NODES}
     assert "" not in ACL[0]  # no rule for anonymous clients
 
 
 @pytest.mark.parametrize("zone", ["z1", "z2"])
 def test_only_the_controller_commands_the_actuators(zone):
     for act in Actuator:
-        expected = {"controleur", "camera"} if act is Actuator.LED else {"controleur"}
+        # The bridge relays the commands to the record of the server, where no node listens.
+        expected = {"controleur", PONT} | ({"camera"} if act is Actuator.LED else set())
         assert writers(cmd_topic(zone, act)) == expected, act
-    assert writers(capture_topic(zone)) == {"controleur"}
+    assert writers(capture_topic(zone)) == {"controleur", PONT}
     assert [r for u, rules in ACL[0].items() for r in rules if r == ("write", "serre/+/cmd/#")] \
         == [("write", "serre/+/cmd/#")]  # fmt: skip
     assert ("write", "serre/+/cmd/#") in ACL[0]["controleur"]
 
 
 def test_only_the_controller_and_the_api_publish_decisions():
-    assert writers(decision_topic("z1")) == {"controleur", "api"}
+    assert writers(decision_topic("z1")) == {"controleur", "api", PONT}  # PONT: relayed
 
 
 def test_nodes_publish_on_their_own_topics():
@@ -175,7 +177,7 @@ def test_passwords_kept_overridden_or_renewed(tmp_path):
 
 def test_generated_files_are_ignored_by_git():
     paths = ["backend/mosquitto/passwd", "backend/mosquitto/credentials.env",
-             "backend/mosquitto/certs/ca.key"]  # fmt: skip
+             "backend/mosquitto/pont.conf", "backend/mosquitto/certs/ca.key"]  # fmt: skip
     if shutil.which("git") is None or not (ROOT / ".git").exists():
         pytest.skip("git absent")
     out = subprocess.run(["git", "check-ignore", *paths], cwd=ROOT, capture_output=True,
