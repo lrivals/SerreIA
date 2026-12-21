@@ -5,10 +5,12 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from backend.api.app import create_app
 from backend.db import models as m
 from backend.ingestion.mqtt_ingest import Ingestor
+from backend.traceability import reconcile
 from common.mqtt import Decision, Ordre, decision_topic, decode, encode
 from edge.publisher import LoopbackBus, LoopbackPublisher
 
@@ -101,6 +103,31 @@ def test_manual_action(api):
     bad = dict(body, actionneur="pompe_nutri", duree_s=None)  # a pump must be bounded
     assert client.post("/api/actions/manuelle", json=bad).status_code == 422
     assert client.post("/api/actions/manuelle", json=dict(body, zone="z9")).status_code == 404
+
+
+def test_manual_action_without_answer_expires(api):
+    """Controller stopped or cut from the server: the order does not stay `validee`."""
+    client, bus, _, sessions = api
+    body = dict(zone="z1", actionneur="ventilo", action="on", duree_s=600, justification="aérer")
+    did = client.post("/api/actions/manuelle", json=body).json()["id"]
+    (msg,) = published(bus)
+
+    def statut_at(now) -> str:
+        with sessions.begin() as s:
+            reconcile(s, now)
+            return s.get(m.Decision, did).statut
+
+    assert statut_at(msg.expire + timedelta(seconds=30)) == "validee"  # the answer may be coming
+    assert statut_at(msg.expire + timedelta(minutes=1)) == "expiree"
+    with sessions() as s:
+        acts = s.scalars(select(m.Action).where(m.Action.decision_id == did))
+        assert {a.resultat for a in acts} <= {"annulee"}
+    # The bridge was cut, the controller did run it in time: its answer still counts.
+    ing = Ingestor(sessions, clock=lambda: msg.expire + timedelta(hours=1))
+    done = msg.model_copy(update=dict(statut="executee"))
+    ing.on_message(decision_topic("z1"), encode(done))
+    ing.close()
+    assert client.get(f"/api/decisions/{did}").json()["statut"] in ("executee", "terminee")
 
 
 def test_tree(api):

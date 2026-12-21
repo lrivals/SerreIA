@@ -10,6 +10,25 @@
 #include "ranges.h"
 #include "secrets.h"
 
+// TLS vers le broker (docs/18 M2), en option : MQTT_TLS 1 et MQTT_PORT 8883 dans secrets.h, et
+// include/mqtt_ca.h écrit par tools/mqtt_certs.sh.
+#ifndef MQTT_TLS
+#define MQTT_TLS 0
+#endif
+#if MQTT_TLS
+#if !__has_include("mqtt_ca.h")
+#error "mqtt_ca.h manquant : tools/mqtt_certs.sh, puis le copier dans include/ (docs/05 §6)"
+#endif
+#if MQTT_PORT == 1883
+#error "MQTT_TLS 1 : MQTT_PORT doit etre le port TLS du broker (8883)"
+#endif
+#include <NetworkClientSecure.h>
+
+#include "mqtt_ca.h"
+#elif MQTT_PORT == 8883
+#error "MQTT_PORT 8883 demande MQTT_TLS 1 (secrets.h)"
+#endif
+
 // Sans mot de passe, n'importe qui sur le Wi-Fi reflashe un nœud qui pilote des pompes et du
 // chauffage (docs/18 O5).
 #ifndef OTA_PASSWORD
@@ -21,6 +40,19 @@ static_assert(sizeof(OTA_PASSWORD) - 1 >= 12, "OTA_PASSWORD : 12 caracteres au m
 namespace serre {
 
 namespace {
+
+#if MQTT_TLS
+NetworkClientSecure netClient;
+// Une tentative bloque loop() : connexion + poignée de main + CONNACK restent sous le watchdog.
+// Par défaut, la seule poignée de main peut attendre 120 s.
+constexpr uint32_t kTlsConnectS = 5;
+constexpr uint32_t kTlsHandshakeS = 10;
+constexpr uint32_t kTlsMqttS = 5;
+static_assert((kTlsConnectS + kTlsHandshakeS + kTlsMqttS) * 1000 < WATCHDOG_TIMEOUT_MS,
+              "connexion TLS plus longue que le watchdog");
+#else
+WiFiClient netClient;
+#endif
 
 // Filtre MQTT : '+' = un niveau, '#' = la fin.
 bool topicMatches(const String& pattern, const char* topic) {
@@ -68,6 +100,15 @@ void Node::begin() {
   WiFi.setHostname(id_);
   connectWifi();
   configTzTime(TZ_POSIX, NTP_SERVER);
+#if MQTT_TLS
+  // Le broker doit présenter un certificat de notre CA, au nom exact de MQTT_HOST. Les dates du
+  // certificat ne sont pas vérifiées (core Arduino) : pas besoin de l'heure NTP pour se connecter.
+  netClient.setCACert(kMqttCaCert);
+  netClient.setConnectionTimeout(kTlsConnectS * 1000);
+  netClient.setHandshakeTimeout(kTlsHandshakeS);
+  mqtt_.setSocketTimeout(kTlsMqttS);
+#endif
+  mqtt_.setClient(netClient);
   mqtt_.setServer(MQTT_HOST, MQTT_PORT);
   mqtt_.setBufferSize(MQTT_MAX_PACKET_SIZE);
   mqtt_.setKeepAlive(30);
@@ -96,6 +137,7 @@ bool Node::connectMqtt() {
   snprintf(willTopic, sizeof willTopic, "serre/%s/status", id_);
   const char* user = strlen(MQTT_USER) ? MQTT_USER : nullptr;
   const char* pass = strlen(MQTT_PASSWORD) ? MQTT_PASSWORD : nullptr;
+  esp_task_wdt_reset();
   if (!mqtt_.connect(id_, user, pass, willTopic, 1, true, "offline")) return false;
   mqtt_.publish(willTopic, "online", true);
   for (int i = 0; i < nSubs_; ++i) mqtt_.subscribe(patterns_[i].c_str(), 1);

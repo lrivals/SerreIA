@@ -175,6 +175,17 @@ def test_ota_password_has_no_default():
     assert re.search(r"#ifndef OTA_PASSWORD\n#error", node)
 
 
+def test_tls_of_the_nodes_is_an_option_that_verifies_the_broker():
+    """docs/18 M2: off by default, never without the CA, an attempt shorter than the watchdog
+    (static_assert)."""
+    example = (FW / "include/secrets.example.h").read_text()
+    assert re.search(r"^#define MQTT_TLS 0$", example, re.M)
+    node = (FW / "lib/serre_net/src/serre_node.cpp").read_text()
+    assert "netClient.setCACert(kMqttCaCert);" in node
+    assert "setInsecure" not in sources()
+    assert re.search(r'#if !__has_include\("mqtt_ca.h"\)\n#error', node)
+
+
 SAMPLES = {"capteur": "temperature", "etat": "ventilo", "cmd": "ventilo"}
 
 

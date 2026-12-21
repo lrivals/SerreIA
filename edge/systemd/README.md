@@ -61,6 +61,39 @@ journalctl -u mosquitto -n 20                         # « Connecting bridge ser
 Le mosquitto du Pi doit garder `persistence true` (réglage de Debian) : la file d'attente
 survit alors à un redémarrage.
 
+## TLS des nœuds (docs/18 M2, facultatif)
+
+Chiffre le trafic Wi-Fi des nœuds, mots de passe MQTT compris. Sur le PC :
+
+```bash
+tools/mqtt_certs.sh <nom ou IP du serveur> <IP du Pi>   # l'IP du Pi = MQTT_HOST des nœuds
+cp backend/mosquitto/certs/mqtt_ca.h firmware/include/
+```
+
+Copier `serveur.crt`, `serveur.key` et `ca.crt` sur le Pi (pas `ca.key`), puis sur le Pi :
+
+```bash
+sudo install -o root -g mosquitto -m 640 serveur.key /etc/mosquitto/certs/serreia.key
+sudo install -m 644 serveur.crt /etc/mosquitto/certs/serreia.crt
+sudo install -m 644 ca.crt /etc/mosquitto/serreia-ca.crt
+sudo tee /etc/mosquitto/conf.d/serreia-tls.conf <<'FIN'
+listener 8883
+cafile /etc/mosquitto/serreia-ca.crt
+certfile /etc/mosquitto/certs/serreia.crt
+keyfile /etc/mosquitto/certs/serreia.key
+FIN
+sudo systemctl restart mosquitto
+mosquitto_sub -h <IP du Pi> -p 8883 --cafile /etc/mosquitto/serreia-ca.crt \
+    -u controleur -P … -t 'serre/+/status' -W 5        # vérifie le certificat et le compte
+```
+
+Les deux ports restent ouverts pendant le passage. Nœud par nœud : `MQTT_TLS 1` et
+`MQTT_PORT 8883` dans `secrets.h`, mise à jour OTA, puis `serre/<nœud>/status` à `online`. Un nœud
+qui ne se connecte pas reste joignable en OTA : remettre 1883, ou lire la cause sur le port série.
+Une fois tous les nœuds passés, réserver 1883 aux services du Pi : `listener 1883 127.0.0.1` dans
+`/etc/mosquitto/conf.d/serreia.conf`. Si l'API et l'ingestion du serveur se connectent
+directement au broker du Pi (sans pont), les passer d'abord sur 8883 avec `SERREIA_MQTT_CA`.
+
 ## Mise à jour par release (docs/18 O4)
 
 Le Pi installe une version construite par la CI au lieu de faire `git checkout` et `uv sync`

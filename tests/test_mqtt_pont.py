@@ -288,6 +288,13 @@ def test_what_the_pi_publishes_during_a_cut_of_the_server_arrives_after(serre):
     docker("pause", serre.names["pi"])
     docker("start", serre.names["serveur"])
     server = serre.client("serveur", "ingestion", "serre/#")
+    receive = server.on_message
+
+    def slower_than_the_bridge(*args) -> None:  # the server's broker must keep the difference
+        time.sleep(0.005)
+        receive(*args)
+
+    server.on_message = slower_than_the_bridge
     docker("unpause", serre.names["pi"])
     assert until(lambda: len(server.got) >= 1531), len(server.got)
     send(controller, DECISION, "après")

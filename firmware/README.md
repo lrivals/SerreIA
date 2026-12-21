@@ -3,7 +3,7 @@
 Projets PlatformIO des nœuds capteurs et actionneurs (voir [doc 06](../docs/06-capteurs-controle.md)). Toutes les cartes sont des **Seeed XIAO ESP32-C6** : un firmware de base commun, un programme par rôle et un environnement par nœud (`air` et `actionneurs` servent chacun z1 et z2).
 Les messages respectent le contrat MQTT de [doc 01](../docs/01-architecture.md#2-contrat-mqtt). La cohérence avec `common/mqtt/` (types de capteurs, plages physiques, actionneurs, formes des topics) est vérifiée côté Python par `tests/test_firmware_contract.py`.
 
-> Statut : **les 6 nœuds compilent** (17/12/2026, PlatformIO 6.2, flash 55 à 58 %, RAM 15 %) et les 10 tests natifs passent. Rien n'est encore flashé ni essayé sur une carte.
+> Statut : **les 6 nœuds compilent** (17/12/2026, PlatformIO 6.2, flash 55 à 58 %, RAM 15 %) et les tests natifs passent. Avec `MQTT_TLS 1` ils compilent aussi (21/12/2026, flash 60 à 63 %). Rien n'est encore flashé ni essayé sur une carte.
 
 ## Organisation
 
@@ -11,7 +11,8 @@ Les messages respectent le contrat MQTT de [doc 01](../docs/01-architecture.md#2
 |---|---|
 | `platformio.ini` | plateforme **pioarduino** `55.03.312-1` (core Arduino 3.x), `board = seeed_xiao_esp32c6`, envs `air`, `sol`, `solution`, `actionneurs`, `air_z2`, `actionneurs_z2`, `native` |
 | `include/node_config.h` | brochage et réglages de chaque nœud (sondes, actionneurs, limites, mode dégradé) |
-| `include/secrets.example.h` | Wi-Fi, broker, mot de passe OTA, fuseau : à copier en `secrets.h` (ignoré par git) |
+| `include/secrets.example.h` | Wi-Fi, broker, TLS, mot de passe OTA, fuseau : à copier en `secrets.h` (ignoré par git) |
+| `include/mqtt_ca.h` | seulement avec `MQTT_TLS 1` : CA du broker, écrite par `tools/mqtt_certs.sh` (ignorée par git) |
 | `lib/serre_logic/` | logique pure, sans Arduino : plages → `qualite` (`ranges.h`), trames HLK-LD2450 (`ld2450.h`), commandes et sécurités pompes (`command.h`), programme du mode dégradé (`degraded.h`), conversion des sondes de sol (`soil.h`) |
 | `lib/serre_net/` | socle `serre::Node` : Wi-Fi, MQTT avec LWT `serre/<noeud>/status`, NTP (horodatage UTC), OTA, watchdog matériel, `publishReading()` |
 | `src/<rôle>/main.cpp` | programme de chaque rôle |

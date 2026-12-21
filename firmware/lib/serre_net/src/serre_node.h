@@ -1,4 +1,4 @@
-// Socle commun des nœuds (docs/06 §3) : Wi-Fi, MQTT vers mosquitto sur le Pi avec LWT
+// Socle commun des nœuds (docs/06 §3) : Wi-Fi, MQTT (TLS en option) vers mosquitto sur le Pi, LWT
 // `serre/<noeud>/status = offline`, horloge NTP (horodatage ISO 8601 UTC du contrat),
 // mises à jour OTA, watchdog matériel, publication des mesures validées.
 #pragma once
@@ -19,7 +19,7 @@ class Node {
  public:
   static constexpr int kMaxSubs = NODE_MAX_SUBS;
 
-  Node(const char* nodeId, const char* zone) : id_(nodeId), zone_(zone), mqtt_(wifi_) {}
+  Node(const char* nodeId, const char* zone) : id_(nodeId), zone_(zone) {}
 
   void begin();
   // À appeler à chaque tour de loop() : connexions, OTA, watchdog.
@@ -51,8 +51,7 @@ class Node {
 
   const char* id_;
   const char* zone_;
-  WiFiClient wifi_;
-  PubSubClient mqtt_;
+  PubSubClient mqtt_;  // client réseau posé par begin(), selon MQTT_TLS (secrets.h)
   String patterns_[kMaxSubs];
   MessageHandler handlers_[kMaxSubs];
   int nSubs_ = 0;

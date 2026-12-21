@@ -145,6 +145,12 @@ jobs:
       - run: cp include/secrets.example.h include/secrets.h
       - run: ~/pio/bin/pio run -e air 2>&1 | grep "OTA_PASSWORD manquant"
       - run: echo '#define OTA_PASSWORD "compilation-ci-seule"' >> include/secrets.h && ~/pio/bin/pio run
+      # Option TLS (docs/18 M2) : sans la CA, la compilation échoue ; avec, un capteur et un
+      # nœud actionneurs suffisent (même socle réseau pour les six).
+      - run: sed -i 's/MQTT_TLS 0/MQTT_TLS 1/; s/MQTT_PORT 1883/MQTT_PORT 8883/' include/secrets.h
+      - run: ~/pio/bin/pio run -e air 2>&1 | grep "mqtt_ca.h manquant"
+      - run: MQTT_CERTS_DIR=/tmp/certs ../tools/mqtt_certs.sh 192.168.1.10 && cp /tmp/certs/mqtt_ca.h include/
+      - run: ~/pio/bin/pio run -e air -e actionneurs
 
   notebooks:
     runs-on: ubuntu-latest
