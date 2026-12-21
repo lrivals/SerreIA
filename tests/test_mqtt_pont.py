@@ -20,7 +20,7 @@ from common.mqtt.topics import (
     decision_topic,
     sante_topic,
 )
-from tests.test_mqtt_auth import IMAGE, ROOT, _client, _docker_ok
+from tests.test_mqtt_auth import IMAGE, ROOT, _docker_ok
 from tools import mqtt_passwords as mp
 
 DECISION = decision_topic("z1")
@@ -167,27 +167,30 @@ class Serre:
         subprocess.run(["docker", "network", "rm", self.net], capture_output=True, check=False)
 
     def client(self, broker: str, user: str, *topics: str):
-        """A connected client; `.got`: (topic, payload) received on `topics`."""
+        """A connected client; `.got`: (topic, payload) received on `topics`. Subscribed at
+        each connection: while the broker starts, the proxy of Docker accepts, then cuts."""
+        import paho.mqtt.client as mqtt
+
         port = int(docker("port", self.names[broker], "1883/tcp").split()[0].rsplit(":", 1)[1])
-        c = None
+        c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=uuid.uuid4().hex)
+        c.username_pw_set(user, self.creds[user])
+        c.reconnect_delay_set(1, 1)
+        c.got, ready, wanted = [], [], max(len(topics), 1)
 
-        def connect() -> bool:
-            nonlocal c
-            try:
-                c = _client(port, user, self.creds[user])
-            except OSError:  # the broker is starting
-                return False
-            return True
+        def on_connect(cl, ud, flags, reason, props=None) -> None:
+            ready.clear()
+            if not topics and not reason.is_failure:
+                ready.append(True)
+            for t in topics:
+                cl.subscribe(t, qos=1)
 
-        assert until(connect, 20), docker("logs", self.names[broker])
-        c.got, ready = [], []
-        c.on_message = lambda cl, ud, msg: c.got.append((msg.topic, msg.payload.decode()))
+        c.on_connect = on_connect
         c.on_subscribe = lambda *a: ready.append(True)
-        c.loop_start()
-        for t in topics:
-            c.subscribe(t, qos=1)
-        assert until(lambda: len(ready) == len(topics), 10)
+        c.on_message = lambda cl, ud, msg: c.got.append((msg.topic, msg.payload.decode()))
         self.clients.append(c)
+        c.connect_async("127.0.0.1", port, 10)
+        c.loop_start()
+        assert until(lambda: len(ready) == wanted, 30), docker("logs", self.names[broker])
         return c
 
     def linked(self, pi, server) -> None:
