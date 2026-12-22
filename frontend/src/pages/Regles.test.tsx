@@ -44,7 +44,7 @@ describe("Regles", () => {
     const fetch = routes({
       "POST /regles/regles/verifier": {
         valide: false,
-        erreurs: ["classe_conf_min : Input should be less than or equal to 1"],
+        erreurs: ["classe_conf_min : doit être inférieur ou égal à 1"],
         avertissements: ["document vide : seuils par défaut"],
       },
     });
@@ -58,7 +58,7 @@ describe("Regles", () => {
     expect(screen.getByText("non enregistré")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Vérifier/ }));
     expect(await screen.findByText(/1 erreur\(s\) : publication impossible/)).toBeInTheDocument();
-    expect(screen.getByText(/less than or equal to 1/)).toBeInTheDocument();
+    expect(screen.getByText(/inférieur ou égal à 1/)).toBeInTheDocument();
     expect(screen.getByText("document vide : seuils par défaut")).toBeInTheDocument();
     const [call] = appels(fetch, /verifier$/);
     expect(JSON.parse(String(call.init?.body))).toEqual({ contenu: "classe_conf_min: 2\n" });

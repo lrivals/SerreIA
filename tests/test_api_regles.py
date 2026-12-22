@@ -74,8 +74,10 @@ def test_reference_before_any_publication_is_the_file(api):
     [
         ("classe_conf_min: [0.6\n", "YAML ligne"),
         ("recapture_s: 10\nrecapture_s: 20\n", "clé en double « recapture_s »"),
-        ("seuil_inconnu: 3\n", "seuil_inconnu"),
-        ("classe_conf_min: 1.5\n", "classe_conf_min"),
+        ("seuil_inconnu: 3\n", "seuil_inconnu : champ inconnu"),
+        ("classe_conf_min: 1.5\n", "classe_conf_min : doit être inférieur ou égal à 1"),
+        ("recapture_s: dix\n", "recapture_s : nombre attendu"),
+        ("validation: {securite.cuve_vide: oui!}\n", "booléen attendu (true ou false)"),
         ("validation: {maladie.inconnue: true}\n", "validation.maladie.inconnue : règle inconnue"),
         ("recapture_s: 0\n", "recapture_s : doit être > 0"),
         ("hr_min_abaissement: 120\n", "hr_min_abaissement : hors de [0, 100]"),
@@ -115,7 +117,8 @@ def test_invalid_recipes(api):
         c, "recettes", recettes(laitue=humide)
     )
     assert "identifiant invalide" in erreurs(c, "recettes", recettes(**{"Laitue X": LAITUE}))
-    assert "laitue.stades" in erreurs(c, "recettes", recettes(laitue={"espece": "laitue"}))
+    sans_stades = recettes(laitue={"espece": "laitue"})
+    assert "laitue.stades : champ obligatoire" in erreurs(c, "recettes", sans_stades)
     double = RECETTES + "\ntomate-standard:\n  espece: tomate\n"
     assert "clé en double « tomate-standard »" in erreurs(c, "recettes", double)
     assert erreurs(c, "recettes", "") == "aucune recette"
@@ -201,3 +204,24 @@ def test_routes_need_a_token(tmp_path):
     jeton = c.post("/api/auth/login", json={"mot_de_passe": "tomate"}).json()["jeton"]
     h = {"Authorization": f"Bearer {jeton}"}
     assert c.get("/api/regles/regles", headers=h).status_code == 200
+
+
+def test_pydantic_messages_in_french():
+    """docs/18 U8: the usual errors in French, others left as pydantic writes them."""
+    from backend.config.regles import message_fr
+
+    assert message_fr({"type": "missing", "msg": "Field required"}) == "champ obligatoire"
+    err = {"type": "literal_error", "msg": "…", "ctx": {"expected": "'a', 'b' or 'c'"}}
+    assert message_fr(err) == "valeur attendue : 'a', 'b' ou 'c'"
+    assert message_fr({"type": "greater_than", "msg": "…", "ctx": {"gt": 0.5}}) == (
+        "doit être supérieur à 0.5"
+    )
+    assert message_fr({"type": "value_error", "msg": "Value error, zones en double"}) == (
+        "zones en double"
+    )
+    assert message_fr({"type": "url_parsing", "msg": "Input should be a valid URL"}) == (
+        "Input should be a valid URL"
+    )
+    assert message_fr({"type": "greater_than", "msg": "Input should be > 0", "ctx": {}}) == (
+        "Input should be > 0"
+    )
