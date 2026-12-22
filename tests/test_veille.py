@@ -117,6 +117,57 @@ def test_never_seen_controller_and_retained_status():
     assert s.at(119) == [] and len(s.at(120)) == 2
 
 
+def attendu(ouvertes=None) -> Serre:
+    """A watch that expects a controller on its broker (production)."""
+    s = Serre(ouvertes=ouvertes)
+    v = s.veille
+    s.veille = VeilleControleur(v.publish, v.zones, v.clock, v.connecte, ouvertes, attendu=True)
+    s.veille.attach(s.bus)
+    return s
+
+
+def test_expected_controller_never_seen_is_an_outage():
+    s = attendu()
+    assert s.run(0, 120, alive=False) == []
+    out = s.run(120, 600, alive=False)
+    assert [(t, n) for t, n, _ in out] == [(120, "critique")]  # counted from the first tick
+    assert "aucun statut du contrôleur depuis 2 min" in out[0][2]
+    assert s.at(700) == []  # once per outage
+    assert s.at(710, "online") == []
+    assert [(n, "de retour" in t) for _, n, t in s.at(740)] == [("info", True)] * 2
+    assert s.run(750, 2000) == []
+
+
+def test_expected_controller_seen_in_time():
+    s = attendu()
+    assert s.at(0) == [] and s.at(110, "online") == [] and s.run(110, 2000) == []
+    s = attendu()
+    s.status("offline")  # retained: the usual outage, with its own text
+    out = s.run(0, 200, alive=False)
+    assert len(out) == 1 and "contrôleur arrêté" in out[0][2]
+
+
+def test_expected_controller_wait_restarts_after_a_disconnection_or_a_pause():
+    s = attendu()
+    s.run(0, 100, alive=False)
+    s.connected = False
+    assert s.run(100, 1000, alive=False) == []  # the ingestion is off the broker
+    s.connected = True
+    assert s.run(1000, 1120, alive=False) == []  # its retained status may come back
+    assert len(s.run(1120, 1130, alive=False)) == 1
+    s = attendu()
+    s.run(0, 100, alive=False)
+    assert s.run(9000, 9130, alive=False) == []  # asleep between 100 and 9000, then 9010 + 120
+    assert len(s.run(9130, 9140, alive=False)) == 1
+
+
+def test_expected_controller_with_an_outage_read_from_the_database():
+    s = attendu(ouvertes={"z1": T0 - timedelta(hours=1), "z2": T0 - timedelta(hours=1)})
+    assert s.run(0, 600, alive=False) == []  # already alerted, not again
+    s.status("online")
+    assert [n for _, n, _ in s.run(600, 700)] == ["info"]
+
+
 def test_invalid_status_is_ignored(serre):
     serre.bus.publish(status_topic(CONTROLEUR), b"\xff??")
     assert serre.at(500) == []
