@@ -23,6 +23,7 @@ import difflib
 import hashlib
 import logging
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -132,11 +133,76 @@ def _yaml_error(e: yaml.YAMLError) -> str:
     return f"YAML {where}{problem}"
 
 
+# The usual pydantic errors in French, by `type`, formatted with their `ctx` (docs/18 U8).
+# Another type keeps the message of pydantic, in English.
+MESSAGES_FR = {
+    "missing": "champ obligatoire",
+    "extra_forbidden": "champ inconnu",
+    "string_type": "texte attendu",
+    "int_type": "nombre entier attendu",
+    "int_parsing": "nombre entier attendu",
+    "int_from_float": "nombre entier attendu, sans décimale",
+    "float_type": "nombre attendu",
+    "float_parsing": "nombre attendu",
+    "bool_type": "booléen attendu (true ou false)",
+    "bool_parsing": "booléen attendu (true ou false)",
+    "dict_type": "dictionnaire attendu (clé : valeur)",
+    "model_type": "dictionnaire attendu (clé : valeur)",
+    "model_attributes_type": "dictionnaire attendu (clé : valeur)",
+    "list_type": "liste attendue",
+    "tuple_type": "liste attendue",
+    "greater_than": "doit être supérieur à {gt}",
+    "greater_than_equal": "doit être supérieur ou égal à {ge}",
+    "less_than": "doit être inférieur à {lt}",
+    "less_than_equal": "doit être inférieur ou égal à {le}",
+    "multiple_of": "doit être un multiple de {multiple_of}",
+    "finite_number": "nombre fini attendu",
+    "literal_error": "valeur attendue : {expected}",
+    "enum": "valeur attendue : {expected}",
+    "string_too_short": "au moins {min_length} caractère(s)",
+    "string_too_long": "au plus {max_length} caractère(s)",
+    "string_pattern_mismatch": "format attendu : {pattern}",
+    "too_short": "au moins {min_length} élément(s)",
+    "too_long": "au plus {max_length} élément(s)",
+    "time_type": "heure attendue (HH:MM)",
+    "time_parsing": "heure attendue (HH:MM)",
+    "date_type": "date attendue (AAAA-MM-JJ)",
+    "date_parsing": "date attendue (AAAA-MM-JJ)",
+    "datetime_type": "date et heure attendues (AAAA-MM-JJTHH:MM)",
+    "datetime_parsing": "date et heure attendues (AAAA-MM-JJTHH:MM)",
+}
+
+
+def _expected(text: str) -> str:
+    """`'a', 'b' or 'c'` of pydantic → `'a', 'b' ou 'c'`."""
+    head, sep, last = text.rpartition(" or ")
+    return f"{head} ou {last}" if sep else text
+
+
+def message_fr(err: Mapping) -> str:
+    """The message of a pydantic error (`ValidationError.errors()`), in French when known."""
+    kind, ctx = err.get("type"), dict(err.get("ctx") or {})
+    if kind in ("value_error", "assertion_error"):  # ours, already in French
+        return str(err["msg"]).removeprefix("Value error, ").removeprefix("Assertion failed, ")
+    gabarit = MESSAGES_FR.get(kind)
+    if gabarit is None:
+        return str(err["msg"])
+    if "expected" in ctx:
+        ctx["expected"] = _expected(str(ctx["expected"]))
+    for k, v in ctx.items():  # a bound of 1.0 written 1, as in the YAML
+        if isinstance(v, float) and v.is_integer():
+            ctx[k] = int(v)
+    try:
+        return gabarit.format(**ctx)
+    except (KeyError, IndexError, ValueError):  # a context of another version of pydantic
+        return str(err["msg"])
+
+
 def _pydantic(prefix: str, e: ValidationError) -> list[str]:
     out = []
     for err in e.errors():
         loc = ".".join(str(p) for p in err["loc"])
-        msg = err["msg"].removeprefix("Value error, ")
+        msg = message_fr(err)
         out.append(f"{prefix}{loc} : {msg}" if loc else f"{prefix}{msg}".rstrip(". "))
     return out
 
