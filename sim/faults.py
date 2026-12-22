@@ -6,6 +6,8 @@ CLI syntax (`python -m sim --panne …`), times in simulated minutes from the st
     deconnexion:esp32-02@10-40       node silent and `offline` from 10 to 40 min
     deconnexion:broker@10-20         the broker is down: every node cut, every message of the
                                      in-memory bus lost (the controller keeps running)
+    muet:pi-controller@60-80         the controller is frozen but still connected: `online`,
+                                     no tick and no counters on `sante` (docs/18 C4)
     cuve_vide:z2@120                 the tank of z2 drops to 0 % at minute 120
     valeur:z1/humidite=92@0-240      the sensor reads about 92 from minute 0 to 240
     maladie:z1-A1/tomate/maladie/mildiou@30-180
@@ -23,9 +25,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
-Kind = Literal["fige", "aberrant", "deconnexion", "cuve_vide", "valeur", "maladie", "actionneur_hs"]
+Kind = Literal[
+    "fige", "aberrant", "deconnexion", "muet", "cuve_vide", "valeur", "maladie", "actionneur_hs"
+]
 _RE = re.compile(
-    r"^(fige|aberrant|deconnexion|cuve_vide|valeur|maladie|actionneur_hs):([\w/=.-]+)"
+    r"^(fige|aberrant|deconnexion|muet|cuve_vide|valeur|maladie|actionneur_hs):([\w/=.-]+)"
     r"@(\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?$"
 )
 
@@ -82,6 +86,10 @@ class Faults:
             f.kind == "deconnexion" and (f.target == node or (broker and f.target == BROKER))
             and f.active(t) for f in self.faults
         )  # fmt: skip
+
+    def silent(self, node: str, t: datetime) -> bool:
+        """The service is frozen but connected (`muet`): it publishes nothing more."""
+        return any(f.kind == "muet" and f.target == node and f.active(t) for f in self.faults)
 
     def broker_down(self, t: datetime) -> bool:
         return self.disconnected(BROKER, t)

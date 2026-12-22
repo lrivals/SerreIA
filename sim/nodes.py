@@ -197,6 +197,12 @@ class ActuatorNode:
         if self.connected:
             self.watch.on_status(online, self._ms(t))
 
+    def on_sante(self, key: int, t: datetime) -> None:
+        """onControllerSante(): counters of the controller, its beat (docs/18 C4); `key`
+        identifies the message, as the hash of the payload does in the firmware."""
+        if self.connected:
+            self.watch.on_sante(key, self._ms(t))
+
     def on_reading(self, zone: str, sensor: SensorType, r: SensorReading, t: datetime) -> None:
         """onReading(): temperature of a zone of the node (frost protection of the degraded
         mode) and its niveau_cuve (backup of the float switch); readings in error ignored."""
@@ -280,7 +286,12 @@ class ActuatorNode:
         ctl_lost = self.watch_controller and self.watch.lost(now, dg.CONTROLLER_LOST_MS)
         if (mqtt_lost or ctl_lost) and self.degraded_since is None:
             self.degraded_since = t
-            cause = "perte MQTT" if mqtt_lost else "contrôleur absent"
+            if mqtt_lost:
+                cause = "perte MQTT"
+            elif self.watch.silent(now, dg.CONTROLLER_LOST_MS):
+                cause = "contrôleur muet"
+            else:
+                cause = "contrôleur absent"
             self.degraded_log.append((t, f"entree: {cause}"))
             log.warning("%s : %s > 2 min, mode dégradé", self.id, cause)
             self._all_off(t)

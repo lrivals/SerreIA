@@ -316,13 +316,14 @@ void test_vectors_controller() {
       const uint32_t t = e[1].as<uint32_t>();
       if (kind == "status") w.onStatus(e[2].as<bool>(), t);
       if (kind == "broker_lost") w.onBrokerLost(e[2].as<uint32_t>());
+      if (kind == "sante") w.onSante(e[2].as<uint32_t>(), t);
       if (kind == "check") {
         TEST_ASSERT_EQUAL_MESSAGE(e[2].as<bool>(), w.lost(t, limit), seq["nom"].as<const char*>());
         ++n;
       }
     }
   }
-  TEST_ASSERT_GREATER_THAN(10, n);
+  TEST_ASSERT_GREATER_THAN(20, n);
 }
 
 void test_vectors_fresh() {

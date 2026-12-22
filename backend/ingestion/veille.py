@@ -173,8 +173,8 @@ class VeilleControleur:
                 elif self.muet:
                     texte = (
                         f"contrôleur connecté mais muet depuis {absent_s / 60:.0f} min (figé, ou "
-                        "liaison avec le serveur coupée) : régulation à vérifier, les nœuds ne "
-                        "passent pas d'eux-mêmes en mode dégradé"
+                        "liaison avec le serveur coupée) : régulation à vérifier ; s'il est "
+                        "figé, les nœuds passent en mode dégradé"
                     )
                 else:
                     texte = (

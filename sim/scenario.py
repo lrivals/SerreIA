@@ -443,7 +443,8 @@ def run_fast(scenario: Scenario, sessions=None, config: Path | None = None,
                      scenario=scenario, restart=controller_at if etat else None)  # fmt: skip
     # The watch of the ingestion on the controller (docs/18 C2), with or without a database.
     zones = [z.id for z in sim.controller.greenhouse.cfg.zones]
-    veille = VeilleControleur(sim.pub.publish, lambda: zones, lambda: clock["t"])
+    veille = VeilleControleur(sim.pub.publish, lambda: zones, lambda: clock["t"],
+                              connecte=lambda: not bus.cut)  # fmt: skip
     veille.attach(bus)
     try:
         while sim.t < scenario.fin:

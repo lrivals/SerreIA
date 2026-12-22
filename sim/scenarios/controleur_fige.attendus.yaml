@@ -1,0 +1,32 @@
+# Attendus du scénario « contrôleur figé » (docs/18 C2, C4), vérifiés par sim/attendus.py.
+# Un blocage d'une minute ne fait pas basculer les nœuds ; au-delà de 2 min sans nouveaux
+# compteurs, les deux nœuds actionneurs passent en mode dégradé (« contrôleur muet ») et en
+# sortent au premier battement qui suit le déblocage ; le contrôleur reprend la régulation.
+degrade:
+  - {nom: pas de repli sur un blocage d'une minute (z1), noeud: esp32-04, de: J0 09:00,
+     a: J0 09:05, jamais: true}
+  - {nom: pas de repli sur un blocage d'une minute (z2), noeud: esp32-06, de: J0 09:00,
+     a: J0 09:05, jamais: true}
+  - {nom: repli de esp32-04 au-delà de 2 min, noeud: esp32-04, de: J0 10:00, a: J0 10:20,
+     entree_s: [110, 140], sortie_s: 20, cause: contrôleur muet}
+  - {nom: repli de esp32-06 au-delà de 2 min, noeud: esp32-06, de: J0 10:00, a: J0 10:20,
+     entree_s: [110, 140], sortie_s: 20, cause: contrôleur muet}
+attendus:
+  - {nom: régulation reprise au retour (z1), zone: z1, de: J0 10:20, a: J0 10:25,
+     actionneur: ventilo}
+  - {nom: circulation reprise au retour (z2), zone: z2, de: J0 10:20, a: J0 10:25,
+     actionneur: pompe_nutri, action: "on"}
+  - {nom: aucune décision pendant le blocage, de: J0 10:00, a: J0 10:20, statut: proposee,
+     max: 0}
+  # Le statut reste `online` : seule la veille des compteurs de l'ingestion
+  # (backend/ingestion/veille.py) voit le blocage, et alerte une fois par zone.
+  - {nom: alerte « connecté mais muet » (z1), zone: z1, alerte: connecté mais muet,
+     de: J0 10:01, a: J0 10:03}
+  - {nom: alerte « connecté mais muet » (z2), zone: z2, alerte: connecté mais muet,
+     de: J0 10:01, a: J0 10:03}
+  - {nom: une seule alerte « connecté mais muet » par zone, alerte: connecté mais muet, max: 2}
+  - {nom: retour du contrôleur annoncé, zone: z1, alerte: contrôleur de retour, de: J0 10:20,
+     a: J0 10:22, max: 1}
+limites:
+  - {nom: pas de rafale de commandes au retour, de: J0 10:20, a: J0 10:30, commandes_max: 6,
+     fenetre_s: 60}

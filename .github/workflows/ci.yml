@@ -35,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         nom: [journee, mildiou, sonde_muette_chauffage, redemarrage_controleur,
-              controleur_plante, broker_coupe, config_a_chaud, hiver_gel, canicule, physique_ete, botrytis_nuit,
+              controleur_plante, controleur_fige, broker_coupe, config_a_chaud, hiver_gel, canicule, physique_ete, botrytis_nuit,
               stade_auto, arrosage_substrat]
     steps:
       - uses: actions/checkout@v4

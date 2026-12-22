@@ -37,27 +37,46 @@ def degraded_cycle(p: DegradedPlan, since_s: int) -> bool:
 
 class ControllerWatch:
     """Absent controller: not `online` for more than `limit_ms` (offline, never heard since
-    the start, or unknown because the node lost the broker)."""
+    the start, or unknown because the node lost the broker), or `online` but frozen: no new
+    counters on `serre/pi-controller/sante` for more than `limit_ms`, once counters were heard
+    since the start of the node. `key` identifies a counters message (the firmware hashes the
+    payload): the retained one given again at reconnection is not a new beat."""
 
     def __init__(self) -> None:
         self.online = False
         self.not_online_since_ms = 0
+        self.beating = False
+        self.beat_key = 0
+        self.beat_ms = 0
 
     def begin(self, now_ms: int) -> None:
         self.online, self.not_online_since_ms = False, now_ms % _U32
+        self.beating = False
 
     def on_status(self, is_online: bool, now_ms: int) -> None:
         if is_online:
+            if not self.online:
+                self.beat_ms = now_ms % _U32
             self.online = True
         elif self.online:
             self.online, self.not_online_since_ms = False, now_ms % _U32
+
+    def on_sante(self, key: int, now_ms: int) -> None:
+        if self.beating and key == self.beat_key:
+            return
+        self.beating, self.beat_key, self.beat_ms = True, key, now_ms % _U32
 
     def on_broker_lost(self, lost_at_ms: int) -> None:
         if self.online:
             self.online, self.not_online_since_ms = False, lost_at_ms % _U32
 
+    def silent(self, now_ms: int, limit_ms: int) -> bool:
+        return self.online and self.beating and (now_ms - self.beat_ms) % _U32 > limit_ms
+
     def lost(self, now_ms: int, limit_ms: int) -> bool:
-        return not self.online and (now_ms - self.not_online_since_ms) % _U32 > limit_ms
+        if not self.online:
+            return (now_ms - self.not_online_since_ms) % _U32 > limit_ms
+        return self.silent(now_ms, limit_ms)
 
 
 @dataclass(frozen=True)

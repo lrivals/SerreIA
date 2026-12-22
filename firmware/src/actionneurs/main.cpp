@@ -67,7 +67,7 @@ constexpr int zoneCount() {
   for (int i = 0; i < kN; ++i) n += firstOfZone(i);
   return n;
 }
-static_assert(3 * zoneCount() + 1 <= serre::Node::kMaxSubs, "NODE_MAX_SUBS trop petit");
+static_assert(3 * zoneCount() + 2 <= serre::Node::kMaxSubs, "NODE_MAX_SUBS trop petit");
 
 Output outputs[kN];
 bool inDegraded = false;
@@ -187,6 +187,14 @@ void onControllerStatus(const char*, const uint8_t* payload, size_t len) {
   controller.onStatus(online, millis());
 }
 
+// Compteurs du contrôleur, battement de 10 s (docs/18 C4) : empreinte FNV-1a du payload, qui
+// change avec son `ts` ; le message retenu redonné à la reconnexion garde la même.
+void onControllerSante(const char*, const uint8_t* payload, size_t len) {
+  uint32_t h = 2166136261u;
+  for (size_t i = 0; i < len; ++i) h = (h ^ payload[i]) * 16777619u;
+  controller.onSante(h, millis());
+}
+
 void enforce() {
   for (auto& o : outputs) {
     if (o.cmd.action == serre::Action::Off) continue;
@@ -203,8 +211,10 @@ void degradedMode() {
   if (lost && !inDegraded) {
     inDegraded = true;
     degradedSinceMs = now;
-    Serial.println(mqttLost ? "perte MQTT > 2 min : mode dégradé"
-                            : "contrôleur absent > 2 min : mode dégradé");
+    const char* cause = mqttLost                                   ? "perte MQTT"
+                        : controller.silent(now, CONTROLLER_LOST_MS) ? "contrôleur muet"
+                                                                     : "contrôleur absent";
+    Serial.printf("%s > 2 min : mode dégradé\n", cause);
     for (auto& o : outputs) {
       off(o);
       o.frost = serre::FrostState{};
@@ -282,6 +292,7 @@ void setup() {
     node.subscribe(pattern, onReading);
   }
   node.subscribe(CONTROLLER_STATUS_TOPIC, onControllerStatus);
+  node.subscribe(CONTROLLER_SANTE_TOPIC, onControllerSante);
 }
 
 void loop() {

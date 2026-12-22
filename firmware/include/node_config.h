@@ -107,14 +107,16 @@ struct ActuatorPin {
 #define PWM_FREQ_HZ 25000            // ventilateurs 4 fils ; LED : fréquence du driver
 #define PWM_BITS 10
 
-// Mode dégradé (perte MQTT > 2 min, ou contrôleur absent > 2 min, docs/18 C4). Ventilation
-// et arrosage en terre : programme horaire minimal, heure locale. NFT : les racines sèchent en
-// moins d'une heure sans circulation, donc `pompe_nutri` tourne par cycles comptés depuis la
-// perte, sans avoir besoin de l'heure. Hors gel : `chauffage` sous FROST_BELOW_C (t_hors_gel),
-// sur la T° de la zone reçue par MQTT (nœud air) : sans broker, pas de T°, donc pas de hors
-// gel ; le thermostat antigel du radiateur reste la défense matérielle (docs/23).
+// Mode dégradé (perte MQTT > 2 min, ou contrôleur absent ou figé > 2 min, docs/18 C4).
+// Ventilation et arrosage en terre : programme horaire minimal, heure locale. NFT : les
+// racines sèchent en moins d'une heure sans circulation, donc `pompe_nutri` tourne par cycles
+// comptés depuis la perte, sans avoir besoin de l'heure. Hors gel : `chauffage` sous
+// FROST_BELOW_C (t_hors_gel), sur la T° de la zone reçue par MQTT (nœud air) : sans broker,
+// pas de T°, donc pas de hors gel ; le thermostat antigel du radiateur reste la défense
+// matérielle (docs/23).
 #define CONTROLLER_STATUS_TOPIC "serre/pi-controller/status"  // NODE de edge/controller
-#define CONTROLLER_LOST_MS 120000UL  // contrôleur pas `online` depuis 2 min -> mode dégradé
+#define CONTROLLER_SANTE_TOPIC "serre/pi-controller/sante"    // compteurs, toutes les 10 s
+#define CONTROLLER_LOST_MS 120000UL  // pas `online`, ou compteurs figés, depuis 2 min -> dégradé
 #define FROST_BELOW_C 5.0f           // t_hors_gel
 #define FROST_HYSTERESIS_C 1.0f      // arrêt à 6 °C
 #define FROST_MAX_ON_S 1800          // marche continue au plus 30 min,
