@@ -1,5 +1,6 @@
 // Mode dégradé (docs/06 §3, docs/18 C4) : perte MQTT > 2 min, ou contrôleur absent (statut
-// `serre/pi-controller/status` autre que `online` depuis plus de 2 min). Programme horaire
+// `serre/pi-controller/status` autre que `online` depuis plus de 2 min, ou `online` mais
+// figé : plus de compteurs sur `serre/pi-controller/sante` depuis 2 min). Programme horaire
 // minimal pour l'arrosage et la ventilation, en heure locale ; hors gel du chauffage sur la
 // T° de la zone ; tout le reste à l'arrêt. Sans heure valide (NTP jamais synchronisé), pas de
 // programme horaire. Les cycles de circulation NFT et le hors gel se comptent depuis l'entrée
@@ -50,21 +51,41 @@ inline bool degradedCycle(const DegradedPlan& p, uint32_t sinceS) {
 // `online` depuis plus de `limitMs` : statut `offline`, jamais reçu depuis le démarrage, ou
 // inconnu parce que le nœud a lui-même perdu le broker. Un redémarrage rapide du contrôleur
 // (`offline` puis `online` en quelques secondes) ne fait donc pas basculer le nœud.
+//
+// Battement : le contrôleur publie aussi ses compteurs sur `serre/pi-controller/sante`
+// (retenu) à chaque cycle de 10 s, même un cycle en erreur (edge/controller/service.py). Un
+// contrôleur `online` dont les compteurs ne changent plus depuis `limitMs` est figé (boucle
+// bloquée, client MQTT encore vivant) : il compte aussi comme absent. Le battement n'est
+// exigé qu'une fois des compteurs reçus depuis le démarrage du nœud (un contrôleur qui n'en
+// publie pas reste jugé sur son seul statut). `key` identifie le message (empreinte du
+// payload, qui porte son `ts`) : le message retenu redonné à la reconnexion n'est pas un
+// nouveau battement.
 struct ControllerWatch {
   bool online = false;            // dernier statut entendu
   uint32_t notOnlineSinceMs = 0;  // début de la période sans `online`
+  bool beating = false;           // des compteurs reçus depuis le démarrage
+  uint32_t beatKey = 0;           // empreinte des derniers compteurs
+  uint32_t beatMs = 0;            // dernier battement, ou passage à `online`
 
   void begin(uint32_t nowMs) {
     online = false;
     notOnlineSinceMs = nowMs;
+    beating = false;
   }
   void onStatus(bool isOnline, uint32_t nowMs) {
     if (isOnline) {
+      if (!online) beatMs = nowMs;  // délai de `limitMs` pour les premiers compteurs
       online = true;
     } else if (online) {
       online = false;
       notOnlineSinceMs = nowMs;
     }
+  }
+  void onSante(uint32_t key, uint32_t nowMs) {
+    if (beating && key == beatKey) return;  // message retenu redonné
+    beating = true;
+    beatKey = key;
+    beatMs = nowMs;
   }
   // Broker perdu depuis `lostAtMs` : le statut n'est plus connu depuis ce moment. À la
   // reconnexion, le statut retenu redit `online` (contrôleur présent) ou `offline`.
@@ -74,8 +95,13 @@ struct ControllerWatch {
       notOnlineSinceMs = lostAtMs;
     }
   }
+  // `online`, mais sans nouveaux compteurs depuis plus de `limitMs`.
+  bool silent(uint32_t nowMs, uint32_t limitMs) const {
+    return online && beating && nowMs - beatMs > limitMs;
+  }
   bool lost(uint32_t nowMs, uint32_t limitMs) const {
-    return !online && nowMs - notOnlineSinceMs > limitMs;
+    if (!online) return nowMs - notOnlineSinceMs > limitMs;
+    return silent(nowMs, limitMs);
   }
 };
 

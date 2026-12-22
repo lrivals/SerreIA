@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from backend.consumption import compute_day
 from backend.db import models as m
 from backend.ingestion.mqtt_ingest import Ingestor
+from common.mqtt import sante_topic
 from edge.controller.service import Controller
 from edge.publisher import LoopbackBus, LoopbackPublisher
 from sim.simulation import Simulation
@@ -44,7 +45,11 @@ def count(sessions, model, *where) -> int:
 
 
 def check(sessions, ing, bus, totals):
-    assert ing.rejets == 0 and ing.recus == len(bus.log)
+    # every message is ingested, except the counters of the controller (its beat, docs/18
+    # C4), watched by the ingestion but not stored
+    ingested = [t for t, _ in bus.log if t != sante_topic("pi-controller")]
+    assert ing.rejets == 0 and ing.recus == len(ingested)
+    assert len(ingested) < len(bus.log)
     assert count(sessions, m.Mesure) > 1000
     assert count(sessions, m.Mesure, m.Mesure.type == "humidite_sol") > 0
     assert count(sessions, m.EtatActionneur) > 0

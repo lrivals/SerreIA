@@ -1,0 +1,16 @@
+# Scénario « contrôleur figé » (docs/18 C2 et C4) : journée d'été ; à 10:00, la boucle du
+# contrôleur se bloque vingt minutes alors que son client MQTT reste connecté. Son statut reste
+# `online`, mais ses compteurs (`serre/pi-controller/sante`, à chaque cycle de 10 s) ne changent
+# plus. Les nœuds actionneurs basculent en mode dégradé au-delà de 2 min sans nouveaux
+# compteurs (« contrôleur muet ») et en sortent au premier battement qui suit ; l'ingestion
+# alerte aussi (« connecté mais muet »).
+# Heures « J0 hh:mm » = 14 juillet, heure locale. Attendus : controleur_fige.attendus.yaml.
+#   python -m sim --scenario controleur_fige --mqtt none --accel 0
+nom: controleur_fige
+debut: 2026-07-14T05:00+02:00
+duree_h: 8
+seed: 5
+pannes:
+  - {panne: "muet:pi-controller", de: J0 09:00, a: J0 09:01}
+  - {panne: "muet:pi-controller", de: J0 10:00, a: J0 10:20}
+forcages: []

@@ -11,6 +11,9 @@ With the controller attached, the actuator nodes watch its status (docs/18 C4) a
 `deconnexion:pi-controller@a-b` stops it: no tick, LWT `offline`, then `online` again (the
 scenario `controleur_plante`). `deconnexion:<actuator node>` cuts that node from the broker:
 commands are lost and the node falls back to its degraded mode after 2 min.
+`muet:pi-controller@a-b` freezes it while connected: `online` stays, no tick and no counters
+on `sante` (published after each tick, as `serve` does), so the nodes fall back after 2 min
+without a new beat (the scenario `controleur_fige`).
 `deconnexion:broker` cuts every node and, on the in-memory bus, loses every message while the
 controller keeps running (the scenario `broker_coupe`); on a real broker, only the nodes.
 `actionneur_hs:z1/chauffage@a-b` breaks an actuator: the node reports it on, the zone model
@@ -23,6 +26,7 @@ sees it off (the scenario `hiver_gel`).
 import logging
 import threading
 import time
+import zlib
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -39,6 +43,7 @@ from common.mqtt import (
     decision_topic,
     decode,
     parse_topic,
+    sante_topic,
     status_topic,
 )
 
@@ -170,6 +175,8 @@ class Simulation:
                 publisher.subscribe(pattern, self._on_command)
             node.start(self.t)
         publisher.subscribe(status_topic(CONTROLLER_NODE), self._on_controller_status)
+        self.controller_sante: int | None = None  # key of the last retained counters
+        publisher.subscribe(sante_topic(CONTROLLER_NODE), self._on_controller_sante)
         self._flush_states()
         if controller is not None:
             controller.subscribe()
@@ -226,6 +233,12 @@ class Simulation:
             for node in self._actuator_nodes():
                 node.on_status(self.controller_online, self.t)
 
+    def _on_controller_sante(self, topic: str, payload: bytes) -> None:
+        with self.lock:
+            self.controller_sante = zlib.crc32(payload)
+            for node in self._actuator_nodes():
+                node.on_sante(self.controller_sante, self.t)
+
     def _flush_states(self) -> None:
         for node in self._actuator_nodes():
             for topic, state in node.drain():
@@ -261,6 +274,8 @@ class Simulation:
                     act_node.connected = True
                     if self.controller_online is not None:
                         act_node.on_status(self.controller_online, t)
+                    if self.controller_sante is not None:
+                        act_node.on_sante(self.controller_sante, t)
                 act_node.step(t)
             out = []
             for node in self.layout.sensor_nodes:
@@ -300,7 +315,12 @@ class Simulation:
                 self._next_tick = t + timedelta(seconds=self.tick_s)  # left degraded mode
         if not down and t >= self._next_tick:
             self._next_tick = t + timedelta(seconds=self.tick_s)
+            if self.faults.silent(CONTROLLER_NODE, t):  # frozen: no tick, no counters
+                return
             self.controller.tick(t)
+            if self.controller.publisher is not None:  # the beat of `serve` (docs/18 C4)
+                self.controller.publisher.publish(sante_topic(CONTROLLER_NODE),
+                                                  self.controller.sante(t))  # fmt: skip
             version = self.controller.greenhouse.version
             if not self.config_log or self.config_log[-1][1] != version:
                 self.config_log.append((t, version))

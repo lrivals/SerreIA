@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from common.mqtt import Actuator, status_topic
+from common.mqtt import Actuator, sante_topic, status_topic
 from edge.controller import service
 from edge.publisher import LoopbackBus, LoopbackPublisher
 from sim import degraded as dg
@@ -69,6 +69,8 @@ def test_controller_vectors(seq):
             w.on_status(arg, t)
         elif kind == "broker_lost":
             w.on_broker_lost(arg)
+        elif kind == "sante":
+            w.on_sante(arg, t)
         else:
             assert w.lost(t, limit) is arg, (kind, t)
 
@@ -142,6 +144,7 @@ def test_constants_match_node_config(zone):
     assert dg.TANK_MIN_PCT == num(d["TANK_MIN_PCT"])
     # the node watches the status topic of the controller, named after its client id
     assert d["CONTROLLER_STATUS_TOPIC"] == f'"{status_topic(service.NODE)}"'
+    assert d["CONTROLLER_SANTE_TOPIC"] == f'"{sante_topic(service.NODE)}"'  # its beat
     assert dg.CONTROLLER_NODE == service.NODE
 
 
@@ -150,6 +153,7 @@ def test_actuator_nodes_may_read_the_controller_status():
     for node, zone in (("esp32-04", "z1"), ("esp32-06", "z2")):
         block = acl.split(f"user {node}\n")[1].split("\n\n")[0]
         assert f"topic read {status_topic(service.NODE)}" in block
+        assert f"topic read {sante_topic(service.NODE)}" in block
         assert f"topic read serre/{zone}/capteur/temperature" in block
 
 
@@ -250,6 +254,42 @@ def test_controller_crash_in_the_simulator():
         (enter, cause), (leave, out) = n.degraded_log
         assert cause == "entree: contrôleur absent" and out == "sortie"
         assert timedelta(minutes=12) < enter - T0 <= timedelta(minutes=12, seconds=10)
+        assert timedelta(minutes=30) <= leave - T0 <= timedelta(minutes=30, seconds=10)
+
+
+def test_frozen_controller_online_but_silent_starts_the_degraded_mode():
+    """docs/18 C4: `online`, but no new counters for 2 min; the retained ones given again at
+    a reconnection are not a beat."""
+    n = node()
+    n.on_sante(1, T0)
+    n.on_sante(2, T0 + timedelta(seconds=10))
+    run(n, 130, temp=2.0)
+    assert n.degraded_since is None
+    n.on_sante(2, T0 + timedelta(seconds=120))  # the same message: no beat
+    run(n, 140, temp=2.0)
+    assert n.degraded_log[-1][1] == "entree: contrôleur muet"
+    n.on_sante(3, T0 + timedelta(seconds=150))
+    run(n, 150, temp=2.0)
+    assert n.degraded_log[-1][1] == "sortie"
+
+
+def test_frozen_controller_in_the_simulator():
+    """`muet:pi-controller`: still `online`, no tick and no counters; the nodes fall back
+    after 2 min (« contrôleur muet ») and leave at the first beat."""
+    from edge.controller.config import DEFAULT_CONFIG
+
+    bus = LoopbackBus()
+    ctl = service.build(DEFAULT_CONFIG, LoopbackPublisher(service.NODE, bus))
+    faults = Faults([parse_fault("muet:pi-controller@10-30", T0)])
+    sim = Simulation(LoopbackPublisher("sim", bus), T0, seed=1, faults=faults, controller=ctl)
+    sim.run(40 * 60)
+    assert [p for t, p in bus.log if t == status_topic(service.NODE)] == [b"online"]
+    beats = [t for t, _ in bus.log if t == sante_topic(service.NODE)]
+    assert len(beats) > 100
+    for n in sim._actuator_nodes():
+        (enter, cause), (leave, out) = n.degraded_log
+        assert cause == "entree: contrôleur muet" and out == "sortie"
+        assert timedelta(minutes=11, seconds=50) < enter - T0 <= timedelta(minutes=12, seconds=10)
         assert timedelta(minutes=30) <= leave - T0 <= timedelta(minutes=30, seconds=10)
 
 
