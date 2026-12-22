@@ -122,7 +122,8 @@ def run_broker(args, sessions) -> None:
                            role="ingestion", env=reg.mqtt_env("ingestion"))  # fmt: skip
     ingestor.attach(client)
     veille = VeilleControleur(client.publish, lambda: ingestor.zones, lambda: datetime.now(UTC),
-                              client.client.is_connected, alertes_ouvertes(sessions))  # fmt: skip
+                              client.client.is_connected, alertes_ouvertes(sessions),
+                              attendu=reg.env == "prod")  # fmt: skip
     veille.attach(client)
     job = ConsumptionJob(sessions)
     stop = threading.Event()

@@ -18,7 +18,13 @@ message replayed at a reconnection) are not a sign of life.
 `alertes_ouvertes` reads the outages already alerted from the database at the start: an
 ingestion restarted meanwhile does not alert again, and still announces the return.
 
-Not seen: a controller never started since the broker has no status of it.
+When a controller is expected (`attendu`, `SERREIA_ENV=prod`; a development server may run
+without one), a controller never seen, no status at all after `ABSENT_S` connected to the
+broker (never started, or a broker restarted without its retained messages while the
+controller is down), counts as absent since the start of the watch: the nodes, without its
+`online`, fall back too.
+The wait starts again after a disconnection or a pause, as the retained status comes back
+with the reconnection.
 """
 
 import logging
@@ -51,7 +57,8 @@ class VeilleControleur:
     """`attach` it to a bus, then call `tick` regularly with the current time: the MQTT
     callbacks only note what they receive, the alerts are published by `tick`.
 
-    `connecte`: whether the bus of this process is connected; `ouvertes`: `alertes_ouvertes`."""
+    `connecte`: whether the bus of this process is connected; `ouvertes`: `alertes_ouvertes`;
+    `attendu`: a controller is expected on this broker, its absence from the start is an outage."""
 
     def __init__(
         self,
@@ -60,6 +67,7 @@ class VeilleControleur:
         clock: Callable[[], datetime],
         connecte: Callable[[], bool] = lambda: True,
         ouvertes: Mapping[str, datetime] | None = None,
+        attendu: bool = False,
     ):
         self.publish, self.zones, self.clock, self.connecte = publish, zones, clock, connecte
         self.lock = threading.Lock()
@@ -70,6 +78,10 @@ class VeilleControleur:
         # The outage in progress: still `online`, but silent. An outage read from the database is
         # taken as such: a retained `online` does not prove the return, new counters do.
         self.muet = bool(ouvertes)
+        # A status of the controller received, an outage alerted, or no controller expected.
+        self.vu = not attendu or bool(ouvertes)
+        self.attente_depuis: datetime | None = None  # connected since, without any status
+        self.jamais_vu = False  # the outage in progress: no status ever received
         self.sante_ts: datetime | None = None  # `ts` of the last counters; None: never any
         self.heard_at: datetime | None = None  # last sign of life, on the clock of this process
         self.last_tick: datetime | None = None
@@ -85,6 +97,7 @@ class VeilleControleur:
             return
         now = self.clock()
         with self.lock:
+            self.vu, self.jamais_vu = True, False
             if online:
                 if self.online_since is None and not self.muet:  # silent: wait for counters
                     self.online_since = self.heard_at = now
@@ -118,9 +131,17 @@ class VeilleControleur:
         up = self.online_since
         return up is not None and (now - up).total_seconds() >= STABLE_S
 
-    def _watch_counters(self, now: datetime) -> None:
-        paused = self.last_tick is not None and (now - self.last_tick).total_seconds() > PAUSE_S
-        self.last_tick = now
+    def _watch_unseen(self, now: datetime, paused: bool) -> None:
+        if self.vu or self.absent_since is not None:
+            return
+        if paused or not self.connecte():
+            self.attente_depuis = None
+        elif self.attente_depuis is None:
+            self.attente_depuis = now
+        elif (now - self.attente_depuis).total_seconds() >= ABSENT_S:
+            self.absent_since, self.jamais_vu = self.attente_depuis, True
+
+    def _watch_counters(self, now: datetime, paused: bool) -> None:
         if self.sante_ts is None or self.online_since is None:
             return
         if paused or not self.connecte():
@@ -131,7 +152,10 @@ class VeilleControleur:
 
     def tick(self, now: datetime) -> None:
         with self.lock:
-            self._watch_counters(now)
+            last, self.last_tick = self.last_tick, now
+            paused = last is not None and (now - last).total_seconds() > PAUSE_S
+            self._watch_unseen(now, paused)
+            self._watch_counters(now, paused)
             if self.absent_since is None:
                 return
             absent_s = (now - self.absent_since).total_seconds()
@@ -141,7 +165,12 @@ class VeilleControleur:
             elif self.online_since is None and absent_s >= ABSENT_S and not self.alerted:
                 zones = self.alerted = sorted(self.zones())
                 niveau = "critique"
-                if self.muet:
+                if self.jamais_vu:
+                    texte = (
+                        f"aucun statut du contrôleur depuis {absent_s / 60:.0f} min (jamais "
+                        "démarré ?) : plus de régulation, les nœuds passent en mode dégradé"
+                    )
+                elif self.muet:
                     texte = (
                         f"contrôleur connecté mais muet depuis {absent_s / 60:.0f} min (figé, ou "
                         "liaison avec le serveur coupée) : régulation à vérifier, les nœuds ne "
