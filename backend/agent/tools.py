@@ -19,6 +19,10 @@ explicit tool error, so that the LLM rephrases, and creates nothing (docs/11 §4
   `demander_capture` is the only action run at once (no effect on the plants): a decision
   born `validee`, published on `serre/<zone>/decision` and logged as an action; limited to
   `AgentConfig.captures_par_heure` per camera. Nothing is published on `cmd/`.
+- Observation: `noter_humectation` records leaves seen wet or dry by the user, told in the
+  chat (docs/22 L6), like the card of the dashboard, with `source: agent` and the
+  conversation; no effect on the plants (the threshold changes only when the user applies
+  the calibration), limited to `AgentConfig.humectations_par_heure` per zone.
 
 Times: ISO 8601; without an offset, local time of the greenhouse. Answers are in local time.
 """
@@ -52,6 +56,7 @@ from ..consumption import energy_kwh, water_l
 from ..consumption import summary as consumption_summary
 from ..db import models as m
 from ..db.session import utc
+from ..humectation import calibrate_zone
 from ..series import AGREGATS
 from ..series import series as agg_series
 from ..traceability import (
@@ -226,6 +231,13 @@ class CaptureArgs(_Args):
     justification: Justification
 
 
+class HumectationArgs(_Args):
+    zone: str
+    etat: Literal["mouillee", "seche"]
+    il_y_a_min: int = Field(default=0, ge=0, le=2880, description="minutes avant maintenant")
+    notes: str | None = Field(default=None, max_length=500)
+
+
 def _schema(model: type[BaseModel]) -> dict:
     """JSON schema of the arguments, without the pydantic titles."""
 
@@ -294,6 +306,12 @@ SPECS = [
              True),
     ToolSpec("demander_capture", "Capture immédiate d'une caméra (seule action exécutée sans "
              "validation, sans effet sur les plantes).", CaptureArgs, True),
+    ToolSpec("noter_humectation", "Enregistre une observation des feuilles d'une zone que "
+             "l'utilisateur dit avoir faite dans cette conversation : « mouillee » à "
+             "l'apparition des gouttelettes, « seche » quand 80 % du feuillage est sec ; "
+             "il_y_a_min si c'était plus tôt. Sert à calibrer le seuil d'humectation de la "
+             "zone ; rend l'état de la calibration. Le seuil ne change que si l'utilisateur "
+             "l'applique.", HumectationArgs),
 ]  # fmt: skip
 BY_NAME = {s.name: s for s in SPECS}
 
@@ -987,7 +1005,43 @@ class _Ctx:
             resume=f"capture {cam.id} ({d.id})",
         )  # fmt: skip
 
+    def noter_humectation(self, a: HumectationArgs) -> ToolResult:
+        z = self.zone(a.zone)
+        self.check_humectation_rate(z.id)
+        ts = self.now - timedelta(minutes=a.il_y_a_min)
+        o = m.Humectation(zone=z.id, etat=a.etat, ts=ts, notes=a.notes or None, saisie=self.now,
+                          source="agent", conversation_id=self.conversation_id)  # fmt: skip
+        self.s.add(o)
+        self.s.flush()
+        cal = calibrate_zone(self.s, self.serre, z.id)
+        observation = dict(id=o.id, zone=z.id, etat=a.etat, ts=self.t(ts), notes=o.notes)
+        return ToolResult(
+            dict(
+                observation=observation,
+                calibration={k: cal[k] for k in ("actuel", "recommande", "episodes_utilisables",
+                                                 "episodes_min", "fiable")},
+                note="observation enregistrée, visible et supprimable sur le tableau de bord ; "
+                     "le seuil ne change que si l'utilisateur applique la calibration",
+            ),
+            resume=f"humectation {z.id} : {a.etat} ({o.id})",
+        )  # fmt: skip
+
     # --- proposal helpers --------------------------------------------------------------
+
+    def check_humectation_rate(self, zone: str) -> None:
+        """At most `humectations_par_heure` observations recorded by the agent per zone over
+        the last hour: an injected text cannot fill the calibration with invented spells."""
+        limit = self.tools.cfg.humectations_par_heure
+        n = self.s.scalar(
+            select(func.count()).select_from(m.Humectation).where(
+                m.Humectation.zone == zone, m.Humectation.source == "agent",
+                m.Humectation.saisie > self.now - timedelta(hours=1))
+        )  # fmt: skip
+        if n >= limit:
+            raise ToolError(
+                f"limite atteinte : {n} observations notées par l'agent pour {zone} dans "
+                f"l'heure (max {limit}) ; l'utilisateur peut les saisir sur le tableau de bord"
+            )
 
     def check_capture_rate(self, camera: str) -> None:
         """At most `captures_par_heure` captures asked by the agent per camera over the last

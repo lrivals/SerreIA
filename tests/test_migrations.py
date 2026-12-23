@@ -11,7 +11,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 
 from backend.db import models as m
 from backend.db.session import alembic_config, include_object, init_db, make_engine
@@ -187,3 +187,25 @@ def test_0009_weighings_down_and_up(engine):
     assert version(engine) == "0008" and model_tables(engine) == others
     migrate(engine, command.upgrade, "0009")
     assert model_tables(engine) == others | {"pesee"}
+
+
+def test_0010_humectation_source_down_and_up(engine):
+    """Revision 0010 (docs/22 L6): `humectation.source` and `conversation_id`; the rows
+    typed before it count as typed by the user."""
+    init_db(engine)
+    migrate(engine, command.downgrade, "0009")
+    cols = {c["name"] for c in inspect(engine).get_columns("humectation")}
+    assert version(engine) == "0009" and not cols & {"source", "conversation_id"}
+    with engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO humectation (zone, etat, ts, saisie) VALUES "
+                "('z1', 'seche', '2026-12-01 08:00:00', '2026-12-01 08:00:00')"
+            )
+        )
+    migrate(engine, command.upgrade, "0010")
+    with engine.begin() as c:
+        assert c.execute(text("SELECT source, conversation_id FROM humectation")).one() == (
+            "utilisateur",
+            None,
+        )

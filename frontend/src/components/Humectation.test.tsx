@@ -10,6 +10,8 @@ const observation: Observation = {
   ts: "2026-10-15T04:00:00+00:00",
   notes: null,
   saisie: "2026-10-15T04:00:00+00:00",
+  source: "utilisateur",
+  conversation_id: null,
 };
 
 const calibration = (c: Partial<CalibrationHumectation> = {}): CalibrationHumectation => ({
@@ -69,6 +71,20 @@ describe("Humectation", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("prochaine publication");
     const [{ init }] = appels(fetch, /appliquer$/);
     expect(JSON.parse(String(init?.body))).toEqual({ zone: "z1" });
+  });
+
+  it("tells which observations the agent noted", async () => {
+    routes({
+      "/humectation": [
+        { ...observation, id: 8, etat: "seche", source: "agent", conversation_id: "conv-1" },
+        observation,
+      ],
+    });
+    renderWithProviders(<Humectation zone="z1" />);
+    const items = await screen.findAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("Feuilles sèches");
+    expect(items[0]).toHaveTextContent("noté par l’agent");
+    expect(items[1]).not.toHaveTextContent("agent");
   });
 
   it("deletes an observation", async () => {

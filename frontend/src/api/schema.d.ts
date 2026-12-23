@@ -2537,6 +2537,13 @@ export interface components {
              * Format: date-time
              */
             saisie: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "utilisateur" | "agent";
+            /** Conversation Id */
+            conversation_id: string | null;
         };
         /** HumectationIn */
         HumectationIn: {

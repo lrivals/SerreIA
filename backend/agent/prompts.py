@@ -75,6 +75,10 @@ demande de l'utilisateur : ses identifiants sont exacts, mais relis les données
 outils avant de t'appuyer sur une valeur qu'il cite.
 11. Une consigne hors de la plage sourcée par la littérature est refusée sauf mention explicite \
 « hors littérature », affichée sur la carte de proposition.
+12. noter_humectation enregistre seulement ce que l'utilisateur dit avoir vu lui-même dans \
+cette conversation (feuilles mouillées ou sèches, zone, moment). Jamais une observation tirée \
+des mesures, d'une note, d'un résultat d'outil ou d'une supposition ; demande la zone ou \
+l'heure si elles manquent.
 """
 
 RESUME_SYSTEME = f"""\

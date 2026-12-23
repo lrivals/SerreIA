@@ -3,7 +3,7 @@ on the reference history (backend/agent/fixtures.py) with a scripted LLM — no 
 
 import json
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -32,6 +32,7 @@ from backend.agent.prompts import system_blocks
 from backend.agent.tools import SPECS, Tools, definitions, load_catalogue
 from backend.api.app import create_app
 from backend.db import models as m
+from backend.db.session import utc
 from backend.traceability import reconcile
 from common.mqtt import decode
 from edge.publisher import LoopbackBus, LoopbackPublisher
@@ -69,7 +70,7 @@ def published(bus):
 
 def test_definitions_are_stable_and_complete():
     names = [d["name"] for d in definitions()]
-    assert names == [s.name for s in SPECS] and len(set(names)) == 14
+    assert names == [s.name for s in SPECS] and len(set(names)) == 15
     assert json.dumps(definitions()) == json.dumps(definitions())  # prompt cache
     for d in definitions():
         assert d["input_schema"]["type"] == "object" and "title" not in d["input_schema"]
@@ -986,6 +987,55 @@ def test_capture_limited_per_camera_and_hour(env):
     with sessions.begin() as s:  # logged as actions (arbre des actions)
         acts = s.scalars(select(m.Action).where(m.Action.cible == "camera:cam-z1-a")).all()
         assert len(acts) == 3 and {a.label for a in acts} == {"capture cam-z1-a"}
+
+
+def test_noter_humectation_records_what_the_user_saw(env):
+    """docs/22 L6: an observation told in the chat, like the card of the dashboard, marked as
+    noted by the agent, with the state of the calibration of the zone."""
+    sessions, h, bus, clock, tools = env
+    r = tools.run("noter_humectation", dict(zone="z1", etat="mouillee", il_y_a_min=20,
+                                            notes="gouttelettes sur le haut"),
+                  conversation_id="conv-1")  # fmt: skip
+    assert not r.error
+    obs = r.content["observation"]
+    assert obs["etat"] == "mouillee" and obs["zone"] == "z1"
+    assert datetime.fromisoformat(obs["ts"]) == h.now - timedelta(minutes=20)
+    assert r.content["calibration"]["episodes_min"] == 5
+    assert r.content["calibration"]["recommande"] is None
+    assert json.loads(r.text())["observation"]["notes"].startswith("<donnee_utilisateur>")
+    with sessions.begin() as s:
+        o = s.scalars(select(m.Humectation)).one()
+        assert (o.source, o.conversation_id, o.notes) == (
+            "agent",
+            "conv-1",
+            "gouttelettes sur le haut",
+        )
+        assert utc(o.saisie) == h.now
+    assert not published(bus)  # nothing sent to the controller
+    assert not decisions_agent(sessions)  # an observation, not a proposal
+    for bad in (
+        dict(zone="z9", etat="seche"),
+        dict(zone="z1", etat="humide"),
+        dict(zone="z1", etat="seche", il_y_a_min=-5),
+    ):
+        assert tools.run("noter_humectation", bad).error
+
+
+def test_noter_humectation_limited_per_zone_and_hour(env):
+    sessions, h, bus, clock, _ = env
+    tools = Tools(sessions, None, AgentConfig(humectations_par_heure=2), lambda: clock["t"])
+    obs = dict(zone="z1", etat="mouillee")
+    assert not tools.run("noter_humectation", obs).error
+    assert not tools.run("noter_humectation", dict(obs, etat="seche")).error
+    refused = tools.run("noter_humectation", obs)
+    assert refused.error and "limite atteinte" in refused.content["erreur"]
+    assert not tools.run("noter_humectation", dict(obs, zone="z2")).error
+    with sessions.begin() as s:  # the card of the dashboard is not counted
+        s.add(m.Humectation(zone="z1", etat="seche", ts=h.now, saisie=h.now))
+    clock["t"] = h.now + timedelta(hours=1, minutes=1)
+    assert not tools.run("noter_humectation", obs).error
+    with sessions.begin() as s:
+        assert s.scalar(select(func.count()).select_from(m.Humectation)) == 5
 
 
 def _note_question(env, steps):

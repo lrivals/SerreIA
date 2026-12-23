@@ -12,6 +12,8 @@ class Humectation(Sortie):
     ts: Horodatage
     notes: str | None
     saisie: Horodatage
+    source: Literal["utilisateur", "agent"]
+    conversation_id: str | None
 
 
 class SeuilErreur(Sortie):
