@@ -20,6 +20,8 @@
 | **D1–D9 — Analyse des datasets** | 1–2 semaines | notebooks `06_stats_classifieur`, `07_stats_yolo`, `08_stats_capteurs` ([19](19-notebooks-analyse-datasets.md)) : déséquilibre, couverture par source, écart de domaine, qualité des boîtes, séries capteurs | `tests/test_dataset_stats.py` vert, chiffres recoupés avec [02](02-donnees.md) |
 | **Ensuite** | — | nœud solution (pH/EC), PatchCore, suivi de croissance, apprentissage actif, prévision GRU | voir docs 04, 05, 06 |
 
+Protocoles expérimentaux et ordre des prochaines mesures (CPU, GPU, matériel) : [24](24-protocoles-experimentaux.md). Décisions du 23/12 : fonds libres (collecte reportée), Colab A100, clé API et rapatriement des modèles plus tard ; L0, L4 et L5 faits le 23/12 (prévision : GRU non retenue, LightGBM reste ; pannes : verdict ARRÊT, corrections L5-a à L5-d en cours).
+
 ## Premier lot de développement
 1. ✅ `pyproject.toml` (uv), squelette du dépôt et contrat MQTT `common/mqtt/` + `tests/test_mqtt_contract.py`
 2. ✅ `vision/datasets/taxonomy.yaml`

@@ -202,3 +202,83 @@ def test_inject_faults(db):
     assert len(f) < len(long)
     assert ss.coverage(f).loc["n1-temperature", "n_trous"] == 1
     assert ss.inject_faults(long, []) is long
+
+
+# ------------------------------------------------------------------ docs/24 L0
+
+
+def test_effective_sample_size():
+    rng = np.random.default_rng(0)
+    white = pd.Series(rng.standard_normal(5000))
+    assert ss.effective_sample_size(white) == pytest.approx(5000, rel=0.15)
+    phi = 0.9  # AR(1): n_eff = n (1 − φ) / (1 + φ)
+    x = np.zeros(20000)
+    e = rng.standard_normal(len(x))
+    for i in range(1, len(x)):
+        x[i] = phi * x[i - 1] + e[i]
+    n_eff = ss.effective_sample_size(pd.Series(x))
+    assert n_eff == pytest.approx(20000 * 0.1 / 1.9, rel=0.25)
+    assert ss.effective_sample_size(pd.Series([1.0, 2.0])) == 2
+    idx = pd.date_range(T0, periods=500, freq="10min")
+    w = pd.DataFrame({"a": white[:500].to_numpy(), "b": x[:500]}, index=idx)
+    es = ss.effective_sizes(w)
+    assert es.loc["a", "ratio"] > es.loc["b", "ratio"] and es.loc["b", "n"] == 500
+
+
+def test_series_shift_sees_a_trend():
+    idx = pd.date_range(T0, periods=1000, freq="10min")
+    w = pd.DataFrame(
+        {
+            ("z1", "temperature"): np.linspace(10, 20, 1000),
+            ("z1", "stable"): np.sin(np.arange(1000)),
+        },
+        index=idx,
+    )
+    sh = ss.series_shift(w, 0.2, gap=144)
+    assert sh.loc["z1 temperature", "ks"] == 1.0 and sh.loc["z1 temperature", "n_ref"] == 656
+    assert sh.loc["z1 stable", "ks"] < 0.1
+    assert sh.loc["z1 temperature", "ecart_std"] > 2
+
+
+def _series(minutes=300, step=10):
+    rows = []
+    for k in range(minutes // step + 1):
+        t = T0 + timedelta(minutes=step * k)
+        for noeud, zone, typ, v in (("n1", "z1", "temperature", 20 + 0.01 * k),
+                                    ("n1", "z1", "humidite", 60 + 0.1 * np.sin(k)),
+                                    ("n2", "z2", "temperature", 18 + 0.01 * k)):  # fmt: skip
+            rows.append((pd.Timestamp(t), f"{noeud}-{typ}", noeud, zone, typ, v, "ok"))
+    cols = ["ts", "capteur_id", "noeud", "zone", "type", "valeur", "qualite"]
+    return pd.DataFrame(rows, columns=cols)
+
+
+def test_frozen_runs():
+    long = _series()
+    assert ss.frozen_runs(long).empty  # every reading moves
+    frozen = ss.inject_faults(long, ["fige:z1/temperature@60-120"])
+    r = ss.frozen_runs(frozen)
+    assert len(r) == 1 and r.iloc[0]["capteur_id"] == "n1-temperature"
+    assert r.iloc[0]["n"] == 6 and r.iloc[0]["vu"] - r.iloc[0]["debut"] == timedelta(minutes=20)
+
+
+def test_fault_recall():
+    specs = [
+        "fige:z1/temperature@60-120",
+        "aberrant:z1/humidite@200",
+        "deconnexion:n2@100-160",
+        "cuve_vide:z2@50",
+    ]
+    long = ss.inject_faults(_series(), specs)
+    detail, recall = ss.fault_recall(long, specs)
+    d = detail.set_index("type")
+    assert d.loc["fige", "detectee"] and d.loc["fige", "delai_s"] == 1200  # 3rd equal reading
+    assert d.loc["aberrant", "detectee"] and d.loc["aberrant", "delai_s"] == 0
+    assert d.loc["deconnexion", "detectee"]
+    assert d.loc["deconnexion", "delai_s"] == pytest.approx(600, abs=1)  # 2 × cadence of 10 min
+    assert d.loc["cuve_vide", "detectee"] is None  # not a sensor series fault
+    assert set(recall.index) == {"fige", "aberrant", "deconnexion"}
+    assert (recall["rappel"] == 1).all()
+    # a fault the statistics cannot see: a frozen sensor that is never injected
+    _, recall = ss.fault_recall(_series(), ["fige:z2/temperature@60-120"])
+    assert recall.loc["fige", "rappel"] == 0
+    assert ss.fault_recall(_series(), ["muet:pi@10-20"])[1].empty

@@ -7,6 +7,7 @@ serializable dict out, so that each one is tested on synthetic data. The plots l
 
 import itertools
 import logging
+import re
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
@@ -14,6 +15,7 @@ import cv2
 import numpy as np
 import pandas as pd
 
+from common.stats import split_shift  # noqa: F401 - re-exported for the notebook 06
 from vision.datasets.build_index import MAX_HAMMING
 from vision.datasets.near_duplicates import _chunks
 from vision.labeling.yolo_format import box_iou, label_path, read_labels
@@ -156,6 +158,7 @@ def split_divergence(df: pd.DataFrame, splits: Sequence[str] = LABO_SPLITS) -> d
 
 def group_leaks(df: pd.DataFrame, group_col: str = "groupe") -> pd.DataFrame:
     """Groups present in more than one split (docs/02: must be empty)."""
+    df = df.assign(split=df["split"].astype(str))  # categorical splits break the lambda
     g = df.dropna(subset=[group_col]).groupby(group_col)["split"]
     n = g.nunique()
     bad = n[n > 1].index
@@ -172,6 +175,62 @@ def xdomain_gaps(df: pd.DataFrame) -> dict:
     train = set(df.loc[df["split"] == "train", "classe"].astype(str))
     xd = set(df.loc[df["split"] == "test_xdomain", "classe"].astype(str))
     return {"xdomain_sans_train": sorted(xd - train), "train_sans_xdomain": sorted(train - xd)}
+
+
+XDOMAIN_SPLITS = ("val_xdomain", "test_xdomain")
+MIN_XDOMAIN = 20  # docs/24 §3.2: F1 macro on the classes with at least 20 test crops
+
+
+def xdomain_counts(df: pd.DataFrame, min_n: int = MIN_XDOMAIN) -> pd.DataFrame:
+    """PlantDoc crops per classe shared by train and the cross-domain splits (`xdomain_gaps`
+    lists the others): n_train, n_val_xdomain, n_test_xdomain, and `evaluable` (at least
+    `min_n` test crops: counted in the macro F1, the rest is indicative)."""
+    split = df["split"].astype(str)
+    classe = df["classe"].astype(str)
+    common = sorted(set(classe[split.isin(XDOMAIN_SPLITS)]) & set(classe[split == "train"]))
+    sub = df[classe.isin(common)]
+    ct = pd.crosstab(sub["classe"].astype(str), sub["split"].astype(str))
+    out = pd.DataFrame(index=pd.Index(common, name="classe"))
+    for s in ("train", *XDOMAIN_SPLITS):
+        out[f"n_{s}"] = ct[s].reindex(out.index).fillna(0).astype(int) if s in ct else 0
+    out["evaluable"] = out["n_test_xdomain"] >= min_n
+    return out.sort_values("n_test_xdomain", ascending=False)
+
+
+# PlantVillage names a file `<uuid>___<lab code> <photo number>.<ext>` (some without the
+# uuid): the part after `___` identifies the photographed leaf, the uuid the file.
+_COPY = re.compile(r"\s+copy(\s*\d+)?$", re.IGNORECASE)
+
+
+def leaf_id(path: str, strip_copy: bool = False) -> str | None:
+    """Leaf identifier of a PlantVillage path (None for an empty name). `strip_copy`: `X
+    copy` counts as the leaf `X` (on the real index such pairs are distinct photos: pHash
+    distance 28 bits at the median, so the strict reading is the default)."""
+    lid = Path(path).stem.rpartition("___")[2].strip()
+    if strip_copy:
+        lid = _COPY.sub("", lid).strip()
+    return lid or None
+
+
+def leaf_id_leaks(df: pd.DataFrame, source: str = "plantvillage", strip_copy: bool = False) -> dict:
+    """Same leaf identifier for several images of one classe (`leaf_id`), and the ones
+    whose images sit in several splits (`group_leaks` on that key: should be empty, else
+    the near-duplicate groups missed a re-shot leaf).
+
+    Returns n_ids_partages, n_images (images of those ids), n_a_cheval and `fuites`
+    (classe|id -> splits, n)."""
+    sub = df[df["source"].astype(str) == source]
+    lid = sub["path"].map(lambda p: leaf_id(p, strip_copy))
+    sub = sub.assign(feuille=(sub["classe"].astype(str) + "|" + lid).where(lid.notna()))
+    sizes = sub["feuille"].value_counts()
+    shared = sizes[sizes > 1]
+    leaks = group_leaks(sub, "feuille")
+    return {
+        "n_ids_partages": int(len(shared)),
+        "n_images": int(shared.sum()),
+        "n_a_cheval": int(len(leaks)),
+        "fuites": leaks,
+    }
 
 
 # --------------------------------------------------------------------------- geometry

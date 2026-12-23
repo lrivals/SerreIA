@@ -266,3 +266,69 @@ def test_write_report(tmp_path):
     assert data["n_images"] == 3 and data["nan"] is None and "date" in data
     md = (out / "summary.md").read_text()
     assert "## Effectifs" in md and "| n_images | 3 |" in md
+
+
+# ------------------------------------------------------------------ docs/24 L0
+
+
+def test_leaf_id_parsing():
+    p = "plantvillage/color/Tomato___healthy/0a1b-uuid___RS_HL 7640.JPG"
+    assert st.leaf_id(p) == "RS_HL 7640"
+    assert st.leaf_id("x/RS_Rust 1563.JPG") == "RS_Rust 1563"  # no uuid
+    assert st.leaf_id("x/u___RS_HL 7640 copy.jpg") == "RS_HL 7640 copy"
+    assert st.leaf_id("x/u___RS_HL 7640 copy.jpg", strip_copy=True) == "RS_HL 7640"
+
+
+def test_leaf_id_leaks():
+    def row(name, classe, split, source="plantvillage"):
+        return {"path": f"{source}/color/{classe}/{name}.jpg", "source": source,
+                "classe": classe, "split": pd.Categorical([split])[0]}  # fmt: skip
+
+    df = pd.DataFrame([
+        row("u1___A 1", "a/sain/x", "train"),
+        row("u2___A 1", "a/sain/x", "test"),  # same leaf, two splits: leak
+        row("u3___B 2", "a/sain/x", "train"),
+        row("u4___B 2", "a/sain/x", "train"),  # shared, same split
+        row("u5___A 1", "b/sain/x", "val"),  # same id, other classe: another leaf
+        row("u6___C 3", "a/sain/x", "val"),
+        row("u7___C 3 copy", "a/sain/x", "test"),  # distinct unless strip_copy
+        row("u8___A 1", "a/sain/x", "val", source="ccmt"),  # other source: ignored
+    ])  # fmt: skip
+    df["split"] = df["split"].astype("category")  # the real index is categorical
+    r = st.leaf_id_leaks(df)
+    assert (r["n_ids_partages"], r["n_images"], r["n_a_cheval"]) == (2, 4, 1)
+    assert r["fuites"].loc["a/sain/x|A 1", "splits"] == ["test", "train"]
+    loose = st.leaf_id_leaks(df, strip_copy=True)
+    assert (loose["n_ids_partages"], loose["n_a_cheval"]) == (3, 2)
+
+
+def test_xdomain_counts():
+    df = _index()
+    extra = df[df["classe"] == "c/maladie/z"].assign(classe="a/sain/x")
+    df = pd.concat([df, extra, extra.assign(split="val_xdomain")], ignore_index=True)
+    df = pd.concat([df] + [extra.iloc[[0]]] * 19, ignore_index=True)  # 21 test crops
+    x = st.xdomain_counts(df)
+    assert list(x.index) == ["a/sain/x"]  # c/maladie/z has no train image
+    r = x.loc["a/sain/x"]
+    assert (r["n_train"], r["n_val_xdomain"], r["n_test_xdomain"]) == (6, 2, 21)
+    assert bool(r["evaluable"]) and not st.xdomain_counts(df, min_n=22)["evaluable"].any()
+
+
+def test_split_shift_and_ks():
+    from common.stats import ks_2samp
+
+    rng = np.random.default_rng(0)
+    a = pd.DataFrame({"x": rng.normal(0, 1, 2000), "y": rng.normal(0, 1, 2000), "s": "u"})
+    b = pd.DataFrame({"x": rng.normal(0, 1, 2000), "y": rng.normal(1, 1, 2000), "s": "v"})
+    sh = st.split_shift(a, b)
+    assert list(sh.index) == ["x", "y"]  # non numeric column skipped
+    assert sh.loc["x", "ks"] < 0.06 and sh.loc["x", "p"] > 0.01
+    assert sh.loc["y", "ecart_std"] == pytest.approx(1.0, abs=0.1)
+    assert sh.loc["y", "ks"] == pytest.approx(0.383, abs=0.04) and sh.loc["y", "p"] < 1e-6
+    d, p = ks_2samp([1, 2, 3], [10, 11, 12])
+    assert d == 1.0 and p < 0.1
+    assert ks_2samp([0.0, 1.0], [0.0, 1.0]) == (0.0, 1.0)
+    # same D, fewer effective observations: a much weaker evidence
+    _, p_eff = ks_2samp(a["y"], b["y"], 20, 20)
+    assert p_eff > 1e-3
+    assert np.isnan(ks_2samp([], [1.0])[0])

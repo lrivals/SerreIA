@@ -849,7 +849,9 @@ NB_STATS_CLF = Notebook(
         Divergence de Jensen-Shannon (bits, 0 : distributions identiques) entre les
         distributions de classes, χ² classe × split par source (p élevée attendue : splits
         stratifiés), fuite de groupes (doit afficher 0), classes de `test_xdomain` absentes
-        du train.
+        du train. Puis (docs/24 L0) : même identifiant de feuille PlantVillage dans plusieurs
+        images d'une classe, et à cheval sur deux splits ; effectifs PlantDoc des classes
+        communes avec le train (F1 macro sur celles d'au moins `st.MIN_XDOMAIN` crops de test).
         """),
         code("""
         div = st.split_divergence(df)
@@ -862,6 +864,23 @@ NB_STATS_CLF = Notebook(
         print("train sans test_xdomain :", len(gaps["train_sans_xdomain"]), "classes")
         SUMMARY.update(js_splits=div["js"], chi2_par_source=div["chi2"],
                        fuites_groupes=len(leaks), xdomain=gaps)
+        """),
+        code("""
+        leaves = st.leaf_id_leaks(df)
+        loose = st.leaf_id_leaks(df, strip_copy=True)
+        print(f"PlantVillage : {leaves['n_ids_partages']} identifiants de feuille partagés "
+              f"({leaves['n_images']} images), {leaves['n_a_cheval']} à cheval sur deux splits")
+        print(f"« X copy » compté comme X : {loose['n_ids_partages']} partagés, "
+              f"{loose['n_a_cheval']} à cheval (photos distinctes au pHash : lecture stricte)")
+        display(leaves["fuites"])
+        xdc = st.xdomain_counts(df)
+        print(f"{len(xdc)} classes communes train / PlantDoc, {int(xdc['evaluable'].sum())} "
+              f"avec au moins {st.MIN_XDOMAIN} crops de test")
+        display(xdc)
+        SUMMARY.update(feuilles={k: v for k, v in leaves.items() if k != "fuites"},
+                       feuilles_copy={k: v for k, v in loose.items() if k != "fuites"},
+                       xdomain_evaluables=xdc.index[xdc["evaluable"]].tolist())
+        SECTIONS["PlantDoc par classe commune"] = xdc
         """),
         md("""
         ## 3.4 Géométrie
@@ -894,6 +913,18 @@ NB_STATS_CLF = Notebook(
         display(gap)
         SUMMARY["ecart_domaine"] = gap.to_dict(orient="index")
         SECTIONS["Écart de domaine (PlantDoc vs PV + CCMT)"] = gap
+        """),
+        code("""
+        # Dérive des descripteurs depuis le train (docs/24 L0) : faible attendue vers test,
+        # forte vers test_xdomain. Lire D (ks) avant p : avec n grand, tout écart sort.
+        cols = [c for c in st.DESCRIPTORS if c != "teinte"]  # teinte : circulaire
+        tr = photo[photo["split"] == "train"]
+        shift = pd.concat({s: st.split_shift(tr, photo[photo["split"] == s], cols)
+                           for s in ("test", "test_xdomain") if (photo["split"] == s).any()})
+        display(shift)
+        SUMMARY["derive_photometrie"] = {" ".join(k): v for k, v in
+                                         shift[["ecart_std", "ks", "p"]].to_dict("index").items()}
+        SECTIONS["Dérive des descripteurs depuis le train (KS)"] = shift
         """),
         code("""
         # Mêmes descripteurs après les augmentations fortes (docs/03 §3, sans remplacement de
@@ -1103,6 +1134,18 @@ NB_STATS_YOLO = Notebook(
                        boites_par_image=per_img.groupby("source")["n_lignes"].mean().to_dict())
         SECTIONS["Catégories COCO à IMG_SIZE"] = coco
         """),
+        code("""
+        # Dérive train → test de la géométrie des boîtes, par source (docs/24 L0, KS).
+        shift = pd.concat({
+            src: st.split_shift(g[g["split"] == "train"], g[g["split"] == "test"],
+                                ["aire_rel", "w_px", "h_px", "aspect"])
+            for src, g in geom.groupby("source") if {"train", "test"} <= set(g["split"])
+        })
+        display(shift)
+        SUMMARY["derive_boites"] = {" ".join(k): v for k, v in
+                                    shift[["ecart_std", "ks", "p"]].to_dict("index").items()}
+        SECTIONS["Dérive train → test des boîtes (KS)"] = shift
+        """),
         md("""
         ## 4.3 Qualité des annotations
 
@@ -1223,6 +1266,16 @@ NB_STATS_CAPTEURS = Notebook(
                        que_des_ok=only_ok)
         SECTIONS["Couverture"] = cov
         """),
+        code("""
+        # Pannes injectées révélées par ces statistiques (docs/24 L0) : trou, valeur figée,
+        # valeur aberrante ; délai entre le début de la panne et le signe visible.
+        if PANNES:
+            detail, recall = ss.fault_recall(L, PANNES, GAP_FACTOR)
+            display(detail)
+            display(recall)
+            SUMMARY["rappel_pannes"] = recall["rappel"].to_dict()
+            SECTIONS["Rappel des pannes injectées"] = recall
+        """),
         md("""
         ## 5.2 Distributions
 
@@ -1263,6 +1316,20 @@ NB_STATS_CAPTEURS = Notebook(
         SUMMARY.update(dli=dli.to_dict(orient="records"),
                        horizon_h={" ".join(k): v for k, v in horizon.items()})
         SECTIONS["Horizon ACF < 0,5 (h)"] = horizon.to_frame("h")
+        """),
+        code("""
+        # Taille effective d'échantillon (docs/24 L0) : ce que valent n mesures autocorrélées.
+        # Dérive entre le début et les 20 % finaux (bloc de test de la prévision, marge de 24 h
+        # si la série est assez longue), KS sur les tailles effectives.
+        ess = ss.effective_sizes(W)
+        display(ess)
+        shift = ss.series_shift(W, 0.2, gap=144 if len(W) > 5 * 144 else 0)
+        display(shift)
+        SUMMARY.update(n_effectif={" ".join(k): v for k, v in ess["n_eff"].items()},
+                       derive_test={k: v for k, v in
+                                    shift[["ecart_std", "ks", "p"]].to_dict("index").items()})
+        SECTIONS["Taille effective"] = ess
+        SECTIONS["Dérive vers le bloc de test (KS)"] = shift
         """),
         code("""
         for zone in sorted(W.columns.get_level_values(0).unique()):

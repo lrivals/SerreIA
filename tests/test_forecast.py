@@ -145,3 +145,64 @@ def test_mildew_early_warning_from_the_forecast():
     dry = GreenhouseState()
     wet_zone(dry, 6, hr=80)
     assert preavis(F.Level2(Stub(hr6=95, t1=18.0)), gh, dry) == []
+
+
+# --- leak-free protocol (docs/24 P4) ------------------------------------------------------
+
+
+def test_chrono_blocks_gap_before_each_block():
+    b = F.chrono_blocks(8640)  # 60 days at 10 min
+    assert (b.train.start, b.train.stop) == (0, 5184)
+    assert (b.selection.start, b.selection.stop) == (5184 + F.GAP, 6912)
+    assert (b.test.start, b.test.stop) == (6912 + F.GAP, 8640)
+    old = F.chrono_blocks(1000, sel_frac=0.2, test_frac=0.0, gap=0)  # no test block
+    assert old.test.start == old.test.stop == 1000 and old.selection == slice(800, 1000)
+
+
+def test_no_test_window_touches_training():
+    """Every row a test (or selection) window reads, inputs and targets, lies at least the
+    24 h gap after the last row any training window reads, for the GRU windows and for the
+    rows the baselines are scored on."""
+    from edge.controller import forecast_baselines as B
+
+    df = pd.concat([synthetic(24 * 30, "z1"), synthetic(24 * 30, "z2")])
+    frames, blocks = F.split_blocks(df)
+    norm = F.Norm.fit(pd.concat([f.iloc[b.train] for f, b in zip(frames, blocks, strict=True)]))
+    h_max = max(F.HORIZONS.values())
+    spans = {}
+    for which in ("train", "selection", "test"):
+        _, _, idx = F.block_windows(frames, blocks, which, norm, return_index=True)
+        assert idx, which
+        for z, i in idx:
+            first, last = i - F.WINDOW, i - 1 + h_max  # inputs [i - W, i), last target
+            lo, hi = spans.get((which, z), (first, last))
+            spans[(which, z)] = (min(lo, first), max(hi, last))
+    for z, b in enumerate(blocks):
+        train_last = spans[("train", z)][1]
+        assert train_last < b.train.stop
+        assert spans[("selection", z)][0] - train_last > F.GAP
+        assert spans[("test", z)][0] - spans[("selection", z)][1] > F.GAP
+        assert spans[("test", z)][1] < b.test.stop
+        # baselines: scored rows read at most 24 h back (persistence 24 h, LightGBM lags)
+        rows = np.flatnonzero(B.scored_rows(len(frames[z]), b.test))
+        assert rows.min() - B.SEASON + 1 >= b.test.start
+        assert rows.min() - b.selection.stop >= F.GAP + F.WINDOW - 1
+
+
+def test_normalisation_fitted_on_the_train_block_only():
+    df = synthetic(24 * 30, "z1")
+    df.loc[df.index[-500:], "temperature"] = 100.0  # the test block only
+    frames, blocks = F.split_blocks(df)
+    norm = F.Norm.fit(frames[0].iloc[blocks[0].train])
+    assert norm.mean["temperature"] < 30
+
+
+def test_simulator_seasonal_start():
+    from sim.dataset import SEASONS, generate
+
+    df = generate(days=0.05, seed=1, saison="ete")
+    assert df["ts"].min().date() == SEASONS["ete"].date()
+    with pytest.raises(ValueError):
+        generate(days=0.05, saison="hiver")
+    with pytest.raises(ValueError):
+        generate(days=0.05, start=SEASONS["ete"], saison="ete")

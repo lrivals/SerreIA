@@ -18,6 +18,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from common.stats import split_shift
+
 ROOT = Path(__file__).resolve().parents[1]
 SCENARIOS_DIR = ROOT / "data" / "scenarios"
 GAP_FACTOR = 2.0  # gap: interval > GAP_FACTOR × the sensor's median cadence
@@ -355,6 +357,49 @@ def useful_horizon(acfs: pd.DataFrame, thresh: float = 0.5) -> pd.Series:
     return below.idxmax().where(below.any())
 
 
+def effective_sample_size(series: pd.Series, max_lag: int | None = None) -> float:
+    """n / (1 + 2 Σ ρ_k), the sum over the lags k ≥ 1 up to the first ρ_k ≤ 0 (initial
+    positive sequence) or `max_lag` (default n // 4): the number of independent readings
+    an autocorrelated series is worth. Clipped to [1, n]; gaps interpolated as in `acf`."""
+    s = series.dropna()
+    n = len(s)
+    if n < 3:
+        return float(n)
+    rho = acf(series, min(max_lag or n // 4, n - 2))[1:]
+    stop = np.flatnonzero(rho <= 0)
+    rho = rho[: stop[0]] if len(stop) else rho
+    return float(np.clip(n / (1 + 2 * rho.sum()), 1, n))
+
+
+def effective_sizes(w: pd.DataFrame, max_lag: int | None = None) -> pd.Series:
+    """`effective_sample_size` of each column of a regular wide table, with n beside it."""
+    rows = {
+        c: {"n": int(w[c].notna().sum()), "n_eff": effective_sample_size(w[c], max_lag)}
+        for c in w.columns
+        if w[c].notna().sum() >= 3
+    }
+    out = pd.DataFrame(rows).T
+    out["ratio"] = out["n_eff"] / out["n"]
+    return out
+
+
+def series_shift(w: pd.DataFrame, test_frac: float = 0.2, gap: int = 0) -> pd.DataFrame:
+    """`split_shift` between the start of a regular wide table and its last `test_frac`
+    (the chronological test block of the forecast, `gap` rows dropped before it), KS p-value
+    on the effective sizes: a season shift between train and test shows as a large D."""
+    cut = int(len(w) * (1 - test_frac))
+    ref, other = w.iloc[: max(0, cut - gap)], w.iloc[cut:]
+    flat = lambda f: f.set_axis([" ".join(map(str, c)) if isinstance(c, tuple) else c  # noqa: E731
+                                 for c in f.columns], axis=1)  # fmt: skip
+    ref, other = flat(ref), flat(other)
+    n_eff = {
+        c: (effective_sample_size(ref[c]), effective_sample_size(other[c]))
+        for c in ref.columns
+        if ref[c].notna().sum() >= 3 and other[c].notna().sum() >= 3
+    }
+    return split_shift(ref, other, list(n_eff), n_eff)
+
+
 def decompose(series: pd.Series, period: str = "1D") -> tuple[pd.DataFrame, dict]:
     """Trend (centered moving mean over `period`) + mean daily profile + residual.
 
@@ -514,3 +559,100 @@ def inject_faults(long: pd.DataFrame, specs: Sequence[str]) -> pd.DataFrame:
         keep.append(not faults.disconnected(r.noeud, t))
         values.append(faults.apply(r.zone, r.type, r.valeur, t))
     return df.assign(valeur=values)[keep].reset_index(drop=True)
+
+
+# Statistic that reveals each kind of fault in the measurements (§5.1); the other kinds
+# (muet, cuve_vide, maladie, actionneur_hs) act on the controller or the vision, not on a
+# sensor series: they are `non applicable` here and scored by the simulator (sim/attendus).
+FAULT_STATS = {
+    "deconnexion": "trou",
+    "fige": "fige",
+    "aberrant": "aberrante",
+    "valeur": "aberrante",
+}
+FROZEN_MIN = 3  # identical consecutive readings for a frozen stretch
+
+
+def frozen_runs(long: pd.DataFrame, min_len: int = FROZEN_MIN,
+                exclude: Sequence[str] = NO_OUTLIER) -> pd.DataFrame:  # fmt: skip
+    """Stretches of at least `min_len` identical consecutive readings of a sensor: a stuck
+    sensor (a real analog reading always moves by a few LSB). Discrete sensors excluded.
+    `vu`: time of the `min_len`-th reading, when the stretch becomes visible."""
+    out = []
+    for cid, g in long[~long["type"].isin(exclude)].groupby("capteur_id"):
+        g = g.sort_values("ts")
+        v, ts = g["valeur"].to_numpy(float), g["ts"].to_numpy()
+        run = np.cumsum(np.r_[True, v[1:] != v[:-1]])
+        starts = np.flatnonzero(np.r_[True, run[1:] != run[:-1]])
+        ends = np.r_[starts[1:], len(v)]
+        for a, b in zip(starts, ends, strict=True):
+            if b - a >= min_len:
+                out.append((cid, g["zone"].iloc[0], g["type"].iloc[0], pd.Timestamp(ts[a]),
+                            pd.Timestamp(ts[a + min_len - 1]), pd.Timestamp(ts[b - 1]),
+                            int(b - a), float(v[a])))  # fmt: skip
+    cols = ["capteur_id", "zone", "type", "debut", "vu", "fin", "n", "valeur"]
+    return pd.DataFrame(out, columns=cols)
+
+
+def fault_recall(
+    long: pd.DataFrame,
+    specs: Sequence[str],
+    gap_factor: float = GAP_FACTOR,
+    tolerance: str = "30min",
+    min_frozen: int = FROZEN_MIN,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Which injected faults (`inject_faults` specs, already applied to `long`) the
+    statistics of this notebook reveal, and how fast. One row per fault: kind, target,
+    start, statistic, `detectee` (None: not applicable), `delai_s` (from the start of the
+    fault to the moment the sign is visible); then the recall per kind.
+
+    Signs: a gap (`gaps`) of any sensor of the node for `deconnexion`, a frozen stretch
+    (`frozen_runs`) for `fige`, a robust outlier or an out-of-bounds value for `aberrant`
+    and `valeur`, on the faulty sensor, within [start − tolerance, end + tolerance]."""
+    from .faults import parse_fault
+
+    t0 = long["ts"].min().to_pydatetime()
+    tol = pd.Timedelta(tolerance)
+    faults = [(spec, parse_fault(spec, t0)) for spec in specs]
+    kinds = {f.kind for _, f in faults}
+    signs: dict[str, pd.DataFrame] = {}
+    if "deconnexion" in kinds:  # visible once the silence exceeds gap_factor × cadence
+        g = gaps(long, gap_factor).merge(long[["capteur_id", "noeud"]].drop_duplicates())
+        cad = coverage(long, gap_factor)["cadence_s"].astype(float)
+        g["vu"] = g["debut"] + pd.to_timedelta(gap_factor * g["capteur_id"].map(cad), "s")
+        signs["trou"] = g
+    if "fige" in kinds:
+        signs["fige"] = frozen_runs(long, min_frozen)
+    if kinds & {"aberrant", "valeur"}:
+        hits = pd.concat([robust_outliers(long), out_of_bounds(long)], ignore_index=True)
+        signs["aberrante"] = hits.assign(debut=hits["ts"], vu=hits["ts"])
+    rows = []
+    for spec, f in faults:
+        start = pd.Timestamp(f.start)
+        end = pd.Timestamp(f.end) if f.end else long["ts"].max()
+        stat = FAULT_STATS.get(f.kind)
+        row = {"panne": spec, "type": f.kind, "cible": f.target, "debut": start,
+               "statistique": stat, "detectee": None, "delai_s": None}  # fmt: skip
+        if stat is not None:
+            s = signs[stat]
+            if f.kind == "deconnexion":
+                hit = s[(s["noeud"] == f.target) & (s["fin"] > start) & (s["debut"] <= end + tol)]
+            else:
+                zone, sensor = f.zone_sensor
+                hit = s[(s["zone"] == zone) & (s["type"] == sensor)]
+                hit = hit[(hit["debut"] >= start - tol) & (hit["debut"] <= end + tol)]
+            row["detectee"] = bool(len(hit))
+            if len(hit):
+                row["delai_s"] = max(0.0, (hit["vu"].min() - start).total_seconds())
+        rows.append(row)
+    detail = pd.DataFrame(rows)
+    app = detail[detail["detectee"].notna()].astype({"detectee": bool})
+    cols = ["n", "detectees", "rappel", "delai_median_s", "delai_max_s"]
+    if app.empty:
+        return detail, pd.DataFrame(columns=cols)
+    recall = app.groupby("type").agg(
+        n=("panne", "size"), detectees=("detectee", "sum"),
+        delai_median_s=("delai_s", "median"), delai_max_s=("delai_s", "max"),
+    )  # fmt: skip
+    recall["rappel"] = recall["detectees"] / recall["n"]
+    return detail, recall[cols]

@@ -11,8 +11,13 @@
   minutes since the last change of each actuator (the worst errors are at fan switches,
   `2025-cebolla-alemany#013.1`, `#005.2`). Runs on the Pi without torch (`LGBMForecaster`,
   same `predict` as the ONNX `Forecaster`, chosen by `meta.json["type"]`).
-- `evaluate`: chronological split per zone (the last `test_frac` of each zone, never seen in
-  training), MAE / RMSE / skill per target, horizon and model. The GRU is only deployed if it
+- `evaluate`: chronological blocks per zone (`forecast.chrono_blocks`: train, selection,
+  test, 24 h gap before each), LightGBM fitted on the train block, every model scored on the
+  same test rows, those whose 24 h input window lies inside the test block. MAE / RMSE /
+  skill per target, horizon and model.
+- `campaign` (docs/24 P4): the same over seeds × seasons of the simulator, mean ± std over
+  the seeds, train → test drift of the targets (`split_shift`, KS on effective sizes) and
+  the verdict on the GRU against LightGBM (`verdict`). The GRU is only deployed if it
   beats LightGBM on this test (docs/22 L14). On the simulator the models learn the equations
   of the simulator: only the comparison on real data counts.
 """
@@ -26,14 +31,18 @@ import numpy as np
 from .forecast import (
     ACTUATORS,
     DERIVED,
+    GAP,
     META_FILE,
     MODEL_FILE,
+    SEL_FRAC,
     SENSORS,
     STEP,
     TARGETS,
+    TEST_FRAC,
+    WINDOW,
     Norm,
-    _split,
     prepare,
+    split_blocks,
 )
 
 HORIZONS = {"+10min": 1, "+1h": 6, "+6h": 36}  # in 10 min steps
@@ -228,18 +237,39 @@ def _gru_predictions(gru_dir: Path, grid, start: int):
     return preds
 
 
-def evaluate(df, test_frac: float = 0.2, gru_dir: Path | None = None, lgbm=True) -> dict:
-    """MAE, RMSE and skill score per (target, horizon, model) on the last `test_frac` of
-    each zone. All models are scored on the same rows: target known and every prediction
-    available."""
-    frames, cuts = _split(df, test_frac)
-    model = LGBMModel().fit(frames, cuts) if lgbm else None
+def scored_rows(n: int, test: slice, window: int = WINDOW) -> np.ndarray:
+    """Rows of a zone where every model is scored: the 24 h input window ending there lies
+    inside the test block (as for the GRU), so no input or target comes from before it."""
+    rows = np.zeros(n, bool)
+    rows[min(n, test.start + window - 1) : test.stop] = True
+    return rows
+
+
+def evaluate(
+    df,
+    test_frac: float = TEST_FRAC,
+    gru_dir: Path | None = None,
+    lgbm=True,
+    sel_frac: float = SEL_FRAC,
+    gap: int = GAP,
+) -> dict:
+    """MAE, RMSE and skill score per (target, horizon, model) on the test block of each
+    zone. All models are scored on the same rows: `scored_rows`, target known and every
+    prediction available."""
+    frames, blocks = split_blocks(df, sel_frac, test_frac, gap)
+    model = LGBMModel().fit(frames, [b.train.stop for b in blocks]) if lgbm else None
     gru = gru_dir is not None and (gru_dir / MODEL_FILE).exists()
+    gru_preds = None
+    if gru:  # once per zone, from the first scored row
+        gru_preds = [
+            _gru_predictions(gru_dir, g, b.test.start + WINDOW - 1)
+            for g, b in zip(frames, blocks, strict=True)
+        ]
     results: dict = {}
     for t in TARGETS:
         for hname, h in HORIZONS.items():
             errs: dict[str, list] = {m: [] for m in MODELS}
-            for g, c in zip(frames, cuts, strict=True):
+            for z, (g, b) in enumerate(zip(frames, blocks, strict=True)):
                 y = _targets(g, t, h).to_numpy(float)
                 preds = {
                     "persistance": Persistence.predict_grid(g, t, h).to_numpy(float),
@@ -248,8 +278,8 @@ def evaluate(df, test_frac: float = 0.2, gru_dir: Path | None = None, lgbm=True)
                 if model is not None:
                     preds["lgbm"] = model.predict_grid(g, t, hname).to_numpy(float)
                 if gru and hname in ("+1h", "+6h"):
-                    preds["gru"] = _gru_predictions(gru_dir, g, c)[(t, hname)].to_numpy(float)
-                rows = np.arange(len(g)) >= c
+                    preds["gru"] = gru_preds[z][(t, hname)].to_numpy(float)
+                rows = scored_rows(len(g), b.test)
                 rows &= ~np.isnan(y)
                 for p in preds.values():
                     rows &= ~np.isnan(p)
@@ -285,3 +315,200 @@ def markdown(results: dict) -> str:
             cells.append("—" if v is None else f"{v['rmse']:.3f} ({v['skill']:+.2f})")
         lines.append(f"| {key} | {n} | " + " | ".join(cells) + " |")
     return "\n".join(lines)
+
+
+# --- campaign (docs/24 P4) ---------------------------------------------------------------
+
+P4_TARGETS = ("temperature", "humidite")
+P4_HORIZONS = ("+1h", "+6h")
+P4_MODELS = ("persistance", "persistance_24h", "lgbm", "gru")
+WIN_SHARE = 0.8  # the GRU must beat LightGBM on at least 4 seeds out of 5
+
+
+def drift(df, sel_frac: float = SEL_FRAC, test_frac: float = TEST_FRAC, gap: int = GAP):
+    """Train → test drift of the P4 targets and of `t_ext`, per zone (`split_shift`, KS on
+    the effective sizes): a shifted season makes the test harder than the selection."""
+    import pandas as pd
+
+    from sim.stats import effective_sample_size, split_shift
+
+    frames, blocks = split_blocks(df, sel_frac, test_frac, gap)
+    zones = sorted(df["zone"].unique()) if "zone" in df.columns else ["zone"]
+    out = {}
+    for zone, f, b in zip(zones, frames, blocks, strict=True):
+        cols = [c for c in (*P4_TARGETS, "t_ext") if f[c].notna().any()]
+        tr, te = f.iloc[b.train][cols], f.iloc[b.test][cols]
+        n_eff = {c: (effective_sample_size(tr[c]), effective_sample_size(te[c])) for c in cols}
+        out[zone] = split_shift(tr, te, cols, n_eff)
+    return pd.concat(out) if out else pd.DataFrame()
+
+
+def run_seed(df, out_dir: Path | None = None, gru: bool = True, seed: int | None = None,
+             **train_kw) -> dict:  # fmt: skip
+    """One seed of the campaign: GRU trained on the train block (best epoch on selection,
+    `forecast.train`), every model scored on the test block, train → test drift."""
+    res: dict = {}
+    gru_dir = None
+    if gru:
+        from .forecast import train
+
+        gru_dir = Path(out_dir) / "gru"
+        res["gru"] = train(df, gru_dir, name=f"gru-graine{seed}", seed=seed, **train_kw)
+    res["evaluation"] = evaluate(df, gru_dir=gru_dir)
+    d = drift(df)
+    res["derive"] = {
+        " ".join(k): v for k, v in d[["ecart_std", "ks", "p"]].to_dict("index").items()
+    }
+    return res
+
+
+def _mean_std(values: list[float]) -> tuple[float, float]:
+    v = np.asarray(values, float)
+    return float(v.mean()), float(v.std(ddof=1)) if len(v) > 1 else 0.0
+
+
+def aggregate(runs: dict[str, dict[int, dict]]) -> dict:
+    """runs[saison][graine] = `run_seed` result → per season and (target, horizon): mean ±
+    std over the seeds of each model's RMSE and skill, the skill of the GRU against LightGBM
+    (1 − RMSE_gru / RMSE_lgbm) and the number of seeds where it is > 0."""
+    out: dict = {}
+    for saison, seeds in runs.items():
+        table: dict = {}
+        for t in P4_TARGETS:
+            for h in P4_HORIZONS:
+                key = f"{t} {h}"
+                ev = [r["evaluation"].get(key, {}) for r in seeds.values()]
+                row: dict = {"graines": len(ev)}
+                for m in P4_MODELS:
+                    rmse = [e[m]["rmse"] for e in ev if m in e]
+                    if len(rmse) == len(ev) and rmse:
+                        row[m] = {
+                            "rmse": _mean_std(rmse),
+                            "skill": _mean_std([e[m]["skill"] for e in ev]),
+                        }
+                for m in ("lgbm", "gru"):
+                    if m in row and "persistance" in row:
+                        row[f"{m}_bat_persistance"] = sum(
+                            e[m]["rmse"] < e["persistance"]["rmse"] for e in ev
+                        )
+                if "gru" in row and "lgbm" in row:
+                    sk = [1 - e["gru"]["rmse"] / e["lgbm"]["rmse"] for e in ev]
+                    row["skill_gru_lgbm"] = _mean_std(sk)
+                    row["gru_bat_lgbm"] = sum(v > 0 for v in sk)
+                table[key] = row
+        out[saison] = table
+    return out
+
+
+def verdict(agg: dict, win_share: float = WIN_SHARE) -> dict:
+    """docs/24 P4. `arret`: LightGBM beats the persistence on some seeds and not on others
+    for one (target, horizon): the simulator does not separate them. `gru_retenu`: the GRU
+    beats LightGBM on at least `win_share` of the seeds at +1 h and +6 h, for T° and HR, in
+    every season. `hypothese_lgbm`: LightGBM beats the persistence on every seed."""
+    arret, gru_ok, lgbm_ok, missing = [], True, True, False
+    for saison, table in agg.items():
+        for key, row in table.items():
+            n = row["graines"]
+            won = row.get("lgbm_bat_persistance")
+            if won is None:
+                missing = True
+                continue
+            if 0 < won < n:
+                arret.append(f"{saison} {key}")
+            lgbm_ok &= won == n
+            if "gru_bat_lgbm" not in row:
+                gru_ok = False
+                missing = True
+            else:
+                gru_ok &= row["gru_bat_lgbm"] >= math.ceil(win_share * n - 1e-9)
+    if arret:
+        texte = (
+            "Arrêt : le classement persistance / LightGBM change d'une graine à l'autre ("
+            + ", ".join(arret)
+            + ") ; le simulateur ne départage pas, attendre les données réelles."
+        )
+    elif missing:
+        texte = "Incomplet : un modèle manque sur au moins une cible (GRU non entraîné ?)."
+    elif gru_ok:
+        texte = (
+            "La GRU bat LightGBM sur au moins 4 graines sur 5, à +1 h et +6 h, T° et HR : retenue."
+        )
+    else:
+        texte = "La GRU ne bat pas LightGBM de façon décidable : LightGBM reste le modèle."
+    return {"arret": arret, "gru_retenu": bool(gru_ok and not arret and not missing),
+            "hypothese_lgbm": bool(lgbm_ok and not missing), "texte": texte}  # fmt: skip
+
+
+def _pm(v: tuple[float, float], digits: int = 3, sign: bool = False) -> str:
+    f = f"{{:{'+' if sign else ''}.{digits}f}}"
+    return f"{f.format(v[0])} ± {v[1]:.{digits}f}"
+
+
+def markdown_campaign(agg: dict, verd: dict | None = None) -> str:
+    """Table mean ± std over the seeds: RMSE of each model, skill of the GRU against
+    LightGBM and the seeds it wins, per season."""
+    names = {"persistance": "persistance", "persistance_24h": "persistance 24 h",
+             "lgbm": "LightGBM", "gru": "GRU"}  # fmt: skip
+    lines = []
+    for saison, table in agg.items():
+        n = next(iter(table.values()))["graines"] if table else 0
+        lines += [f"**{saison}** ({n} graines) : RMSE, moyenne ± écart-type", ""]
+        head = "| Cible, horizon | " + " | ".join(names.values())
+        lines += [head + " | skill GRU / LightGBM | GRU > LightGBM | LightGBM > persistance |",
+                  "|---|" + "---|" * (len(names) + 3)]  # fmt: skip
+        for key, row in table.items():
+            cells = [_pm(row[m]["rmse"]) if m in row else "—" for m in names]
+            sk = _pm(row["skill_gru_lgbm"], 2, True) if "skill_gru_lgbm" in row else "—"
+            won = f"{row['gru_bat_lgbm']}/{n}" if "gru_bat_lgbm" in row else "—"
+            lw = f"{row['lgbm_bat_persistance']}/{n}" if "lgbm_bat_persistance" in row else "—"
+            lines.append(f"| {key} | " + " | ".join(cells) + f" | {sk} | {won} | {lw} |")
+        lines.append("")
+    if verd:
+        lines.append(f"**Verdict** : {verd['texte']}")
+    return "\n".join(lines)
+
+
+def campaign(
+    graines: list[int],
+    saisons: list[str],
+    days: int,
+    out_dir: Path,
+    gru: bool = True,
+    generate=None,
+    **train_kw,
+) -> dict:
+    """Runs `run_seed` for each season × seed (one JSON per run in `out_dir`, reused if
+    present: an interrupted campaign resumes), then writes `resultats.json` and
+    `rapport.md` (table and verdict)."""
+    import logging
+
+    if generate is None:
+        from sim.dataset import generate
+    log = logging.getLogger(__name__)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    runs: dict = {}
+    for saison in saisons:
+        for g in graines:
+            run_dir = out_dir / f"{saison}_graine{g}"
+            path = run_dir / "resultat.json"
+            if path.exists():
+                runs.setdefault(saison, {})[g] = json.loads(path.read_text())
+                continue
+            log.info("campagne : %s, graine %d", saison, g)
+            df = generate(days=days, seed=g, saison=saison)
+            res = run_seed(df, run_dir, gru=gru, seed=g, **train_kw)
+            run_dir.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(res, indent=2, ensure_ascii=False))
+            runs.setdefault(saison, {})[g] = res
+    agg = aggregate(runs)
+    verd = verdict(agg)
+    meta = {"graines": graines, "saisons": saisons, "jours": days, "gru": gru,
+            "marge_pas": GAP, "selection": SEL_FRAC, "test": TEST_FRAC, **train_kw}  # fmt: skip
+    (out_dir / "resultats.json").write_text(
+        json.dumps(
+            {"parametres": meta, "agregat": agg, "verdict": verd}, indent=2, ensure_ascii=False
+        )  # fmt: skip
+    )
+    (out_dir / "rapport.md").write_text(markdown_campaign(agg, verd) + "\n")
+    return {"agregat": agg, "verdict": verd}

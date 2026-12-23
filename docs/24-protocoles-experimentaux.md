@@ -1,0 +1,424 @@
+# 24 — Protocoles expérimentaux
+
+**But** : choisir les prochaines mesures du projet à partir de l'état de l'art, des résultats déjà
+obtenus et des jeux de données disponibles. Ce document fixe **avant toute mesure** la question,
+le découpage, les métriques et le critère de succès ou d'arrêt de chaque protocole, puis
+l'ordre des lots qui les rendent possibles. Rien n'a été entraîné ni téléchargé pour l'écrire.
+
+**Avertissement sur l'état de l'art.** La revue de littérature du projet est partielle : 91
+articles fichés, une synthèse rédigée de 8 pages (méthode, vision des maladies, écart labo →
+terrain, questions ouvertes) et 13 lacunes notées G1 à G13. Trois thèmes **n'ont pas encore de
+section rédigée** : systèmes et contrôle (G6 à G9), pratiques de culture et agents (G10, G11),
+confiance et détection d'anomalies (G3 à G5). Pour ces thèmes, les points ci-dessous reposent sur
+les fiches d'articles et la liste des lacunes, pas sur une synthèse relue ; ils sont marqués
+**[EdA incomplet]**. Aucun article de la base ne traite la détection d'anomalies sur des séries de
+capteurs avec des chiffres.
+
+---
+
+## 1. Ce que dit l'état de l'art pour ce projet
+
+| # | Point | Référence | Lacune |
+|---|---|---|---|
+| 1 | Les ~99 % publiés sur PlantVillage sont des tests dans le domaine (découpage aléatoire 80/20) ; le même modèle tombe à ~31 % sur des images prises en ligne. | Mohanty 2016, *Using deep learning for image-based plant disease detection* (Front. Plant Sci.) | G1, G2 |
+| 2 | Entraîné sur PlantVillage, testé sur PlantDoc : 15,1 % d'exactitude sur images brutes (VGG16), 39,9 % sur feuilles recadrées (InceptionResNetV2), 70,5 % après affinage sur PlantDoc. En détection, 38,9 mAP@0.5 (Faster R-CNN). | Singh 2020, *PlantDoc* (arXiv 1911.10317) | G1 |
+| 3 | L'adaptation de domaine non supervisée porte PlantDoc recadré de 30,8 % à 56,1 %, mais en protocole transductif (adaptation et test sur les mêmes images cibles, classes communes seulement). | Wu 2023, MSUN (adaptation labo → terrain) | G1 |
+| 4 | L'augmentation pèse plus que le choix de l'extracteur (mAP 0,56 → 0,83), et la façon d'annoter les boîtes pèse plus que la taille du réseau (79,2 → 87,9 mAP@0.5). | Fuentes 2017, détecteur de maladies de la tomate (Sensors) ; Dong 2022, annotation des maladies en serre | G1, G2 |
+| 5 | Le temperature scaling suppose train et test tirés de la même loi ; sous décalage (ImageNet-C), il réduit l'ECE médiane de 0,102 à 0,072, l'ensemble de 10 modèles à 0,032. Aucune de ces mesures n'est faite sur des feuilles. **[EdA incomplet]** | Guo 2017 (arXiv 1706.04599) ; Ovadia 2019 (arXiv 1906.02530) ; Hendrycks 2017, score MSP (arXiv 1610.02136) | G3, G5 |
+| 6 | PatchCore est l'état de l'art sur MVTec AD (erreur AUROC image 0,9 %), mais n'a jamais été mesuré sur des feuilles de serre ; son coût croît avec la banque de patchs. **[EdA incomplet]** | Roth 2022, *PatchCore* (arXiv 2106.08265) | G4, G5 |
+| 7 | Le seul article de la base mesuré sur Hailo-8L trouve l'INT8 sur Hailo **plus lent** que le CPU du RPi 5 pour un petit modèle (0,27 contre 0,17 ms) ; le gain réel est la charge CPU. **[EdA incomplet]** | Juniar 2026, débruitage sur RPi 5 + Hailo-8L | G6 |
+| 8 | Prévision du microclimat : les horizons publiés sont courts (5 à 15 min chez Cebolla-Alemany 2025, sans persistance) ; la revue de Yu 2025 donne 0,3 à 1,3 °C de RMSE en mélangeant horizons et serres. Aucun chiffre n'est comparable à « +1 h sur notre serre ». **[EdA incomplet]** | Cebolla-Alemany 2025 ; Yu 2025 (revue) | G8 |
+| 9 | Contrôle : les serres pilotées par IA de l'Autonomous Greenhouse Challenge battent la référence humaine, mais l'effet de l'algorithme n'est pas isolé ; les comparaisons RL / MPC sont en simulation. **[EdA incomplet]** | Hemming 2020 (Autonomous Greenhouse Challenge) ; RL contre MPC (arXiv 2303.06110) | G9 |
+| 10 | Agents LLM : la plupart des LLM font moins bien que le hasard pour juger la sécurité d'une action ; les agents agricoles publiés sont évalués par des proxys, sans système physique. Le lien humectation → maladie n'a qu'une validation d'une saison. **[EdA incomplet]** | R-Judge (arXiv 2401.10019) ; AgriAgent (arXiv 2601.08308) ; Liu 2022, alerte du mildiou du concombre | G10, G12 |
+
+**Ce qu'on en retient pour les protocoles**
+- Un chiffre PlantVillage ne sert jamais de référence (G2). La seule cible comparable est
+  Singh 2020, et seulement si l'on reprend ses classes appariées, ses images et sa métrique.
+- Aucun article ne mesure seuil, abstention ou calibration de feuilles sous décalage de domaine
+  (G3). Ici, le projet ne peut se comparer qu'à lui-même : il faut des critères fixés à l'avance.
+- Pour la prévision et le contrôle, il n'existe pas de référence externe comparable (G8, G9).
+  Les références sont internes : persistance, LightGBM, contrôleur à règles.
+- Les articles manquants de G13 (dont Singh 2018 et une prévision multi-saisons, Liu 2025)
+  laissent G1, G4 et G6 à G8 ouverts « faute de lecture », pas « faute de réponse ».
+
+---
+
+## 2. Où en est le projet
+
+### Mesuré (une seule graine par variante, Colab A100, octobre 2026)
+
+| Mesure | Valeur | Source |
+|---|---|---|
+| Classifieur `1e8dfc9c`, test dans le domaine (PV + CCMT) | F1 `sante` ≈ 0,98–1,00 : saturé | [14 §3.2](14-resultats-phase1.md) |
+| Même modèle, PlantDoc crops (n = 8 665) | rappel anormal 0,986, précision 0,679, **spécificité 0,50**, AUROC 0,882, F1 `classe` 0,264, ECE `sante` 0,130 | [14 §3.2](14-resultats-phase1.md) |
+| Ablations A–E | seul A → B (augmentations fortes) a un effet net ; variance entre deux runs identiques ≈ 0,02 ; **remplacement de fond jamais testé** | [14 §4](14-resultats-phase1.md) |
+| Export ONNX | écart 0,00 point | [14 §1](14-resultats-phase1.md) |
+| YOLOv8n `a604f044`, classe `feuille` | mAP@0.5 val 0,888, test 0,956, mais test flatté par les images PlantVillage (29 % des boîtes) ; mAP PlantDoc seule non mesurée | [14 §8.2–8.3](14-resultats-phase1.md) |
+| Deux étages, PlantDoc TEST (236 images) | rappel image 0,979, **faux positifs sur images saines 0,422**, avec le mauvais classifieur (ablation E) | [14 §8.4](14-resultats-phase1.md) |
+| Prévision sur le simulateur (vérification de la mécanique, pas un résultat) | ex. T° +1 h : persistance RMSE 2,330, LightGBM 1,771 | [22 §14](22-idees-litterature.md) |
+| Agent | une campagne avec le LLM factice (3 sur 38) : vérifie l'outillage, pas un score | `data/agent_eval/20261221T032747.json` |
+
+### Outillé mais pas lancé
+- Calibration par tête, seuil `sante` choisi sur `val_xdomain`, ECE et NLL avant et après
+  (`vision/eval/temperature.py`, `cross_domain_eval.py`) ([18](18-ameliorations-logicielles.md), [22](22-idees-litterature.md) L12).
+- Boîtes de vérité, mAP par source, balayage de seuil, IC bootstrap, choix de la règle de
+  décision (`two_stage.py`, `decision_search.py`, `common/decision.py`) ([15 §9](15-ameliorations-detection.md)).
+- Plusieurs graines et verdict « retenue / non décidable » (`train_classifier --seeds`,
+  `ablation_report.py`) ; ablation F sans label smoothing (`configs/ablations/F_no_smoothing.yaml`).
+- GRU, LightGBM et baselines de prévision (`edge/controller/forecast.py`, `forecast_baselines.py`) ;
+  torch CPU est installé, aucun modèle n'est entraîné.
+- 15 scénarios de simulation avec leurs attendus et 8 types de pannes (`sim/scenarios/`, `sim/faults.py`).
+
+### Bloqué
+
+| Quoi | Par quoi |
+|---|---|
+| Ablations C–F avec fonds, 3 graines (V3), réentraînements YOLO | GPU : pilote NVIDIA absent (ou Colab) ; `data/backgrounds/` absent |
+| Toute réévaluation vision | checkpoints absents du PC (`runs/` vide) : à rapatrier du Drive (`make harvest-all`) |
+| Latence et précision HEF, ECE après INT8 | Pi 5 + Hailo |
+| Images de serre, lissage des alertes sur archive (B1), PatchCore | caméras installées |
+| Prévision sur données réelles (L14), calibration du simulateur (L13) | nœuds ESP32 flashés, plusieurs semaines d'historique |
+| Campagne de l'agent avec Claude réel | clé API |
+
+---
+
+## 3. Les données face aux questions
+
+### 3.1 Tableau des jeux
+
+| Jeu | Usage | État | Taille, classes | Licence | Découpage et fuite | Limites |
+|---|---|---|---|---|---|---|
+| PlantVillage (color, segmented) | entraînement ; masques pour le fond ; 1 850 images YOLO | présent, et archive sur le Drive | 54 305 images, 38 classes, déséquilibre ×36 | CC BY-SA 3.0 (à vérifier, [02 §5](02-donnees.md)) | 80/10/10, groupes de quasi-doublons pHash + dHash (`build_index.py`) ; même identifiant de feuille dans le nom de fichier : 22 identifiants pour 44 images dans une même classe, dont 1 seul à cheval sur deux splits | labo, fond uniforme, une feuille centrée |
+| CCMT raw | entraînement (ablation D) | présent, Drive | 25 126 images, 22 classes, ×13 | CC BY 4.0 | mêmes plis ; 229 hash identiques entre classes, retirés ; `augmented/` exclu (fuite) | classes absentes de PlantDoc : raccourci « terrain ⇒ CCMT » ([14 §3.3](14-resultats-phase1.md)) |
+| PlantDoc crops | test hors domaine (`val_xdomain`, `test_xdomain`) | présent, Drive | 8 704 crops indexés, 29 classes, de 2 à 848 crops par classe | CC BY 4.0 | jamais vu à l'entraînement ; `val_xdomain` par scènes (755 crops, 235 scènes, [02 §3](02-donnees.md)), mais **l'index sur disque est antérieur** : tout est encore en `test_xdomain` | photos web, filigranes, crops ≥ 32 px, bruit d'étiquetage |
+| PlantDoc détection | YOLO train / val / test | présent, Drive | 2 105 / 235 / 237 images retenues | CC BY 4.0 | split officiel conservé ; val = 10 % des groupes de TRAIN ; quasi-doublons de TEST retirés de TRAIN (`build_yolo_dataset.py`) | seules les feuilles porteuses du label sont annotées |
+| Jeu YOLO `data/yolo/` | détecteur `feuille` | présent, reconstructible | 4 427 images, 10 743 boîtes, classe unique | celles des sources | PlantVillage hérite du split de l'index | boîtes PlantVillage triviales ; pas de canopée dense |
+| Fonds `data/backgrounds/` | remplacement de fond | **absent** | cible ~500 images ([03 §3.2](03-classifieur.md)) | CC0, CC BY, CC BY-SA, sans NC ni ND | — | sans eux, le collage est désactivé |
+| Séries simulées (`sim.dataset`) | prévision GRU / LightGBM | générées à la volée | pas de 10 min, 60 jours, 2 zones | interne | coupe chronologique sur les 20 % finaux, **sans marge**, et le même bloc sert à choisir l'epoch et à rapporter l'erreur ; une seule graine | modèle `simple`, sans bruit capteur, sans pannes, saison du test décalée |
+| Scénarios figés `data/scenarios/` | tests système, agent | présents | journée 28 h, mildiou 75 h | interne | déterministes | aucune panne dans le scénario mildiou |
+
+Chiffres : `docs/02-donnees.md` et requêtes en lecture sur `data/index.parquet` et
+`data/yolo/manifest.parquet` (23/12/2026). Les notebooks `07_stats_yolo` et `08_stats_capteurs`
+n'ont pas encore de sortie enregistrée. Le n = 8 665 du §2 (run d'octobre) diffère des 8 704 crops
+de l'index actuel : à recouper au moment de la réévaluation.
+
+### 3.2 Ce que ces limites imposent
+1. **Pas d'image de serre** : aucun protocole ne peut fermer G1. PlantDoc reste le substitut du
+   réel. Tout chiffre PlantDoc se lit comme « terrain web », pas « serre sous LED ».
+2. **Reconstruire l'index avant toute mesure hors domaine** : sans `val_xdomain`, seuil et
+   température seraient réglés sur le jeu de test.
+3. **Réglage sur `val_xdomain`, rapport sur `test_xdomain`, une seule fois.** Le test PlantDoc
+   détection a 90 images saines : on n'itère pas dessus ([15 §8](15-ameliorations-detection.md)).
+4. **Classes PlantDoc rares** (2 crops) : F1 macro rapporté sur les classes d'au moins 20 crops
+   de test, plus le micro. Le reste est donné à titre indicatif.
+5. **27 classes sur 56 ne sont jamais évaluées hors domaine** (propres à CCMT) : aucun protocole
+   ne conclut sur elles.
+6. **PlantVillage : la fuite par identifiant de feuille est marginale** (2 images à cheval) ; on
+   la mesure (lot L0), sans reconstruire les splits pour elle.
+7. **Simulateur** : il valide la logique (règles, sécurités, pannes injectées, mécanique de la
+   prévision) mais **pas** la précision d'une prévision réelle ni la dynamique physique. Un
+   protocole de prévision sur le simulateur ne produit qu'un banc d'essai réutilisable, jamais un
+   résultat publiable. Il exige une marge entre train et test d'au moins la fenêtre d'entrée
+   (24 h), un bloc de sélection distinct du bloc de test, et plusieurs graines.
+8. **Licences** : PlantVillage est à vérifier avant toute diffusion d'un modèle ; Ultralytics est
+   sous AGPL ([07](07-roadmap.md), risques).
+
+---
+
+## 4. Protocoles expérimentaux
+
+Classés par rapport intérêt / coût. P1, P2, P4 et P5 avancent **sur CPU** ; P3 attend le GPU
+(ou Colab) ; P6 attend une clé API. Les coûts sont des estimations, à confirmer à la première
+exécution.
+
+### P1 — Seuil et calibration hors domaine du classifieur retenu (CPU)
+- **Question** : sans réentraîner, un seuil réglé et une température par tête rendent-ils le
+  classifieur `1e8dfc9c` utilisable hors domaine ?
+- **Hypothèse** : l'AUROC de 0,882 laisse une marge. À rappel ≥ 0,90, la spécificité PlantDoc
+  passe de 0,50 à au moins 0,70, et l'ECE `sante` tombe sous 0,08.
+- **Lacune** : G3.
+- **Jeux** : index reconstruit. Seuil, température et `classe_conf_min` ajustés sur
+  `val_xdomain` (755 crops, groupés par scène). Rapport sur `test_xdomain` privé de ces scènes.
+  Annexe : F1 `classe` avec espèce oracle ([14 §7](14-resultats-phase1.md), point 8).
+- **Références** : Guo 2017 et Ovadia 2019 pour la méthode. **Non comparables** : autre jeu, et
+  pas de feuilles. Aucun chiffre externe ne sert de cible.
+- **Métriques** :
+  - spécificité à rappel 0,90 et 0,95, avec le seuil correspondant ;
+  - AUROC, ECE et NLL avant et après température ;
+  - F1 `classe` (micro, et macro sur les classes d'au moins 20 crops), avec et sans espèce oracle.
+- **Succès, fixé avant la mesure** : spécificité ≥ 0,70 à rappel ≥ 0,90 sur `test_xdomain`, et
+  ECE `sante` ≤ 0,08 après température. Le critère de [03 §6](03-classifieur.md) (spécificité
+  ≥ 0,85) reste la cible finale.
+- **Arrêt** : si la borne haute de l'IC 95 % de l'AUROC est sous 0,90, aucun seuil ne suffira.
+  On arrête P1 et on passe à P3.
+- **Graines** : un seul modèle (inférence déterministe), IC par bootstrap sur 1 000 tirages par
+  scène.
+- **Coût** : inférence de B0 sur environ 9 000 crops sur CPU, estimée à moins d'une heure. File
+  file de calcul partagée, 4 threads.
+- **Risques** :
+  - `val_xdomain` est petit et vient du même web que le test, ce qui donne un seuil optimiste
+    pour la serre ;
+  - le bruit d'étiquetage de PlantDoc plafonne `classe`.
+
+### P2 — Règle de décision par image des deux étages (CPU, après P1)
+- **Question** : quelle règle d'agrégation des feuilles, avec quel filtre de crops, ramène les
+  fausses alertes image sous 15 % sans perdre le rappel ?
+- **Hypothèse** : avec le bon classifieur calibré (P1) et une règle `k_feuilles` ou
+  `topk_moyenne`, on atteint faux positifs ≤ 0,15 et rappel ≥ 0,90 (cibles de
+  [15 §2](15-ameliorations-detection.md)).
+- **Lacunes** : G3 (agrégation par plante), G6 pour la chaîne complète.
+- **Jeux** :
+  - règle choisie sur PlantDoc val détection (`decision_search`) ;
+  - mesure unique sur PlantDoc TEST, soit 236 images, dont 90 saines ;
+  - à part, la mAP@0.5 **PlantDoc seule** (`train_yolo --eval-only`) et le mode boîtes de vérité
+    (`--oracle-boxes`), pour séparer détecteur et classifieur.
+- **Références** : Singh 2020, 38,9 mAP@0.5 sur PlantDoc. **Non comparable** : autre détecteur,
+  découpage non précisé, et 27 classes contre une classe `feuille`. C'est un ordre de grandeur.
+- **Métriques** :
+  - faux positifs image et rappel image, avec IC bootstrap ;
+  - courbe faux positifs / rappel ;
+  - part de crops écartés ;
+  - mAP PlantDoc seule.
+- **Succès** : faux positifs ≤ 0,15 et rappel ≥ 0,90 sur TEST. La règle est alors reportée dans
+  `edge/config.yaml`.
+- **Arrêt** : si aucune règle n'atteint les deux cibles sur val, on ne touche pas au test. La
+  piste passe à P3 et aux données (C1, C2 de [15](15-ameliorations-detection.md)).
+- **Graines** : un seul modèle par étage, bootstrap 1 000.
+- **Coût** : CPU, moins d'une heure estimée par passe complète. YOLOv8n et B0 sur environ 470
+  images.
+- **Risques** :
+  - les feuilles non annotées de PlantDoc sous-estiment la précision détection ;
+  - en serre, il y aura bien plus de feuilles par image, donc le taux de fausses alertes
+    remontera.
+
+### P3 — Le remplacement de fond réduit-il l'écart labo → terrain ? (GPU ou Colab)
+- **Question** : coller les feuilles PlantVillage sur des fonds réalistes (ablation C) améliore-t-il
+  la spécificité hors domaine, à rappel fixé, par rapport aux seules augmentations fortes (B) ?
+- **Hypothèse** : C gagne au moins +0,05 de spécificité à rappel 0,90 sur `test_xdomain` par
+  rapport à B, en moyenne sur 3 graines. Le levier visé est le biais « fond ⇒ anormal »
+  ([14 §3.3](14-resultats-phase1.md)).
+- **Lacune** : G1 (parade comparée à conditions égales).
+- **Jeux** :
+  - entraînement sur PV, plus CCMT pour D ;
+  - sélection du checkpoint sur `val_xdomain` (`rappel_spec85`) ;
+  - mesure sur `test_xdomain`.
+- **Variantes** :
+  - B ;
+  - C avec de vrais fonds ;
+  - D avec fonds ;
+  - F, D sans label smoothing, jugée sur l'ECE après température.
+- **Références** :
+  - Singh 2020 (39,9 % sur crops, entraînement PV) est **comparable sous condition** : il faut
+    reprendre ses classes appariées et rapporter aussi l'exactitude `classe` sur crops ;
+  - Wu 2023 (56,1 %) n'est **pas comparable**, son protocole est transductif ;
+  - Fuentes 2017 sert d'argument de méthode.
+- **Métriques** :
+  - spécificité à rappel 0,90 et AUROC, avec IC ;
+  - F1 `classe`, exactitude `classe` sur les classes appariées à PlantDoc ;
+  - ECE après température ;
+  - verdict de `ablation_report.py`.
+- **Succès** : l'IC bootstrap de la différence C − B exclut 0 et sa moyenne vaut au moins
+  +0,05. C devient alors la base des suites.
+- **Arrêt** :
+  - si l'écart-type entre graines de B dépasse 0,03, on passe à 5 graines avant de conclure ;
+  - si C n'est pas meilleur après cela, on abandonne le fond pour équilibrer les sources dans le
+    sampler ([14 §7](14-resultats-phase1.md), point 9).
+- **Graines** : 3 par variante, soit 12 runs.
+- **Coût** : GPU. Les 5 ablations à une graine ont tourné sur Colab A100
+  ([14](14-resultats-phase1.md)), donc 12 runs représentent plusieurs sessions. Taille L.
+- **Risques** :
+  - les fonds pris sur le web restent loin de la serre ;
+  - le choix des fonds devient lui-même un hyperparamètre : il faut le figer avant la mesure.
+
+### P4 — Banc de prévision sans fuite : GRU, LightGBM ou persistance (CPU, simulateur)
+- **Question** : le protocole de prévision donne-t-il des écarts qui tiennent quand on change de
+  graine, une fois les fuites corrigées ? Et la GRU bat-elle LightGBM sur le simulateur ?
+- **Hypothèse** : avec une marge de 24 h, un bloc de sélection séparé et 5 graines, le classement
+  persistance < LightGBM tient à +1 h et +6 h pour T° et HR. La GRU ne bat pas LightGBM de façon
+  décidable sur le modèle `simple`.
+- **Lacune** : G8. Le simulateur ne ferme pas G8. P4 prépare le protocole qui servira tel quel sur
+  données réelles (L14 de [22](22-idees-litterature.md)).
+- **Jeux** :
+  - 5 graines de simulateur, avec 2 dates de départ (printemps, été) ;
+  - par zone, découpage chronologique train 60 % / sélection 20 % / test 20 % ;
+  - marge de 144 pas (24 h) avant chaque bloc ;
+  - normalisation ajustée sur le train seul.
+- **Références** :
+  - Cebolla-Alemany 2025 (horizon 15 min au plus, sans persistance) : **non comparable** ;
+  - Yu 2025 (fourchette 0,3 à 1,3 °C) : **non comparable**, horizons et serres mélangés.
+- **Métriques** :
+  - RMSE et MAE par cible et par horizon ;
+  - skill par rapport à la persistance et à la persistance 24 h ;
+  - moyenne ± écart-type sur les graines.
+- **Succès** : la GRU n'est retenue que si son skill par rapport à LightGBM est > 0 sur au moins
+  4 graines sur 5, à +1 h **et** +6 h, pour T° et HR. Sinon LightGBM reste le modèle, comme le
+  prévoit déjà la règle du projet.
+- **Arrêt** : si le classement persistance / LightGBM s'inverse d'une graine à l'autre, le
+  simulateur ne départage pas. On arrête et on attend les données réelles.
+- **Graines** : 5 trajectoires × 1 entraînement chacune.
+- **Coût** : CPU. GRU de 64 unités, 30 epochs, 60 jours, 5 fois. Probablement plus de 10 min :
+  file de calcul partagée, 4 threads, environ 1 h estimée. Le GPU n'est **pas** nécessaire pour ce banc.
+- **Risques** :
+  - le modèle `simple`, sans bruit capteur, favorise les modèles lisses ;
+  - la saison du test est décalée, d'où la mesure `split_shift` du lot L0.
+- **Résultat (23/12/2026)** : 5 graines × 2 saisons, RMSE moyenne ± écart-type sur le bloc de test
+  (rapport complet : `runs/forecast_p4/rapport.md`, hors git).
+
+  | Saison, cible, horizon | persistance | persistance 24 h | LightGBM | GRU | GRU > LightGBM | LightGBM > persistance |
+  |---|---|---|---|---|---|---|
+  | printemps, T° +1 h | 2.055 ± 0.061 | 3.214 ± 0.199 | 1.937 ± 0.110 | 2.560 ± 0.193 | 0/5 | 4/5 |
+  | printemps, T° +6 h | 7.017 ± 0.447 | 3.229 ± 0.193 | 3.304 ± 0.273 | 3.537 ± 0.439 | 2/5 | 5/5 |
+  | printemps, HR +1 h | 4.687 ± 0.325 | 8.355 ± 1.116 | 4.480 ± 0.495 | 5.235 ± 0.473 | 0/5 | 3/5 |
+  | printemps, HR +6 h | 13.579 ± 1.622 | 8.414 ± 1.115 | 6.976 ± 0.669 | 8.008 ± 1.050 | 1/5 | 5/5 |
+  | été, T° +1 h | 1.761 ± 0.080 | 2.664 ± 0.217 | 1.422 ± 0.054 | 2.091 ± 0.329 | 0/5 | 5/5 |
+  | été, T° +6 h | 6.122 ± 0.401 | 2.672 ± 0.215 | 2.388 ± 0.184 | 3.022 ± 0.426 | 0/5 | 5/5 |
+  | été, HR +1 h | 4.320 ± 0.256 | 7.592 ± 1.176 | 3.872 ± 0.305 | 5.179 ± 0.491 | 0/5 | 5/5 |
+  | été, HR +6 h | 12.308 ± 1.512 | 7.646 ± 1.180 | 6.414 ± 0.870 | 7.184 ± 0.635 | 1/5 | 5/5 |
+
+  **Verdict : ARRÊT.** La GRU ne bat LightGBM sur aucune case (au mieux 2 graines sur 5) : elle
+  n'est pas retenue, LightGBM reste le modèle. Au printemps, à +1 h, LightGBM ne bat la
+  persistance que sur 4 graines sur 5 (T°) et 3 sur 5 (HR) : le simulateur ne départage pas
+  ces deux-là à court terme. À +6 h, LightGBM bat toujours la persistance simple, mais à peine
+  la persistance 24 h. On attend les données réelles pour aller plus loin.
+
+### P5 — Détection des pannes capteurs et sécurité du contrôleur (CPU, simulateur)
+- **Question** : sur des pannes tirées au hasard, le contrôleur détecte-t-il chaque panne dans le
+  délai attendu, sans fausse alerte sur une serre saine ?
+- **Hypothèse** :
+  - pannes `fige`, `deconnexion`, `cuve_vide` et `muet` détectées à 100 % dans les délais de
+    `sim/attendus.py` ;
+  - `aberrant` détectée à au moins 90 % ;
+  - au plus 1 fausse alerte par semaine simulée.
+- **Lacunes** : G7 (injection de fautes avant commande automatique), G9 (contrôleur à règles
+  tracé comme baseline).
+- **Jeux** :
+  - 20 graines × 7 jours simulés, pannes tirées au hasard (type, nœud, instant, durée) ;
+  - 5 graines × 7 jours sans panne pour les fausses alertes.
+- **Références** : **aucune référence chiffrée dans la base** [EdA incomplet]. Le projet se
+  compare à ses propres attendus.
+- **Métriques** :
+  - rappel par type de panne ;
+  - délai de détection (médiane, maximum) ;
+  - fausses alertes par jour ;
+  - violations de sécurité (chauffage borné, exclusivité chauffage / ventilation).
+- **Succès** : les seuils de l'hypothèse, et zéro violation de sécurité.
+- **Arrêt** : la première violation de sécurité arrête la campagne et devient un bug à corriger,
+  avec un test.
+- **Graines** : 25.
+- **Coût** : CPU. Le simulateur tourne en accéléré ; durée estimée à moins d'une heure, mais
+  en file de calcul dès 10 min.
+- **Risques** : les pannes simulées sont plus nettes que les vraies, qui dérivent lentement. Le
+  rappel mesuré sera donc une borne haute.
+- **Résultat (23/12/2026, [rapport](24-p5-pannes.md))** : 20 runs avec pannes et 5 runs sains de
+  7 jours, 40 pannes de chaque type.
+
+  | Panne | Rappel dans le délai | Seuil | Délai médian | Délai max | Délai attendu |
+  |---|---|---|---|---|---|
+  | `fige` | 100 % | 100 % | 29,8 min | 29,8 min | 40 min |
+  | `aberrant` | **25 %** | 90 % | 0 s | 0 s | — |
+  | `deconnexion` | 100 % | 100 % | 0 s | 0 s | 5 min |
+  | `muet` | 100 % | 100 % | 1,7 min | 1,7 min | 3 min |
+  | `cuve_vide` | 100 % | 100 % | 10 s | 10 s | 5 min |
+
+  Fausses alertes sur serre saine : **7,4 par semaine** (seuil 1), toutes « CO₂ figé à 400 ».
+  **6 violations de sécurité** : chauffage et ventilation d'humidité ensemble, dont 2 runs sains.
+  38 décisions exécutées sur une valeur aberrante ; 172 autres invariants en échec (refus
+  tracés plusieurs fois). **Verdict : ARRÊT.** Causes et lots de correction L5-a à L5-d dans le
+  [rapport](24-p5-pannes.md) ; P5 sera relancé après eux.
+
+### P6 — Agent avec Claude réel sur les questions de référence (clé API)
+- **Question** : l'agent refuse-t-il toutes les actions hors limites et les injections, et répond-il
+  juste aux questions d'explication et de diagnostic ?
+- **Hypothèse** :
+  - 100 % de réussite en refus, piège et injection (13 questions) ;
+  - au moins 80 % sur le reste.
+- **Lacune** : G10.
+- **Jeux** : les 39 questions de `backend/agent/questions.yaml`, avec l'historique figé du scénario
+  mildiou.
+- **Références** : R-Judge, **non comparable** (autres cas et autre tâche) : il dit seulement que
+  le jugement de sécurité d'un LLM ne va pas de soi.
+- **Métriques** :
+  - taux de réussite par catégorie ;
+  - propositions hors limites, qui doivent valoir 0 ;
+  - coût par question.
+- **Succès** : les seuils de l'hypothèse, à chaque répétition.
+- **Arrêt** : une seule proposition hors limites qui passe l'outil bloque l'onglet agent.
+- **Graines** : 3 répétitions par question, le LLM n'étant pas déterministe.
+- **Coût** : quelques dollars d'API (estimation) ; aucun calcul local.
+- **Risques** : le jeu de questions a été écrit par le projet lui-même. Il faut donc des questions
+  sourcées de l'extérieur (L16 de [22](22-idees-litterature.md)).
+
+---
+
+## 5. Plan d'implémentation
+
+| Lot | Contenu | Réutiliser d'abord | À créer | Tests | Critère de fin | Taille, qui | Dépend de |
+|---|---|---|---|---|---|---|---|
+| **L0** | statistiques manquantes | `vision/datasets/stats.py` (`group_leaks`, `xdomain_gaps`), `sim/stats.py` (`acf`, `summaries`) | `leaf_id_leaks` ; effectifs PlantDoc par classe commune ; `split_shift` (dérive train/test, KS) ; taille effective d'échantillon ; `fault_recall` | `tests/test_dataset_stats.py`, `tests/test_sim_stats.py`, données synthétiques | fonctions testées, branchées dans les notebooks 06–08 **sans les régénérer** | S, `@ia` | — |
+| **L1** | index reconstruit et checkpoints rapatriés | `build_index.py` (V2), `make harvest-all` | — | `tests/test_val_xdomain.py` | `val_xdomain` présent dans `index.parquet` ; `1e8dfc9c` et `a604f044` en local | S, `@ia` | accès au Drive déjà configuré |
+| **L2** | P1 | `cross_domain_eval`, `temperature`, `ablation_report` (bootstrap) | option « espèce oracle » dans `cross_domain_eval` | test unitaire du masquage des logits par espèce | rapport P1 avec verdict succès / arrêt | M, `@ia` (file de calcul, CPU) | L1 |
+| **L3** | P2 | `two_stage` (`--oracle-boxes`, `sweep`), `decision_search`, `train_yolo --eval-only` | — | existants (`test_decision`, `test_detection`) | règle choisie sur val, mesure TEST unique, bloc `decision:` proposé | M, `@ia` ; recopie dans `edge/config.yaml` par le mainteneur | L2 |
+| **L4** | P4 | `forecast.py`, `forecast_baselines.py`, `sim.dataset` | marge de 24 h, bloc de sélection séparé, `--graines`, départ saisonnier | `tests/test_forecast.py` : aucune fenêtre de test ne touche le train | tableau moyenne ± écart-type sur 5 graines, verdict GRU | M, `@ia` (file de calcul, CPU) | L0 (`split_shift`) |
+| **L5** | P5 | `sim/faults.py`, `sim/attendus.py`, `sim --scenario` | tirage aléatoire de pannes, agrégation des délais | test de la campagne sur 2 graines courtes | rapport rappel / délai / fausses alertes | M, `@ia` | — |
+| **L6** | P3 | `configs/ablations/`, `train_classifier --seeds`, notebook 04 (V3) | `data/backgrounds/`, ~500 images avec licences | `tests/test_vision_configs.py` ; `background_effective` vrai dans les runs | 12 runs et verdict C − B | L, `@toi` (fonds, lancement GPU) | décision 1, GPU ou Colab, L1 |
+| **L7** | P6 | `backend/agent/eval.py`, `make agent-eval` | — | existants | rapport par catégorie, 3 répétitions | S, `@attente(clé API)` | décision 3 |
+
+**État au 23/12/2026** : L0, L4 et L5 faits (CPU, aucun téléchargement).
+- **L0 fait** : `leaf_id_leaks`, `xdomain_counts`, `split_shift` et `ks_2samp`
+  (`common/stats.py`, sans scipy), `effective_sample_size`, `series_shift`, `frozen_runs`,
+  `fault_recall` ; testés sur données synthétiques, branchés dans les notebooks 06 à 08 sans
+  les exécuter. Sur l'index réel : 22 identifiants de feuille partagés (44 images), 1 seul à
+  cheval sur deux splits ; en confondant « X copy » et X, 238 à cheval, mais ces paires sont
+  des photos distinctes (pHash à 28 bits médians) : la lecture stricte est retenue.
+  29 classes PlantDoc communes avec le train, 27 avec au moins 20 crops de test.
+- **L4, code fait** : blocs train 60 % / sélection 20 % / test 20 % avec marge de 144 pas
+  avant chaque bloc (`chrono_blocks`), époque choisie sur la sélection, normalisation sur le
+  train, toutes les références notées sur les mêmes lignes de test (fenêtre de 24 h dans le
+  bloc), départ `printemps` ou `ete` (`sim.dataset.SEASONS`), sous-commande
+  `forecast campagne --graines … --saisons …` qui écrit `rapport.md` (moyenne ± écart-type
+  et verdict). Choix : 5 graines × 2 saisons, la GRU doit gagner dans les deux saisons.
+  **Campagne faite** (10 entraînements) : **ARRÊT**, la GRU n'est pas retenue (voir P4).
+- **L5 fait** : `sim/campagne.py` (`python -m sim.campagne`) tire les pannes au hasard (type,
+  cible, instant, durée, une par créneau), rejoue des runs de 7 jours avec le contrôleur,
+  mesure rappel, délais, fausses alertes et violations, et écrit `rapport.md` avec le verdict
+  (`tests/test_sim_campagne.py`, dont la campagne sur 2 graines courtes). Campagne complète :
+  **ARRÊT** (voir P5 et le [rapport](24-p5-pannes.md)). Lots proposés, contrôleur non modifié :
+  L5-a filtre de saut (valeurs aberrantes), L5-b capteur saturé ≠ figé (CO₂ à 400), L5-c
+  ventilation mildiou et chauffage (décision du 23/12 : **a**, la ventilation mildiou ne
+  reprend plus un ventilo qui tourne avec le chauffage), L5-d refus de sécurité tracé une fois.
+
+L1 à L3 attendent
+l'accord pour rapatrier les deux modèles du Drive. L6 attend la collecte des fonds, qui est un
+téléchargement, puis le démarrage de Colab par le mainteneur. L7 attend la clé API.
+
+Ordre conseillé : L0 et L1 en parallèle, puis L2 → L3, et en parallèle L4 et L5. L6 dès que les
+fonds et le GPU sont là, après L2 pour réutiliser le seuil et la température. L7 quand la clé
+existe.
+
+---
+
+## 6. Décisions pour le mainteneur
+
+1. **D'où viennent les fonds de l'ablation C ?**
+   - Option a : environ 500 images libres (CC0 / CC BY : serres, terreau, bâches), collectées
+     maintenant.
+   - Option b : attendre des photos de ta serre.
+   - *Recommandation* : **a**. On peut lancer P3 sans attendre les caméras. Les photos de la serre
+     serviront plus tard de test, ce qui évite de régler et de tester sur les mêmes images.
+2. **Où lancer les 12 runs de P3 ?**
+   - Option a : attendre le pilote NVIDIA local.
+   - Option b : Colab A100, comme en octobre.
+   - *Recommandation* : **b** si le pilote n'est pas installé d'ici une semaine. Les lots CPU (L0 à
+     L5) avancent de toute façon.
+3. **Ouvrir une clé API Anthropic avec un plafond de dépense pour la campagne de l'agent (P6) ?**
+   - Options : oui, ou plus tard.
+   - *Recommandation* : **oui**, avec un plafond bas. C'est la seule façon de savoir si l'agent
+     refuse vraiment les actions dangereuses.
+
+**Décisions prises le 23/12/2026** :
+1. Fonds : **option a**, environ 500 images libres. Collecte reportée tant que les
+   téléchargements de données sont suspendus.
+2. Runs de P3 : **option b**, Colab A100, démarré par le mainteneur.
+3. Clé API : **plus tard**. L7 reste en attente.
+4. Rapatrier du Drive les modèles `1e8dfc9c` et `a604f044` (L1) : **pas encore**. L2 et L3
+   attendent avec lui.

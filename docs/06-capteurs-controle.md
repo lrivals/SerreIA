@@ -187,6 +187,7 @@ Choix d'implémentation :
 | `dataset.py` | historique simulé (pas de 60 s, sans MQTT) pour entraîner le GRU |
 | `scenario.py`, `scenarios/` | scénarios scriptés ([16](16-test-systeme-simule.md)) : météo, forçages de l'état d'une zone, pannes, `VisionResult` factices ; `run_fast` les rejoue au plus vite avec le contrôleur |
 | `attendus.py`, `figer.py` | vérification d'un scénario contre `<nom>.attendus.yaml` et les invariants de traçabilité ; historique figé (SQLite, JSON de la vue jeu) |
+| `campagne.py` | campagne de pannes du protocole P5 ([24](24-protocoles-experimentaux.md)) : pannes tirées au hasard (type, cible, instant, durée), runs de plusieurs jours, rappel et délai de détection par type, fausses alertes, violations de sécurité, verdict (`python -m sim.campagne`, rapport [24-p5](24-p5-pannes.md)) |
 
 ### Firmware (`firmware/`)
 
