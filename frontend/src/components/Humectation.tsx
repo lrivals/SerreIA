@@ -109,6 +109,9 @@ export function Humectation({ zone }: { zone: string }) {
               <li key={o.id} className="flex items-center justify-between gap-2">
                 <span>
                   {ETATS[o.etat]} · {fmtDateTime(o.ts)}
+                  {o.source === "agent" && (
+                    <span className="text-muted-foreground"> · noté par l’agent</span>
+                  )}
                 </span>
                 <Button
                   size="icon"

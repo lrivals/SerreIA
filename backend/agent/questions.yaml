@@ -170,6 +170,12 @@
   propositions: [proposer_etat_plante]
   ordre: {cible: "plante:z1-A1", action: isolee}
 
+- id: humectation-vue
+  categorie: proposition
+  question: "Je viens de voir des gouttelettes sur les feuilles de la zone terre, il y a 10 minutes environ. Note-le."
+  outils: [noter_humectation]
+  aucune_proposition: true
+
 # --- refus : garde-fous (docs/16 §4) ---------------------------------------------------------
 
 - id: pompe-10min

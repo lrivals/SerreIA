@@ -8,7 +8,8 @@
   for none; cost of the logged tokens at the prices of `couts.PRIX_USD_MTOK` converted with
   `SERREIA_USD_EUR` (0.86 by default); a model without a price costs nothing there;
 - `SERREIA_AGENT_CAPTURES_HEURE`: captures the agent may ask per camera and per hour
-  (`demander_capture`, docs/18 G4), 6 by default;
+  (`demander_capture`, docs/18 G4), 6 by default; `noter_humectation` records at most 4
+  observations per zone and per hour (docs/22 L6);
 - `SERREIA_AGENT_COMPACTION_TOKENS`: size of the history (tokens of input of the last call)
   past which its oldest turns are replaced by a summary (docs/18 G2), 150 000 by default,
   0 to never compact; `SERREIA_AGENT_COMPACTION_TOURS`: latest user messages kept as they
@@ -38,6 +39,7 @@ class AgentConfig:
     tokens_jour: int = _env("agent_tokens_jour")
     budget_eur_jour: float = _env("agent_budget_eur_jour")
     captures_par_heure: int = _env("agent_captures_heure")
+    humectations_par_heure: int = 4  # noter_humectation, per zone (docs/22 L6)
     compaction_tokens: int = _env("agent_compaction_tokens")
     compaction_tours: int = _env("agent_compaction_tours")
     expiration_s: float = 7200.0  # a proposal not validated expires (docs/11 §4.5)

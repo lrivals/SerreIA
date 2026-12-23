@@ -464,6 +464,10 @@ class Humectation(Base):
     ts: Mapped[datetime] = mapped_column(Ts)  # when it was seen
     notes: Mapped[str | None] = mapped_column(Text)
     saisie: Mapped[datetime] = mapped_column(Ts)  # when it was typed
+    # utilisateur (the card of the dashboard) | agent (`noter_humectation`, told in a chat)
+    source: Mapped[str] = mapped_column(String(12), default="utilisateur",
+                                        server_default="utilisateur")  # fmt: skip
+    conversation_id: Mapped[str | None] = mapped_column(String(40))  # source agent
 
 
 class Pesee(Base):

@@ -160,9 +160,11 @@ def test_observations_are_recorded_listed_and_deleted(api):
     c = api.client
     r = observe(api, notes="gouttelettes en haut")
     assert r.status_code == 201 and r.json()["ts"] == T0.isoformat()
+    assert r.json()["source"] == "utilisateur" and r.json()["conversation_id"] is None
+    assert observe(api, source="agent").json()["source"] == "utilisateur"  # not for the API
     late = observe(api, "seche", "z2", il_y_a_min=60)  # on the clock of the greenhouse
     assert late.json()["ts"] == (T0 - H).isoformat()
-    assert [o["zone"] for o in c.get("/api/humectation").json()] == ["z1", "z2"]
+    assert [o["zone"] for o in c.get("/api/humectation").json()] == ["z1", "z1", "z2"]
     assert len(c.get("/api/humectation", params={"zone": "z2"}).json()) == 1
     assert c.delete(f"/api/humectation/{r.json()['id']}").status_code == 204
     assert c.delete(f"/api/humectation/{r.json()['id']}").status_code == 404
