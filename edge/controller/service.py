@@ -10,7 +10,9 @@ Every tick (10 s), for each zone of `serre.yaml`:
    priority; orders matching the real state (`etat/`) or a command still unconfirmed are
    dropped, so routines produce one decision per regulation cycle, not one per tick;
    A rule whose order is already satisfied by another one is attached to it: the decision
-   says so (`maintien:`), and that other rule does not stop the actuator before the end;
+   says so (`maintien:`), and that other rule does not stop the actuator before the end; a
+   regulation that takes over an actuator already on says so too (`reprise:`). Both are
+   published even when the decision carries nothing else (docs/24 P5, L5-e);
 3. every remaining order goes through `safety.check` (refused → decision
    `bloquee_securite` + alert, shortened → noted); a refusal is traced once while its
    limit holds, also between two requests of a rule that pulses (docs/24 P5, L5-d);
@@ -281,14 +283,21 @@ class Controller:
                 choice = max(ons, key=lambda io: proposals[io[0]].priority)
                 i, o = choice
                 if _matches(zs, act, o, now):
-                    rid = proposals[i].regle.id
+                    rid, before = proposals[i].regle.id, zs.owner.get(act)
                     if o.owned:  # a regulation: the new rule now owns it
                         zs.owner[act] = rid
-                    elif o.duree_s is not None and zs.owner.get(act) not in (None, rid):
-                        # Already on for another rule: attach to it (docs/18 C5).
+                        if before not in (None, rid) and zs.actuator_on(act):
+                            # Taken over while on: traced (docs/24 P5, L5-e).
+                            self.attached.setdefault(i, []).append((o, before, "reprise"))
+                    elif o.duree_s is not None and before not in (None, rid):
+                        # Already on for another rule: attach to it (docs/18 C5), traced
+                        # once per hold, even with nothing else to publish (L5-e).
+                        co = zs.co_owner.get(act)
+                        fresh = co is None or co[0] != rid or now >= co[1]
                         zs.co_owner[act] = (rid, now + timedelta(seconds=o.duree_s))
                         zs.rule_fired[rid] = now
-                        self.attached.setdefault(i, []).append((o, zs.owner[act]))
+                        if fresh:
+                            self.attached.setdefault(i, []).append((o, before, "maintien"))
                     continue
             else:
                 co = zs.co_owner.get(act)
@@ -395,18 +404,19 @@ class Controller:
         alert: Alert | None,
         now: datetime,
         decision: Decision | None = None,
-        held: list[tuple[Order, str]] = (),
+        held: list[tuple[Order, str, str]] = (),
     ) -> list[tuple[str, object]]:
         """Decision, then its commands, capture requests and alerts. `decision`: a validated
         one, published again under its id instead of a new decision. `held`: orders already
-        satisfied by another rule, only noted in a decision published anyway."""
+        satisfied by another rule (order, that rule, `maintien` or `reprise`), noted in a
+        decision published for them alone if need be (L5-e)."""
         ok = [v for v in verdicts if v.ok]
         refused = [v for v in verdicts if not v.ok]
-        if not (ok or refused or alert or captures or plantes or consigne):
+        if not (ok or refused or alert or captures or plantes or consigne or held):
             return []
         labels = [f"cmd:{v.order.label()}" for v in ok] + (["alerte"] if alert else [])
         labels += [f"bloquee:{v.order.label()} ({v.limite})" for v in refused]
-        labels += [f"maintien:{o.label()} (déjà en marche : {rid})" for o, rid in held]
+        labels += [f"{kind}:{o.label()} (déjà en marche : {rid})" for o, rid, kind in held]
         labels += [f"capture:{c}" for c in captures]
         labels += [f"plante:{e} {etat}" for e, etat in plantes]
         if consigne is not None:
@@ -415,8 +425,11 @@ class Controller:
         notes = [v.note for v in verdicts if v.note and v.ok]
         if notes:
             explication += f" [sécurité : {'; '.join(notes)}]"
-        for o, rid in held:
-            explication += f" [{o.actuator} déjà en marche ({rid}), maintenu {o.duree_s:g} s]"
+        for o, rid, kind in held:
+            if kind == "reprise":
+                explication += f" [{o.actuator} déjà en marche ({rid}), repris par cette règle]"
+            else:
+                explication += f" [{o.actuator} déjà en marche ({rid}), maintenu {o.duree_s:g} s]"
         if refused:
             explication += " [bloqué : " + "; ".join(v.note or v.limite for v in refused) + "]"
         statut = "bloquee_securite" if refused and not ok else "executee"

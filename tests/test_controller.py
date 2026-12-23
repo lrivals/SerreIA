@@ -276,3 +276,62 @@ def test_refusal_traced_once_while_its_limit_lasts():
                 set_actuator(ctl.state, "z2", "pompe_ph_down", "on", at)
     assert len(blocked) == 1 and "cuve" in blocked[0].explication
     assert dosed and dosed[0].ts >= NOON + minutes(120)
+
+
+def test_attach_is_traced_and_the_overlap_counted_for_the_rule_holding_the_fan():
+    """docs/24 P5, L5-e: a rule whose fan order is already satisfied (the fan runs for the
+    humidity) publishes its `maintien:` decision even with nothing else to say, once per
+    hold; the bus checker then gives the overlap with the heating to that rule, not to the
+    humidity rule that started the fan."""
+    from common.mqtt import Actuator, ActuatorState, encode
+    from edge.controller.decisions import Order, Proposal, rule
+    from sim.attendus import Bus, check_limits
+
+    ctl, bus = controller()
+    z = ctl.state.zone("z1")
+    botrytis = "maladie.botrytis.chauffage_ventilation"
+
+    def etat(act, action, at, valeur=None):
+        set_actuator(ctl.state, "z1", act, action, at, valeur)
+        s = ActuatorState(ts=at, action=action, valeur=valeur)
+        bus.log.append((f"serre/z1/etat/{act}", encode(s)))
+
+    def air(at):
+        feed(ctl.state, "z1", "temperature", 24.0, at)
+        feed(ctl.state, "z1", "humidite", 97.0, at)  # critical: the humidity fan stays on
+
+    for i in range(13):
+        air(NOON - minutes(60 - 5 * i))
+    out = ctl.tick(NOON)
+    assert [m.action for t, m in out if t == "serre/z1/cmd/ventilo"] == ["pwm"]
+    etat("ventilo", "pwm", NOON, 100)
+    assert z.owner["ventilo"] == "climat.humidite.ventilation"
+
+    hold = Proposal(zone="z1", regle=rule(botrytis, 1), niveau=1, type="exceptionnelle",
+                    explication="Botrytis : évacuer l'humidité",
+                    orders=[Order(Actuator.VENTILO, "pwm", 100.0, 900.0, "Botrytis")])  # fmt: skip
+    ctl.vision_rules.evaluate = lambda ctx: [hold] if ctx.zone == "z1" else []
+    decisions = []
+    for m in (2, 3, 4):
+        air(NOON + minutes(m))
+        out = ctl.tick(NOON + minutes(m))
+        decisions += [d for t, d in out if t == "serre/z1/decision" and d.regle.id == botrytis]
+        assert not [t for t, _ in out if t == "serre/z1/cmd/ventilo"]
+    (d,) = decisions  # once per hold, not once per tick
+    assert d.ts == NOON + minutes(2) and d.statut == "executee"
+    assert d.actions == ["maintien:ventilo pwm 100 % 900 s (déjà en marche : "
+                         "climat.humidite.ventilation)"]  # fmt: skip
+
+    etat("chauffage", "on", NOON + minutes(5))  # inside the 15 min held by Botrytis
+    etat("chauffage", "off", NOON + minutes(15))
+    etat("ventilo", "off", NOON + minutes(20))
+    b, fin = Bus.of(bus.log), NOON + minutes(30)
+    held = [(s, e, r) for s, e, r in b.holders("z1", "ventilo", fin)]
+    assert held == [
+        (NOON, NOON + minutes(2), "climat.humidite.ventilation"),
+        (NOON + minutes(2), NOON + minutes(17), botrytis),
+        (NOON + minutes(17), NOON + minutes(20), "climat.humidite.ventilation"),
+    ]
+    e = {"zone": "z1", "jamais_ensemble": ["chauffage", "ventilo"]}
+    assert check_limits({**e, "regle": "climat.humidite.ventilation"}, b, NOON, fin) is None
+    assert "600 s" in check_limits({**e, "regle": botrytis}, b, NOON, fin)
