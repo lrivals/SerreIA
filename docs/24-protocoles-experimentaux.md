@@ -261,6 +261,25 @@ exécution.
 - **Risques** :
   - le modèle `simple`, sans bruit capteur, favorise les modèles lisses ;
   - la saison du test est décalée, d'où la mesure `split_shift` du lot L0.
+- **Résultat (23/12/2026)** : 5 graines × 2 saisons, RMSE moyenne ± écart-type sur le bloc de test
+  (rapport complet : `runs/forecast_p4/rapport.md`, hors git).
+
+  | Saison, cible, horizon | persistance | persistance 24 h | LightGBM | GRU | GRU > LightGBM | LightGBM > persistance |
+  |---|---|---|---|---|---|---|
+  | printemps, T° +1 h | 2.055 ± 0.061 | 3.214 ± 0.199 | 1.937 ± 0.110 | 2.560 ± 0.193 | 0/5 | 4/5 |
+  | printemps, T° +6 h | 7.017 ± 0.447 | 3.229 ± 0.193 | 3.304 ± 0.273 | 3.537 ± 0.439 | 2/5 | 5/5 |
+  | printemps, HR +1 h | 4.687 ± 0.325 | 8.355 ± 1.116 | 4.480 ± 0.495 | 5.235 ± 0.473 | 0/5 | 3/5 |
+  | printemps, HR +6 h | 13.579 ± 1.622 | 8.414 ± 1.115 | 6.976 ± 0.669 | 8.008 ± 1.050 | 1/5 | 5/5 |
+  | été, T° +1 h | 1.761 ± 0.080 | 2.664 ± 0.217 | 1.422 ± 0.054 | 2.091 ± 0.329 | 0/5 | 5/5 |
+  | été, T° +6 h | 6.122 ± 0.401 | 2.672 ± 0.215 | 2.388 ± 0.184 | 3.022 ± 0.426 | 0/5 | 5/5 |
+  | été, HR +1 h | 4.320 ± 0.256 | 7.592 ± 1.176 | 3.872 ± 0.305 | 5.179 ± 0.491 | 0/5 | 5/5 |
+  | été, HR +6 h | 12.308 ± 1.512 | 7.646 ± 1.180 | 6.414 ± 0.870 | 7.184 ± 0.635 | 1/5 | 5/5 |
+
+  **Verdict : ARRÊT.** La GRU ne bat LightGBM sur aucune case (au mieux 2 graines sur 5) : elle
+  n'est pas retenue, LightGBM reste le modèle. Au printemps, à +1 h, LightGBM ne bat la
+  persistance que sur 4 graines sur 5 (T°) et 3 sur 5 (HR) : le simulateur ne départage pas
+  ces deux-là à court terme. À +6 h, LightGBM bat toujours la persistance simple, mais à peine
+  la persistance 24 h. On attend les données réelles pour aller plus loin.
 
 ### P5 — Détection des pannes capteurs et sécurité du contrôleur (CPU, simulateur)
 - **Question** : sur des pannes tirées au hasard, le contrôleur détecte-t-il chaque panne dans le
@@ -344,7 +363,7 @@ exécution.
 | **L6** | P3 | `configs/ablations/`, `train_classifier --seeds`, notebook 04 (V3) | `data/backgrounds/`, ~500 images avec licences | `tests/test_vision_configs.py` ; `background_effective` vrai dans les runs | 12 runs et verdict C − B | L, `@toi` (fonds, lancement GPU) | décision 1, GPU ou Colab, L1 |
 | **L7** | P6 | `backend/agent/eval.py`, `make agent-eval` | — | existants | rapport par catégorie, 3 répétitions | S, `@attente(clé API)` | décision 3 |
 
-**État au 23/12/2026** : L0 et L4 faits pour le code, L5 fait (CPU, aucun téléchargement).
+**État au 23/12/2026** : L0, L4 et L5 faits (CPU, aucun téléchargement).
 - **L0 fait** : `leaf_id_leaks`, `xdomain_counts`, `split_shift` et `ks_2samp`
   (`common/stats.py`, sans scipy), `effective_sample_size`, `series_shift`, `frozen_runs`,
   `fault_recall` ; testés sur données synthétiques, branchés dans les notebooks 06 à 08 sans
@@ -358,14 +377,15 @@ exécution.
   bloc), départ `printemps` ou `ete` (`sim.dataset.SEASONS`), sous-commande
   `forecast campagne --graines … --saisons …` qui écrit `rapport.md` (moyenne ± écart-type
   et verdict). Choix : 5 graines × 2 saisons, la GRU doit gagner dans les deux saisons.
-  **Campagne en file de calcul** (CPU, 4 threads) : tableau et verdict à reporter ici.
+  **Campagne faite** (10 entraînements) : **ARRÊT**, la GRU n'est pas retenue (voir P4).
 - **L5 fait** : `sim/campagne.py` (`python -m sim.campagne`) tire les pannes au hasard (type,
   cible, instant, durée, une par créneau), rejoue des runs de 7 jours avec le contrôleur,
   mesure rappel, délais, fausses alertes et violations, et écrit `rapport.md` avec le verdict
   (`tests/test_sim_campagne.py`, dont la campagne sur 2 graines courtes). Campagne complète :
   **ARRÊT** (voir P5 et le [rapport](24-p5-pannes.md)). Lots proposés, contrôleur non modifié :
   L5-a filtre de saut (valeurs aberrantes), L5-b capteur saturé ≠ figé (CO₂ à 400), L5-c
-  ventilation mildiou et chauffage (décision a ou b), L5-d refus de sécurité tracé une fois.
+  ventilation mildiou et chauffage (décision du 23/12 : **a**, la ventilation mildiou ne
+  reprend plus un ventilo qui tourne avec le chauffage), L5-d refus de sécurité tracé une fois.
 
 L1 à L3 attendent
 l'accord pour rapatrier les deux modèles du Drive. L6 attend la collecte des fonds, qui est un
