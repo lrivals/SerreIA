@@ -4,6 +4,7 @@
     python -m edge.controller.forecast train --sim-jours 60   # mechanics check (simulator)
     python -m edge.controller.forecast train --modele lgbm --sim-jours 60   # no torch
     python -m edge.controller.forecast evaluate --sim-jours 60 [--gru edge/models/forecast]
+    python -m edge.controller.forecast campagne --graines 0 1 2 3 4   # banc P4 (docs/24)
 
 - Inputs, a 24 h window at a 10 min step: sensors (with the 3 h pressure trend of the
   BMP280), actuator states, outside temperature (weather API, simulator), hour and season
@@ -19,6 +20,12 @@ Baselines (docs/22 L14, `forecast_baselines.py`): persistence, 24 h persistence 
 LightGBM, scored with `evaluate` on a chronological test block (skill score against the
 persistence). The GRU is only deployed if it beats LightGBM there; a LightGBM model saved in
 the model directory (`meta.json` `"type": "lgbm"`) is loaded instead of the ONNX GRU.
+
+Leak-free protocol (docs/24 P4): per zone, chronological blocks train 60 % / selection 20 %
+/ test 20 % with a `GAP` of 24 h (one input window) before each block. Every window of a
+block lies inside it (inputs and targets), the normalisation is fitted on the train block,
+the best epoch is chosen on the selection block and the error is reported on the test block,
+never used to choose anything. `campagne` repeats it over seeds and seasons.
 
 Training data: a wide table (`ts` column + feature columns, missing ones allowed), exported
 from TimescaleDB or produced by `sim.dataset`. Until weeks of real data exist, train on the
@@ -68,6 +75,8 @@ TARGETS = ["temperature", "humidite", "ph", "ec"]
 OUTPUTS = [(t, h) for h in HORIZONS for t in TARGETS]  # model output order
 MIN_SIGMA = {"temperature": 0.3, "humidite": 2.0, "ph": 0.05, "ec": 0.05}
 MODEL_FILE, META_FILE = "forecast.onnx", "meta.json"
+GAP = WINDOW  # rows dropped before the selection and test blocks (24 h)
+SEL_FRAC, TEST_FRAC = 0.2, 0.2
 
 
 # --- data -------------------------------------------------------------------------------
@@ -118,22 +127,27 @@ def make_windows(
     y: np.ndarray,
     window: int = WINDOW,
     horizons: tuple[int, ...] = tuple(HORIZONS.values()),
+    return_index: bool = False,
 ):
     """x (T, F), y (T, n_targets) with NaN for missing targets ->
     X (N, window, F), Y (N, n_targets * n_horizons) in OUTPUTS order, NaN kept (masked in
     the loss: a soil zone has no pH / EC). Windows without any target are dropped. The
-    window ends at i - 1, targets at i - 1 + h."""
-    xs, ys = [], []
+    window ends at i - 1, targets at i - 1 + h. `return_index`: also the i of each window
+    (its inputs are the rows [i - window, i), its last target the row i - 1 + max(h))."""
+    xs, ys, ends = [], [], []
     for i in range(window, len(x) - max(horizons) + 1):
         target = np.concatenate([y[i - 1 + h] for h in horizons])
         if np.isnan(target).all():
             continue
         xs.append(x[i - window : i])
         ys.append(target)
+        ends.append(i)
     if not xs:
         n_out = y.shape[1] * len(horizons)
-        return np.zeros((0, window, x.shape[1]), np.float32), np.zeros((0, n_out), np.float32)
-    return np.stack(xs).astype(np.float32), np.stack(ys).astype(np.float32)
+        out = np.zeros((0, window, x.shape[1]), np.float32), np.zeros((0, n_out), np.float32)
+    else:
+        out = np.stack(xs).astype(np.float32), np.stack(ys).astype(np.float32)
+    return (*out, np.array(ends, int)) if return_index else out
 
 
 def targets_array(frame, norm: Norm) -> np.ndarray:
@@ -203,14 +217,64 @@ def export_onnx(model, out_dir: Path, norm: Norm, name: str, window: int = WINDO
     return out_dir / MODEL_FILE
 
 
-def _split(df, val_frac: float):
-    """Per zone (column `zone`, optional): regular grids, chronological train / val cut."""
+def _frames(df) -> list:
+    """Per zone (column `zone`, optional): regular grids."""
     groups = (
         [g.drop(columns="zone") for _, g in df.groupby("zone")] if "zone" in df.columns else [df]
     )
-    frames = [prepare(g) for g in groups]
+    return [prepare(g) for g in groups]
+
+
+def _split(df, val_frac: float):
+    """Regular grids per zone and a single chronological cut (no gap: the LightGBM model
+    of `train --modele lgbm` uses the whole history, `val_frac` = 0)."""
+    frames = _frames(df)
     cuts = [int(len(f) * (1 - val_frac)) for f in frames]
     return frames, cuts
+
+
+@dataclass(frozen=True)
+class Blocks:
+    """Row ranges of one zone: train, selection (best epoch), test (reported only)."""
+
+    train: slice
+    selection: slice
+    test: slice
+
+
+def chrono_blocks(
+    n: int, sel_frac: float = SEL_FRAC, test_frac: float = TEST_FRAC, gap: int = GAP
+) -> Blocks:
+    """Chronological train / selection / test blocks of n rows, `gap` rows dropped before the
+    selection and the test blocks. An empty fraction gives an empty block (and no gap)."""
+    a = int(round(n * (1 - sel_frac - test_frac)))
+    b = int(round(n * (1 - test_frac)))
+    sel = slice(min(a + gap, b), b) if sel_frac > 0 else slice(b, b)
+    test = slice(min(b + gap, n), n) if test_frac > 0 else slice(n, n)
+    return Blocks(slice(0, a), sel, test)
+
+
+def split_blocks(
+    df, sel_frac: float = SEL_FRAC, test_frac: float = TEST_FRAC, gap: int = GAP
+) -> tuple[list, list[Blocks]]:
+    """Regular grids per zone and their `chrono_blocks`."""
+    frames = _frames(df)
+    return frames, [chrono_blocks(len(f), sel_frac, test_frac, gap) for f in frames]
+
+
+def block_windows(frames, blocks, which: str, norm: "Norm", return_index: bool = False):
+    """Windows of one block (`train`, `selection`, `test`) of every zone, concatenated: each
+    window lies inside its block. `return_index`: also (zone, global i) of each window."""
+    xs, ys, idx = [], [], []
+    for z, (f, blk) in enumerate(zip(frames, blocks, strict=True)):
+        s = getattr(blk, which)
+        x, y = norm.apply(f, FEATURES)[s], targets_array(f, norm)[s]
+        xw, yw, ends = make_windows(x, y, return_index=True)
+        xs.append(xw)
+        ys.append(yw)
+        idx += [(z, s.start + i) for i in ends]
+    out = np.concatenate(xs), np.concatenate(ys)
+    return (*out, idx) if return_index else out
 
 
 def train(
@@ -222,27 +286,27 @@ def train(
     layers: int = 2,
     lr: float = 1e-3,
     batch: int = 128,
-    val_frac: float = 0.2,
+    sel_frac: float = SEL_FRAC,
+    test_frac: float = TEST_FRAC,
+    gap: int = GAP,
     device: str = "cpu",
+    seed: int | None = None,
 ) -> dict:
-    """Chronological split (the last `val_frac` of each zone for validation), best epoch on
-    the masked val MAE, exported to ONNX. Returns the validation MAE per (target, horizon)
-    in physical units."""
+    """GRU on the train block, best epoch on the masked MAE of the selection block, exported
+    to ONNX. Returns the MAE per (target, horizon) in physical units on the selection block
+    and, if `test_frac` > 0, on the test block (`{"selection": …, "test": …, "epoque": n}`)."""
     import pandas as pd
     import torch
 
-    frames, cuts = _split(df, val_frac)
-    norm = Norm.fit(pd.concat([f.iloc[:c] for f, c in zip(frames, cuts, strict=True)]))
-    parts = {"tr": [], "va": []}
-    for f, c in zip(frames, cuts, strict=True):
-        x, y = norm.apply(f, FEATURES), targets_array(f, norm)
-        parts["tr"].append(make_windows(x[:c], y[:c]))
-        parts["va"].append(make_windows(x[max(0, c - WINDOW) :], y[max(0, c - WINDOW) :]))
-    xtr, ytr = (np.concatenate([p[k] for p in parts["tr"]]) for k in (0, 1))
-    xva, yva = (np.concatenate([p[k] for p in parts["va"]]) for k in (0, 1))
+    if seed is not None:
+        torch.manual_seed(seed)
+    frames, blocks = split_blocks(df, sel_frac, test_frac, gap)
+    norm = Norm.fit(pd.concat([f.iloc[b.train] for f, b in zip(frames, blocks, strict=True)]))
+    xtr, ytr = block_windows(frames, blocks, "train", norm)
+    xva, yva = block_windows(frames, blocks, "selection", norm)
     if len(xtr) == 0 or len(xva) == 0:
         raise ValueError(f"historique trop court : {sum(len(f) for f in frames)} pas de 10 min")
-    log.info("fenêtres : %d entraînement, %d validation", len(xtr), len(xva))
+    log.info("fenêtres : %d entraînement, %d sélection", len(xtr), len(xva))
 
     model = build_model(len(FEATURES), len(OUTPUTS), hidden, layers).to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
@@ -254,7 +318,7 @@ def train(
 
     xtr_t, ytr_t = torch.from_numpy(xtr), torch.from_numpy(ytr)
     xva_t, yva_t = torch.from_numpy(xva).to(device), torch.from_numpy(yva).to(device)
-    best, best_state = float("inf"), None
+    best, best_state, best_epoch = float("inf"), None, 0
     for epoch in range(epochs):
         model.train()
         perm = torch.randperm(len(xtr_t))
@@ -269,22 +333,27 @@ def train(
         with torch.no_grad():
             d = model(xva_t) - yva_t
             val = d[~torch.isnan(d)].abs().mean().item()
-        log.info("époque %d : MAE val (normalisée) %.4f", epoch + 1, val)
+        log.info("époque %d : MAE sélection (normalisée) %.4f", epoch + 1, val)
         if val < best:
-            best, best_state = (
-                val,
-                {k: v.detach().cpu().clone() for k, v in model.state_dict().items()},
-            )
+            best, best_epoch = val, epoch + 1
+            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
     model.load_state_dict(best_state)
     model.cpu().eval()
-    with torch.no_grad():
-        pred = model(torch.from_numpy(xva)).numpy()
     std = np.array([norm.std[t] for t, _ in OUTPUTS], np.float32)
-    errors = np.nanmean(np.abs(pred - yva), axis=0) * std
-    mae = {f"{t} {h}": float(v) for (t, h), v in zip(OUTPUTS, errors, strict=True)}
+
+    def mae(x, y) -> dict[str, float]:
+        with torch.no_grad():
+            pred = model(torch.from_numpy(x)).numpy()
+        errors = np.nanmean(np.abs(pred - y), axis=0) * std
+        return {f"{t} {h}": float(v) for (t, h), v in zip(OUTPUTS, errors, strict=True)}
+
+    res = {"selection": mae(xva, yva), "epoque": best_epoch}
+    xte, yte = block_windows(frames, blocks, "test", norm)
+    if len(xte):
+        res["test"] = mae(xte, yte)
     export_onnx(model, out_dir, norm, name)
-    (out_dir / "metriques.json").write_text(json.dumps(mae, indent=2, ensure_ascii=False))
-    return mae
+    (out_dir / "metriques.json").write_text(json.dumps(res, indent=2, ensure_ascii=False))
+    return res
 
 
 # --- runtime (onnxruntime, Pi) ------------------------------------------------------------
@@ -572,34 +641,55 @@ def _load_data(args):
         return pd.read_parquet(path) if path.suffix == ".parquet" else pd.read_csv(path)
     from sim.dataset import generate
 
-    return generate(days=args.sim_jours, seed=args.seed)
+    return generate(days=args.sim_jours, seed=args.seed, saison=args.saison)
 
 
 def main() -> None:
     from common.paths import resolve
+    from sim.dataset import SEASONS
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("train", help="entraîner le GRU (ONNX) ou LightGBM")
-    e = sub.add_parser("evaluate", help="persistance, LightGBM (et GRU) sur un bloc de test final")
+    e = sub.add_parser("evaluate", help="persistance, LightGBM (et GRU) sur le bloc de test")
+    c = sub.add_parser("campagne", help="banc P4 : graines × saisons du simulateur (docs/24)")
     for p in (t, e):
         src = p.add_mutually_exclusive_group(required=True)
         src.add_argument("--donnees", type=Path, help="table large .parquet / .csv (colonne ts)")
         src.add_argument("--sim-jours", type=int, help="historique simulé (sim.dataset)")
         p.add_argument("--seed", type=int, default=0)
+        p.add_argument("--saison", choices=list(SEASONS), help="départ du simulateur")
     t.add_argument("--modele", choices=["gru", "lgbm"], default="gru")
     t.add_argument("--out", type=Path, default=Path("edge/models/forecast"))
     t.add_argument("--nom", default=None, help="défaut : gru-v1 / lgbm-v1")
-    t.add_argument("--epochs", type=int, default=30)
-    t.add_argument("--hidden", type=int, default=64)
-    t.add_argument("--device", default="cpu")
-    e.add_argument("--test", type=float, default=0.2, help="part finale de chaque zone")
+    t.add_argument("--test", type=float, default=TEST_FRAC,
+                   help="bloc de test final, jamais utilisé pour choisir (0 : aucun)")  # fmt: skip
+    for p in (t, c):
+        p.add_argument("--epochs", type=int, default=30)
+        p.add_argument("--hidden", type=int, default=64)
+        p.add_argument("--device", default="cpu")
+    e.add_argument("--test", type=float, default=TEST_FRAC, help="part finale de chaque zone")
     e.add_argument("--gru", type=Path, help="dossier d'un GRU ONNX à comparer")
     e.add_argument("--out", type=Path, help="écrire les résultats en JSON")
+    c.add_argument("--graines", type=int, nargs="+", default=[0, 1, 2, 3, 4])
+    c.add_argument("--saisons", nargs="+", choices=list(SEASONS), default=list(SEASONS))
+    c.add_argument("--sim-jours", type=int, default=60)
+    c.add_argument("--sans-gru", action="store_true", help="références seules (sans torch)")
+    c.add_argument("--out", type=Path, default=Path("runs/forecast_p4"))
     args = parser.parse_args()
     journaux.configurer()
-    df = _load_data(args)
 
+    if args.cmd == "campagne":
+        from .forecast_baselines import campaign, markdown_campaign
+
+        kw = {} if args.sans_gru else {"epochs": args.epochs, "hidden": args.hidden,
+                                       "device": args.device}  # fmt: skip
+        res = campaign(args.graines, args.saisons, args.sim_jours, resolve(args.out),
+                       gru=not args.sans_gru, **kw)  # fmt: skip
+        print(markdown_campaign(res["agregat"], res["verdict"]))
+        return
+
+    df = _load_data(args)
     if args.cmd == "evaluate":
         from .forecast_baselines import evaluate, markdown
 
@@ -618,9 +708,12 @@ def main() -> None:
         LGBMModel(args.nom or "lgbm-v1").fit(frames).save(out)
         print(f"modèle : {out / META_FILE}")
         return
-    mae = train(df, out, args.nom or "gru-v1", args.epochs, args.hidden, device=args.device)
-    for k, v in mae.items():
-        print(f"MAE {k} : {v:.3f}")
+    res = train(df, out, args.nom or "gru-v1", args.epochs, args.hidden,
+                test_frac=args.test, device=args.device, seed=args.seed)  # fmt: skip
+    print(f"meilleure époque (bloc de sélection) : {res['epoque']}")
+    for block in ("selection", "test"):
+        for k, v in res.get(block, {}).items():
+            print(f"MAE {block} {k} : {v:.3f}")
     print(f"modèle : {out / MODEL_FILE}")
 
 

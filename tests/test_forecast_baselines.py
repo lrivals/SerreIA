@@ -1,6 +1,8 @@
 """Forecast baselines (docs/22 L14): persistence, LightGBM features without look-ahead,
 evaluation with a skill score, and the LightGBM runtime behind `load_forecaster`."""
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -79,3 +81,55 @@ def test_lgbm_saved_model_runs_in_level2(tmp_path):
     lvl.evaluate(ctx(gh, s, "z1", NIGHT))  # the level 2 rules accept its predictions
     assert lvl.predictions["z1"][("humidite", "+6h")] == pred[("humidite", "+6h")]
     assert fc.predict(F.history_frame(GreenhouseState().zone("z1"), NIGHT)) is None
+
+
+# --- campaign (docs/24 P4), no training: hand-made results and the baselines only --------
+
+
+def _run(rmse: dict[str, float]) -> dict:
+    ev = {}
+    for key in ("temperature +1h", "temperature +6h", "humidite +1h", "humidite +6h"):
+        p = rmse["persistance"]
+        ev[key] = {m: {"rmse": v, "skill": 1 - v / p, "mae": v, "n": 10} for m, v in rmse.items()}
+    return {"evaluation": ev}
+
+
+def test_aggregate_and_verdict():
+    good = {"persistance": 1.0, "persistance_24h": 1.2, "lgbm": 0.5, "gru": 0.4}
+    bad = {**good, "gru": 0.6}
+    runs = {"printemps": {g: _run(good if g < 4 else bad) for g in range(5)}}
+    agg = B.aggregate(runs)
+    row = agg["printemps"]["temperature +1h"]
+    assert row["graines"] == 5 and row["gru_bat_lgbm"] == 4 and row["lgbm_bat_persistance"] == 5
+    assert row["lgbm"]["rmse"] == (0.5, 0.0)
+    assert row["skill_gru_lgbm"][0] == pytest.approx((4 * 0.2 - 0.2) / 5)
+    v = B.verdict(agg)
+    assert v["gru_retenu"] and v["hypothese_lgbm"] and not v["arret"]
+    runs["ete"] = {g: _run(good if g < 3 else bad) for g in range(5)}  # 3/5 only
+    v = B.verdict(B.aggregate(runs))
+    assert not v["gru_retenu"] and "LightGBM reste" in v["texte"]
+    flip = {**good, "lgbm": 1.5}  # LightGBM worse than persistence on one seed
+    runs["ete"][0] = _run(flip)
+    v = B.verdict(B.aggregate(runs))
+    assert v["arret"] and v["texte"].startswith("Arrêt")
+    md = B.markdown_campaign(B.aggregate(runs), v)
+    assert "± " in md and "**Verdict**" in md and "4/5" in md
+
+
+def test_campaign_without_gru_resumes(tmp_path):
+    pytest.importorskip("lightgbm")
+    calls = []
+
+    def generate(days, seed, saison):
+        calls.append((saison, seed))
+        return pd.concat([daily(days, noise=0.3, seed=seed, zone=z) for z in ("z1", "z2")])
+
+    res = B.campaign([0, 1], ["printemps"], 14, tmp_path, gru=False, generate=generate)
+    assert (tmp_path / "rapport.md").exists() and (tmp_path / "resultats.json").exists()
+    assert res["verdict"]["texte"].startswith(("Incomplet", "Arrêt"))  # no GRU
+    row = res["agregat"]["printemps"]["temperature +6h"]
+    assert row["graines"] == 2 and "lgbm" in row and "gru" not in row
+    run = json.loads((tmp_path / "printemps_graine0" / "resultat.json").read_text())
+    assert "z1 temperature" in run["derive"] and 0 <= run["derive"]["z1 temperature"]["ks"] <= 1
+    B.campaign([0, 1], ["printemps"], 14, tmp_path, gru=False, generate=generate)
+    assert len(calls) == 2  # second call: every run read back from its JSON

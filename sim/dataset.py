@@ -4,6 +4,9 @@ Runs the zone models directly (no MQTT, 60 s step) with a simple thermostat poli
 random excitation of the actuators, so that the model sees their effect, and returns a
 wide table at a 10 min step: `ts`, `zone`, the sensor columns, `etat_<actuator>` (0..1)
 and the outside temperature `t_ext`.
+
+`saison` picks the start date (`SEASONS`, docs/24 P4): the forecast bench runs each seed from
+a spring and a summer start, so that a result does not hold for one season only.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -15,6 +18,11 @@ from common.mqtt import Actuator, SensorType
 from .model import ZoneModel
 from .simulation import default_layout
 from .weather import Weather
+
+SEASONS = {  # start of a simulated history (UTC)
+    "printemps": datetime(2026, 3, 21, tzinfo=UTC),
+    "ete": datetime(2026, 6, 21, tzinfo=UTC),
+}
 
 
 def _policy(m: ZoneModel, t: datetime, rng, state: dict) -> dict[str, float]:
@@ -44,8 +52,23 @@ def _policy(m: ZoneModel, t: datetime, rng, state: dict) -> dict[str, float]:
     return a
 
 
-def generate(days: int = 30, seed: int = 0, start: datetime | None = None, dt: float = 60.0):
+def generate(
+    days: int = 30,
+    seed: int = 0,
+    start: datetime | None = None,
+    dt: float = 60.0,
+    saison: str | None = None,
+):
+    """Wide table of `days` simulated days. `start` (default 1 March) or `saison` (a key of
+    `SEASONS`), not both."""
     import pandas as pd
+
+    if saison is not None:
+        if start is not None:
+            raise ValueError("start ou saison, pas les deux")
+        if saison not in SEASONS:
+            raise ValueError(f"saison inconnue {saison!r} : {', '.join(SEASONS)}")
+        start = SEASONS[saison]
 
     rng = np.random.default_rng(seed)
     layout = default_layout(seed)

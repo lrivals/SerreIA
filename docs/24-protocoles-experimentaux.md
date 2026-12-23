@@ -328,7 +328,23 @@ exécution.
 | **L6** | P3 | `configs/ablations/`, `train_classifier --seeds`, notebook 04 (V3) | `data/backgrounds/`, ~500 images avec licences | `tests/test_vision_configs.py` ; `background_effective` vrai dans les runs | 12 runs et verdict C − B | L, `@toi` (fonds, lancement GPU) | décision 1, GPU ou Colab, L1 |
 | **L7** | P6 | `backend/agent/eval.py`, `make agent-eval` | — | existants | rapport par catégorie, 3 répétitions | S, `@attente(clé API)` | décision 3 |
 
-**État au 23/12/2026** : L0, L4 et L5 lancés (CPU, aucun téléchargement). L1 à L3 attendent
+**État au 23/12/2026** : L0 et L4 faits pour le code, L5 lancé (CPU, aucun téléchargement).
+- **L0 fait** : `leaf_id_leaks`, `xdomain_counts`, `split_shift` et `ks_2samp`
+  (`common/stats.py`, sans scipy), `effective_sample_size`, `series_shift`, `frozen_runs`,
+  `fault_recall` ; testés sur données synthétiques, branchés dans les notebooks 06 à 08 sans
+  les exécuter. Sur l'index réel : 22 identifiants de feuille partagés (44 images), 1 seul à
+  cheval sur deux splits ; en confondant « X copy » et X, 238 à cheval, mais ces paires sont
+  des photos distinctes (pHash à 28 bits médians) : la lecture stricte est retenue.
+  29 classes PlantDoc communes avec le train, 27 avec au moins 20 crops de test.
+- **L4, code fait** : blocs train 60 % / sélection 20 % / test 20 % avec marge de 144 pas
+  avant chaque bloc (`chrono_blocks`), époque choisie sur la sélection, normalisation sur le
+  train, toutes les références notées sur les mêmes lignes de test (fenêtre de 24 h dans le
+  bloc), départ `printemps` ou `ete` (`sim.dataset.SEASONS`), sous-commande
+  `forecast campagne --graines … --saisons …` qui écrit `rapport.md` (moyenne ± écart-type
+  et verdict). Choix : 5 graines × 2 saisons, la GRU doit gagner dans les deux saisons.
+  **Campagne en file de calcul** (CPU, 4 threads) : tableau et verdict à reporter ici.
+
+L1 à L3 attendent
 l'accord pour rapatrier les deux modèles du Drive. L6 attend la collecte des fonds, qui est un
 téléchargement, puis le démarrage de Colab par Léonard. L7 attend la clé API.
 
