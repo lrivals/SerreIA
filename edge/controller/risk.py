@@ -15,10 +15,11 @@ Mildew (docs/22 L5), per species of the zone:
 The infection states live in `ZoneState.infections`, kept across restarts (`persist.py`).
 
 Rule `maladie.mildiou.ventilation` (docs/10 §5): conditions → preventive ventilation of
-15 min, at most once per `periode_s`, and a warning; an incubation still running once the
-air is dry → info alert with the expected date of symptoms. The conditions have a hysteresis
-and the warning ends `fin_sans_cause_s` after them (docs/18 C5): HR or the temperature
-oscillating around a threshold is one episode, not one alert per minute.
+15 min, at most once per `periode_s`, never while the heating runs or is due (docs/24 P5,
+L5-c: it gives way to a heating that starts during it), and a warning; an incubation still
+running once the air is dry → info alert with the expected date of symptoms. The conditions
+have a hysteresis and the warning ends `fin_sans_cause_s` after them (docs/18 C5): HR or the
+temperature oscillating around a threshold is one episode, not one alert per minute.
 
 Mildew seen by vision (docs/18 C7): `vision.confirmations` of regles.yaml captures of one
 camera, each abnormal for the shared per capture rule (`Greenhouse.decision`, the
@@ -254,6 +255,44 @@ def _full(ctx: Ctx, actuator: Actuator, duree: float, texte: str) -> Order:
     return Order(actuator, "on", None, duree, texte)
 
 
+def _heating(ctx: Ctx, due: bool = True) -> bool:
+    """The heating of the zone runs, is commanded, or (`due`) is about to start (T° under
+    the min of the recipe). The preventive mildew ventilation is never run with it, not even
+    on a fan already on for another rule (docs/24 P5, L5-c, decided 23/12/2026): Botrytis
+    is the only rule that heats and vents together on purpose. It does not start while the
+    heating is due, and gives way once the heating runs."""
+    zs = ctx.zs
+    if ctx.act(Actuator.CHAUFFAGE) is None:
+        return False
+    p = zs.pending.get(Actuator.CHAUFFAGE)
+    if zs.actuator_on(Actuator.CHAUFFAGE) or (p is not None and p.action != "off"):
+        return True
+    if not due:
+        return False
+    t = ctx.value(SensorType.TEMPERATURE)
+    return ctx.sp is not None and t is not None and t < ctx.sp.temperature(ctx.jour)[0]
+
+
+def _give_way(ctx: Ctx, fired: datetime | None, duree_s: float) -> list[Order]:
+    """The heating runs or is due: the mildew ventilation gives way (L5-c). Its hold on a fan
+    started by another rule is dropped, so that rule may stop it; a fan it started itself
+    (its last start is this rule's, less than `duree_s` ago, no owner) is stopped."""
+    zs = ctx.zs
+    co = zs.co_owner.get(Actuator.VENTILO)
+    if co is not None and co[0] == RULE_ID:
+        del zs.co_owner[Actuator.VENTILO]
+    started = zs.last_on.get(Actuator.VENTILO)
+    if (
+        fired is not None
+        and started == fired
+        and (ctx.now - fired).total_seconds() < duree_s
+        and zs.actuator_on(Actuator.VENTILO)
+        and zs.owner.get(Actuator.VENTILO) is None
+    ):
+        return [Order(Actuator.VENTILO, "off", texte="chauffage en marche")]
+    return []
+
+
 def _state_text(risk: RiskIndex, tz) -> str:
     parts = []
     for s in risk.especes:
@@ -306,9 +345,13 @@ def mildew(ctx: Ctx) -> list[Proposal]:
     if risk.vision:
         why += f", mildiou vu sur {risk.vision[0].camera} ({len(risk.vision)} captures)"
     orders, fired = [], ctx.zs.rule_fired.get(RULE_ID)
+    heating = _heating(ctx)
+    if _heating(ctx, due=False):
+        orders += _give_way(ctx, fired, cfg.ventilation_s)
     if (
         risk.conditions  # not while the episode is only held
         and ctx.act(Actuator.VENTILO)
+        and not heating
         and (fired is None or ctx.now - fired >= timedelta(seconds=cfg.periode_s))
     ):
         orders.append(
@@ -318,8 +361,12 @@ def mildew(ctx: Ctx) -> list[Proposal]:
     state = _state_text(risk, ctx.local.tzinfo)
     if state:
         msg += f" ({state})"
-    if orders:
+    if orders and orders[0].is_on:
         msg += f", ventilation {cfg.ventilation_s / 60:g} min"
+    elif orders:
+        msg += ", chauffage en marche → ventilation mildiou arrêtée"
+    elif heating and risk.conditions:
+        msg += ", pas de ventilation : chauffage en marche ou demandé"
     return [
         Proposal(
             zone=zone,

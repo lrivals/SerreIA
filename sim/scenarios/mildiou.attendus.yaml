@@ -2,9 +2,9 @@
 # J0 = 20 juillet, heure locale. Les dialogues de l'agent sont testés à part
 # (tests/test_scenarios.py, sur l'historique de ce scénario).
 attendus:
-  - {nom: nuit 1 humide → ventilation anti-mildiou sans image, regle: maladie.mildiou.ventilation,
-     zone: z1, de: J1 05:50, a: J1 06:30, preuve_vision: false, actionneur: ventilo,
-     alerte: risque mildiou}
+  # Le chauffage du matin tourne : pas de ventilation mildiou avec lui (docs/24 P5, L5-c).
+  - {nom: nuit 1 humide → alerte mildiou sans image, regle: maladie.mildiou.ventilation,
+     zone: z1, de: J1 05:50, a: J1 06:30, preuve_vision: false, alerte: risque mildiou}
   - {nom: nuit 2 mildiou confirmé (3 captures) → décision avec preuves vision,
      regle: maladie.mildiou.ventilation, zone: z1, de: J2 02:00, a: J2 02:10, preuve_vision: true,
      alerte: mildiou vu sur cam-z1-a, max: 1}

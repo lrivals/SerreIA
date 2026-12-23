@@ -210,3 +210,69 @@ def test_node_clock_offset_is_alerted_once():
     assert all(abs(o) < 1 for o in ctl.state.clock_offset.values())
     alerts = [json.loads(p)["source"] for t, p in bus.log if t.endswith("/alerte")]
     assert "safety/securite.horloge_noeud" not in alerts
+
+
+def test_mildew_ventilation_never_joins_a_fan_running_with_the_heating():
+    """docs/24 P5, L5-c (decided 23/12/2026): on a humid summer night the humidity rule vents
+    at critical HR while the heating runs; the mildew rule does not take that fan over, so
+    the humidity rule stops it as soon as the HR is back under the critical level."""
+    from .controller_utils import NIGHT
+
+    ctl, _ = controller()
+    z = ctl.state.zone("z1")
+    start = NIGHT - minutes(11 * 60)
+    for i in range(11 * 6 + 1):  # 11 h of wet leaves: the mildew conditions hold
+        at = start + minutes(10 * i)
+        feed(ctl.state, "z1", "temperature", 15.5, at)
+        feed(ctl.state, "z1", "humidite", 96.0, at)
+    for act, action, valeur, rid in (
+        ("chauffage", "on", None, "climat.temperature.chauffage"),
+        ("ventilo", "pwm", 100, "climat.humidite.ventilation"),
+    ):
+        set_actuator(ctl.state, "z1", act, action, NIGHT - minutes(20), valeur)
+        z.owner[act] = rid
+    out = ctl.tick(NIGHT)
+    (d,) = [m for t, m in out if t == "serre/z1/decision"
+            and m.regle.id == "maladie.mildiou.ventilation"]  # fmt: skip
+    assert not [a for a in d.actions if "ventilo" in a] and "chauffage en marche" in d.explication
+    assert "ventilo" not in z.co_owner
+    assert not [t for t, _ in out if t == "serre/z1/cmd/ventilo"]
+    at = NIGHT + minutes(1)
+    feed(ctl.state, "z1", "temperature", 15.5, at)
+    feed(ctl.state, "z1", "humidite", 88.0, at)
+    cmds = [c.action for t, c in ctl.tick(at) if t == "serre/z1/cmd/ventilo"]
+    assert cmds == ["off"]  # the humidity fan stops with the heating on
+
+    # Attached while the heating was off, the mildew rule lets go when it starts again.
+    z.co_owner["ventilo"] = ("maladie.mildiou.ventilation", at + minutes(15))
+    z.rule_fired["maladie.mildiou.ventilation"] = at
+    set_actuator(ctl.state, "z1", "ventilo", "pwm", at, 100)
+    z.owner["ventilo"] = "climat.humidite.ventilation"
+    at += minutes(3)  # past the pending "off" above
+    feed(ctl.state, "z1", "temperature", 15.5, at)
+    feed(ctl.state, "z1", "humidite", 88.0, at)
+    cmds = [c.action for t, c in ctl.tick(at) if t == "serre/z1/cmd/ventilo"]
+    assert cmds == ["off"] and "ventilo" not in z.co_owner
+
+
+def test_refusal_traced_once_while_its_limit_lasts():
+    """docs/24 P5, L5-d: with the tank empty for 2 h and a pH that hovers around its max (the
+    dosing rule asks one tick, not the next), the refusal is one `bloquee_securite`, not
+    one per request; refilled, it doses."""
+    from .controller_utils import ctx
+
+    ctl, _ = controller()
+    hi = ctx(ctl.greenhouse, ctl.state, "z2", NOON).sp.ph[1]
+    blocked, dosed = [], []
+    for i in range(2 * 120 + 20):  # every 30 s
+        at = NOON + minutes(i / 2)
+        level = 2.0 if i < 240 else 80.0
+        feed(ctl.state, "z2", "niveau_cuve", level, at, node="esp32-03")
+        feed(ctl.state, "z2", "ph", hi + (0.03 if i % 2 else -0.03), at, node="esp32-03")
+        for t, m in ctl.tick(at):
+            if t == "serre/z2/decision" and m.regle.id == "ph.dosage":
+                (blocked if m.statut == "bloquee_securite" else dosed).append(m)
+            if t == "serre/z2/cmd/pompe_ph_down":
+                set_actuator(ctl.state, "z2", "pompe_ph_down", "on", at)
+    assert len(blocked) == 1 and "cuve" in blocked[0].explication
+    assert dosed and dosed[0].ts >= NOON + minutes(120)

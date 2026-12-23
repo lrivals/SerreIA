@@ -12,7 +12,8 @@ Every tick (10 s), for each zone of `serre.yaml`:
    A rule whose order is already satisfied by another one is attached to it: the decision
    says so (`maintien:`), and that other rule does not stop the actuator before the end;
 3. every remaining order goes through `safety.check` (refused → decision
-   `bloquee_securite` + alert, shortened → noted);
+   `bloquee_securite` + alert, shortened → noted); a refusal is traced once while its
+   limit holds, also between two requests of a rule that pulses (docs/24 P5, L5-d);
 4. publication: `serre/<zone>/decision` first, then the `Command`s whose `raison` is
    "<decision id> | <text>", the capture requests, then the alerts (once while their
    condition holds, an info when it ends). Plant health states ("plante:z1-A1 malade") are
@@ -100,6 +101,9 @@ class Controller:
         self.vision_rules = VisionRules()
         self.factory = DecisionFactory()
         self.alerts: dict[str, tuple[str, str | None]] = {}  # key -> (zone, end message)
+        # Refused order per `…/bloque/…` key: the refusal stays traced once while its limit
+        # holds, even when the rule does not ask again (docs/24 P5, L5-d).
+        self.refus: dict[str, tuple[Order, str]] = {}  # key -> (order, limit)
         self.latched: set[str] = set()  # Proposal.key already acted on (docs/10 §5)
         self.proposals: dict[str, Decision] = {}  # id -> decision `proposee` waiting
         self.issued: dict[str, Decision] = {}  # id -> every recent `proposee`, even expired
@@ -119,6 +123,7 @@ class Controller:
         gh = self.greenhouse
         self.state.tz = ZoneInfo(gh.cfg.fuseau)
         self.state.lux_to_ppfd = gh.cfg.lumiere.lux_vers_ppfd
+        self.state.saut_max = dict(gh.cfg.securite.saut_max)
 
     @property
     def greenhouse(self) -> Greenhouse:
@@ -306,11 +311,21 @@ class Controller:
             with self._guard(p.zone, p.regle.id):
                 out += self._run(gh, ctxs[p.zone], p, kept.get(i, []), i, active, now)
 
+        # A refusal not asked again this tick is kept while its limit still refuses it.
+        for key, (order, limite) in list(self.refus.items()):
+            ctx = ctxs.get(key.partition("/")[0])
+            if key in active:
+                continue
+            if ctx is not None and safety.check(ctx, order).limite == limite:
+                active.add(key)
+            else:
+                del self.refus[key]
         # The proposals of a zone in error are incomplete: its alerts and latches stay.
         active |= {k for k in self.alerts if self.alerts[k][0] in self.failed}
         active |= {k for k in self.latched if k.partition("/")[0] in self.failed}
         for key in [k for k in self.alerts if k not in active]:
             zone, fin = self.alerts.pop(key)
+            self.refus.pop(key, None)
             if fin:
                 out.append(
                     (
@@ -362,6 +377,7 @@ class Controller:
                 verdicts.remove(v)  # already reported: no new decision
             else:
                 self.alerts[key] = (p.zone, None)
+            self.refus[key] = (v.order, v.limite)
         effects = (p.captures, plantes, consigne, alert)
         held = self.attached.get(i, [])
         out += self._publish(gh, ctx, p, verdicts, *effects, now, held=held)
