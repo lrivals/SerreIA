@@ -469,18 +469,34 @@ def test_jump_is_held_until_confirmed_and_alerted():
 
 
 def test_value_stuck_at_a_range_bound_is_saturated_not_frozen(gh):
-    """docs/24 P5, L5-b: CO₂ at 400 ppm (the bound of its range) for 40 min is « saturé »,
+    """docs/24 P5, L5-b: an HR at 100 % (the bound of its range) for 40 min is « saturé »,
     an info; a T° constant at 21.3 °C is still a frozen sensor."""
     s = GreenhouseState()
     for i in range(80):
-        feed(s, "z1", "co2", 400.0, NOON - minutes(40 - i / 2))
+        feed(s, "z1", "humidite", 100.0, NOON - minutes(40 - i / 2))
         feed(s, "z1", "temperature", 21.3, NOON - minutes(40 - i / 2))
     w = {}
     ctxs = {z.id: ctx(gh, s, z.id, NOON) for z in gh.cfg.zones}
     for p in safety.watch(s, ctxs):
         w.setdefault(p.regle.id, []).append(p)
     (sat,) = w["securite.capteur_sature"]
-    assert sat.alerte.niveau == "info" and "co2 de esp32-01 saturé à 400" in sat.alerte.message
+    assert sat.alerte.niveau == "info" and "humidite de esp32-01 saturé à 100" in sat.alerte.message
     assert "figé" not in sat.alerte.message
     (frozen,) = w["securite.capteur_fige"]
     assert "temperature de esp32-01 figé à 21.3" in frozen.alerte.message
+
+
+def test_co2_stuck_at_400_ppm_is_frozen_inside_the_scd41_range(gh):
+    """docs/24 P5 (23/12): the CO₂ range is the output range of the SCD41, 0–40 000 ppm.
+    400 ppm is an ordinary reading: stuck there for 40 min, the sensor is frozen; only
+    the bounds of that range are « saturé »."""
+    from common.mqtt import PHYSICAL_RANGE, quality
+
+    assert (PHYSICAL_RANGE["co2"].min, PHYSICAL_RANGE["co2"].max) == (0, 40000)
+    assert quality("co2", 380.0) == "ok" and quality("co2", 6000.0) == "ok"
+    s = GreenhouseState()
+    for i in range(80):
+        feed(s, "z1", "co2", 400.0, NOON - minutes(40 - i / 2))
+    ids = watch(gh, s)
+    assert "securite.capteur_sature" not in ids
+    assert "co2 de esp32-01 figé à 400" in ids["securite.capteur_fige"].alerte.message
