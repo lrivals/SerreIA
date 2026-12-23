@@ -328,6 +328,10 @@ exécution.
 | **L6** | P3 | `configs/ablations/`, `train_classifier --seeds`, notebook 04 (V3) | `data/backgrounds/`, ~500 images avec licences | `tests/test_vision_configs.py` ; `background_effective` vrai dans les runs | 12 runs et verdict C − B | L, `@toi` (fonds, lancement GPU) | décision 1, GPU ou Colab, L1 |
 | **L7** | P6 | `backend/agent/eval.py`, `make agent-eval` | — | existants | rapport par catégorie, 3 répétitions | S, `@attente(clé API)` | décision 3 |
 
+**État au 23/12/2026** : L0, L4 et L5 lancés (CPU, aucun téléchargement). L1 à L3 attendent
+l'accord pour rapatrier les deux modèles du Drive. L6 attend la collecte des fonds, qui est un
+téléchargement, puis le démarrage de Colab par Léonard. L7 attend la clé API.
+
 Ordre conseillé : L0 et L1 en parallèle, puis L2 → L3, et en parallèle L4 et L5. L6 dès que les
 fonds et le GPU sont là, après L2 pour réutiliser le seuil et la température. L7 quand la clé
 existe.
@@ -351,3 +355,11 @@ existe.
    - Options : oui, ou plus tard.
    - *Recommandation* : **oui**, avec un plafond bas. C'est la seule façon de savoir si l'agent
      refuse vraiment les actions dangereuses.
+
+**Décisions prises le 23/12/2026** :
+1. Fonds : **option a**, environ 500 images libres. Collecte reportée tant que les
+   téléchargements de données sont suspendus.
+2. Runs de P3 : **option b**, Colab A100, démarré par Léonard.
+3. Clé API : **plus tard**. L7 reste en attente.
+4. Rapatrier du Drive les modèles `1e8dfc9c` et `a604f044` (L1) : **pas encore**. L2 et L3
+   attendent avec lui.
