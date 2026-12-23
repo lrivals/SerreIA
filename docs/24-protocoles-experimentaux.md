@@ -287,7 +287,7 @@ exécution.
   avec un test.
 - **Graines** : 25.
 - **Coût** : CPU. Le simulateur tourne en accéléré ; durée estimée à moins d'une heure, mais
-  `pm job` dès 10 min.
+  en file de calcul dès 10 min.
 - **Risques** : les pannes simulées sont plus nettes que les vraies, qui dérivent lentement. Le
   rappel mesuré sera donc une borne haute.
 
