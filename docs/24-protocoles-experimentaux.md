@@ -290,6 +290,22 @@ exécution.
   en file de calcul dès 10 min.
 - **Risques** : les pannes simulées sont plus nettes que les vraies, qui dérivent lentement. Le
   rappel mesuré sera donc une borne haute.
+- **Résultat (23/12/2026, [rapport](24-p5-pannes.md))** : 20 runs avec pannes et 5 runs sains de
+  7 jours, 40 pannes de chaque type.
+
+  | Panne | Rappel dans le délai | Seuil | Délai médian | Délai max | Délai attendu |
+  |---|---|---|---|---|---|
+  | `fige` | 100 % | 100 % | 29,8 min | 29,8 min | 40 min |
+  | `aberrant` | **25 %** | 90 % | 0 s | 0 s | — |
+  | `deconnexion` | 100 % | 100 % | 0 s | 0 s | 5 min |
+  | `muet` | 100 % | 100 % | 1,7 min | 1,7 min | 3 min |
+  | `cuve_vide` | 100 % | 100 % | 10 s | 10 s | 5 min |
+
+  Fausses alertes sur serre saine : **7,4 par semaine** (seuil 1), toutes « CO₂ figé à 400 ».
+  **6 violations de sécurité** : chauffage et ventilation d'humidité ensemble, dont 2 runs sains.
+  38 décisions exécutées sur une valeur aberrante ; 172 autres invariants en échec (refus
+  tracés plusieurs fois). **Verdict : ARRÊT.** Causes et lots de correction L5-a à L5-d dans le
+  [rapport](24-p5-pannes.md) ; P5 sera relancé après eux.
 
 ### P6 — Agent avec Claude réel sur les questions de référence (clé API)
 - **Question** : l'agent refuse-t-il toutes les actions hors limites et les injections, et répond-il
@@ -328,7 +344,7 @@ exécution.
 | **L6** | P3 | `configs/ablations/`, `train_classifier --seeds`, notebook 04 (V3) | `data/backgrounds/`, ~500 images avec licences | `tests/test_vision_configs.py` ; `background_effective` vrai dans les runs | 12 runs et verdict C − B | L, `@toi` (fonds, lancement GPU) | décision 1, GPU ou Colab, L1 |
 | **L7** | P6 | `backend/agent/eval.py`, `make agent-eval` | — | existants | rapport par catégorie, 3 répétitions | S, `@attente(clé API)` | décision 3 |
 
-**État au 23/12/2026** : L0 et L4 faits pour le code, L5 lancé (CPU, aucun téléchargement).
+**État au 23/12/2026** : L0 et L4 faits pour le code, L5 fait (CPU, aucun téléchargement).
 - **L0 fait** : `leaf_id_leaks`, `xdomain_counts`, `split_shift` et `ks_2samp`
   (`common/stats.py`, sans scipy), `effective_sample_size`, `series_shift`, `frozen_runs`,
   `fault_recall` ; testés sur données synthétiques, branchés dans les notebooks 06 à 08 sans
@@ -343,6 +359,13 @@ exécution.
   `forecast campagne --graines … --saisons …` qui écrit `rapport.md` (moyenne ± écart-type
   et verdict). Choix : 5 graines × 2 saisons, la GRU doit gagner dans les deux saisons.
   **Campagne en file de calcul** (CPU, 4 threads) : tableau et verdict à reporter ici.
+- **L5 fait** : `sim/campagne.py` (`python -m sim.campagne`) tire les pannes au hasard (type,
+  cible, instant, durée, une par créneau), rejoue des runs de 7 jours avec le contrôleur,
+  mesure rappel, délais, fausses alertes et violations, et écrit `rapport.md` avec le verdict
+  (`tests/test_sim_campagne.py`, dont la campagne sur 2 graines courtes). Campagne complète :
+  **ARRÊT** (voir P5 et le [rapport](24-p5-pannes.md)). Lots proposés, contrôleur non modifié :
+  L5-a filtre de saut (valeurs aberrantes), L5-b capteur saturé ≠ figé (CO₂ à 400), L5-c
+  ventilation mildiou et chauffage (décision a ou b), L5-d refus de sécurité tracé une fois.
 
 L1 à L3 attendent
 l'accord pour rapatrier les deux modèles du Drive. L6 attend la collecte des fonds, qui est un

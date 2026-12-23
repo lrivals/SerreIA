@@ -35,7 +35,8 @@ scenario journee). The other invariants that fail are reported apart (`autres_ec
 so are the other heating + ventilation overlaps (`chevauchements`: Botrytis heats and vents
 on purpose, docs/22 L7).
 
-The recall by kind (`fault_recall`) is computed here, not in sim/stats.py.
+The recall by kind is `rappel_par_type`, on the alerts of the controller; `sim.stats.fault_recall`
+measures another thing: what the offline statistics of a stored series reveal.
 """
 
 import argparse
@@ -342,7 +343,7 @@ SEUILS = {"fige": 1.0, "deconnexion": 1.0, "cuve_vide": 1.0, "muet": 1.0, "aberr
 FAUSSES_PAR_SEMAINE_MAX = 1.0
 
 
-def fault_recall(resultats: list[dict]) -> dict[str, dict]:
+def rappel_par_type(resultats: list[dict]) -> dict[str, dict]:
     """By kind: count, recall within the deadline, recall at any delay, delays (median and
     max over the detected faults, in s)."""
     out: dict[str, dict] = {}
@@ -373,7 +374,7 @@ def synthese(resultats: list[dict]) -> dict:
     """Recall, false alarms, violations and the verdict of docs/24 P5."""
     faulted = [r for r in resultats if not r["saine"]]
     healthy = [r for r in resultats if r["saine"]]
-    recall = fault_recall(faulted)
+    recall = rappel_par_type(faulted)
     days_h = sum(r["jours"] for r in healthy)
     fa_h = sum(len(r["fausses_alertes"]) for r in healthy)
     days_f = sum(r["jours"] for r in faulted)

@@ -138,7 +138,7 @@ def test_recall_by_kind_and_verdict():
                                    "delai_attendu_s": 2400.0}  # fmt: skip
     # One aberrant missed out of 10: 90 %, still a success; one fige missed: failure.
     ab = [_row("aberrant", True)] * 9 + [_row("aberrant", False)]
-    assert cp.fault_recall([_result(3, ab)])["aberrant"]["rappel"] == 0.9
+    assert cp.rappel_par_type([_result(3, ab)])["aberrant"]["rappel"] == 0.9
     assert cp.synthese([*res, _result(3, ab[:9])])["verdict"] == "SUCCÈS"
     failed = cp.synthese([*res, _result(3, [_row("fige", False)])])
     assert failed["verdict"] == "ÉCHEC" and failed["seuils_manques"] == ["fige"]
@@ -148,7 +148,7 @@ def test_recall_by_kind_and_verdict():
     assert stop["verdict"] == "ARRÊT" and stop["violations"] == [(4, "z1 : chauffage non borné")]
     # Aberrant faults without any faulty reading are left out.
     empty = {**_row("aberrant", False), "lectures": 0}
-    assert "aberrant" not in cp.fault_recall([_result(5, [empty])])
+    assert "aberrant" not in cp.rappel_par_type([_result(5, [empty])])
 
 
 def test_report_from_the_results_only(tmp_path, capsys):
