@@ -357,7 +357,7 @@ exécution.
 | **L0** | statistiques manquantes | `vision/datasets/stats.py` (`group_leaks`, `xdomain_gaps`), `sim/stats.py` (`acf`, `summaries`) | `leaf_id_leaks` ; effectifs PlantDoc par classe commune ; `split_shift` (dérive train/test, KS) ; taille effective d'échantillon ; `fault_recall` | `tests/test_dataset_stats.py`, `tests/test_sim_stats.py`, données synthétiques | fonctions testées, branchées dans les notebooks 06–08 **sans les régénérer** | S, `@ia` | — |
 | **L1** | index reconstruit et checkpoints rapatriés | `build_index.py` (V2), `make harvest-all` | — | `tests/test_val_xdomain.py` | `val_xdomain` présent dans `index.parquet` ; `1e8dfc9c` et `a604f044` en local | S, `@ia` | accès au Drive déjà configuré |
 | **L2** | P1 | `cross_domain_eval`, `temperature`, `ablation_report` (bootstrap) | option « espèce oracle » dans `cross_domain_eval` | test unitaire du masquage des logits par espèce | rapport P1 avec verdict succès / arrêt | M, `@ia` (file de calcul, CPU) | L1 |
-| **L3** | P2 | `two_stage` (`--oracle-boxes`, `sweep`), `decision_search`, `train_yolo --eval-only` | — | existants (`test_decision`, `test_detection`) | règle choisie sur val, mesure TEST unique, bloc `decision:` proposé | M, `@ia` ; recopie dans `edge/config.yaml` par Léonard | L2 |
+| **L3** | P2 | `two_stage` (`--oracle-boxes`, `sweep`), `decision_search`, `train_yolo --eval-only` | — | existants (`test_decision`, `test_detection`) | règle choisie sur val, mesure TEST unique, bloc `decision:` proposé | M, `@ia` ; recopie dans `edge/config.yaml` par le mainteneur | L2 |
 | **L4** | P4 | `forecast.py`, `forecast_baselines.py`, `sim.dataset` | marge de 24 h, bloc de sélection séparé, `--graines`, départ saisonnier | `tests/test_forecast.py` : aucune fenêtre de test ne touche le train | tableau moyenne ± écart-type sur 5 graines, verdict GRU | M, `@ia` (file de calcul, CPU) | L0 (`split_shift`) |
 | **L5** | P5 | `sim/faults.py`, `sim/attendus.py`, `sim --scenario` | tirage aléatoire de pannes, agrégation des délais | test de la campagne sur 2 graines courtes | rapport rappel / délai / fausses alertes | M, `@ia` | — |
 | **L6** | P3 | `configs/ablations/`, `train_classifier --seeds`, notebook 04 (V3) | `data/backgrounds/`, ~500 images avec licences | `tests/test_vision_configs.py` ; `background_effective` vrai dans les runs | 12 runs et verdict C − B | L, `@toi` (fonds, lancement GPU) | décision 1, GPU ou Colab, L1 |
@@ -389,7 +389,7 @@ exécution.
 
 L1 à L3 attendent
 l'accord pour rapatrier les deux modèles du Drive. L6 attend la collecte des fonds, qui est un
-téléchargement, puis le démarrage de Colab par Léonard. L7 attend la clé API.
+téléchargement, puis le démarrage de Colab par le mainteneur. L7 attend la clé API.
 
 Ordre conseillé : L0 et L1 en parallèle, puis L2 → L3, et en parallèle L4 et L5. L6 dès que les
 fonds et le GPU sont là, après L2 pour réutiliser le seuil et la température. L7 quand la clé
@@ -397,7 +397,7 @@ existe.
 
 ---
 
-## 6. Décisions pour Léonard
+## 6. Décisions pour le mainteneur
 
 1. **D'où viennent les fonds de l'ablation C ?**
    - Option a : environ 500 images libres (CC0 / CC BY : serres, terreau, bâches), collectées
@@ -418,7 +418,7 @@ existe.
 **Décisions prises le 23/12/2026** :
 1. Fonds : **option a**, environ 500 images libres. Collecte reportée tant que les
    téléchargements de données sont suspendus.
-2. Runs de P3 : **option b**, Colab A100, démarré par Léonard.
+2. Runs de P3 : **option b**, Colab A100, démarré par le mainteneur.
 3. Clé API : **plus tard**. L7 reste en attente.
 4. Rapatrier du Drive les modèles `1e8dfc9c` et `a604f044` (L1) : **pas encore**. L2 et L3
    attendent avec lui.
