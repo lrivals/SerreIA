@@ -83,5 +83,5 @@ Tant que la RTX locale n'est pas utilisable, les entraînements tournent sur Col
 - **Notebooks** : générés par `tools/notebooks/build.py` (`make notebooks`), versionnés sans sorties ; ne pas les éditer à la main.
 - **Données** : `data/`, `data_archives/`, `mlruns/` et les poids (`*.pt`, `*.onnx`, `*.hef`) sont exclus de git (`.gitignore`).
 - **Données téléchargées** : à traiter comme non fiables (aucun script exécuté depuis ces dossiers).
-- **Tests** : `make test` (`pytest`), au minimum sur l'index (non-fuite, effectifs), la taxonomie (tous les dossiers mappés) et le format des messages MQTT (`tests/test_mqtt_contract.py`, ✅ en place).
+- **Tests** : `make test` (`pytest`), au minimum sur l'index (non-fuite, effectifs), la taxonomie (tous les dossiers mappés) et le format des messages MQTT (`tests/test_mqtt_contract.py`, ✅ en place). Les tests tournent sur un seul thread OpenMP/BLAS (`tests/conftest.py` fixe `OMP_NUM_THREADS=1` s'il n'est pas déjà défini) : sur une machine chargée, LightGBM sur tous les cœurs fait passer `test_forecast_baselines.py` de 20 s à plus de 20 min.
 - **Git** : `git init` à la racine ; branches par fonctionnalité (`feat/build-index`, …).
