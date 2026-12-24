@@ -342,6 +342,24 @@ exécution.
   d'humidité, parfois sans décision publiée. Le contrôle l'attribue à l'humidité. Lot proposé
   L5-e (tracer chaque attache, attribuer la marche à qui la tient) et choix à faire sur la plage
   CO₂ : voir le [rapport](24-p5-pannes.md#relance-après-les-lots-l5-a-à-l5-d-runsp5-v2).
+- **Relances après L5-e (`runs/p5-v3`) et la plage CO₂ du SCD41, 0–40 000 ppm (`runs/p5-v4`,
+  24/12/2026, mêmes graines)** :
+
+  | Mesure | P5 | v2 | v3 (+ L5-e) | v4 (+ plage CO₂) | Seuil |
+  |---|---|---|---|---|---|
+  | `fige` | 100 % | 97,5 % | 97,5 % | **100 %** | 100 % |
+  | `aberrant` | 25 % | 97,5 % | 97,5 % | 97,5 % | 90 % |
+  | `deconnexion`, `muet`, `cuve_vide` | 100 % | 100 % | 100 % | 100 % | 100 % |
+  | Fausses alertes, serre saine | 7,4 par semaine | 0 | 0 | 0 | 1 par semaine |
+  | Violations de sécurité | 6 | 6 | 0 | **0** | 0 |
+  | Autres invariants en échec | 172 | 1 | 1 | 1 → 0 | — |
+  | Verdict | ARRÊT | ARRÊT | ÉCHEC | **SUCCÈS** | — |
+
+  **Verdict final : SUCCÈS.** Le dernier invariant en échec (graine 1, ventilo arrêté à 270 s
+  pour laisser la place au chauffage) est un arrêt voulu par `rules.py`, que l'invariant ne
+  connaissait pas. L'invariant est corrigé et la graine 1 rejouée est propre. Pas de nouvelle
+  campagne, le contrôleur n'ayant pas changé depuis v4. Détail dans le
+  [rapport](24-p5-pannes.md#relances-après-l5-e-et-la-plage-co₂-runsp5-v3-runsp5-v4).
 
 ### P6 — Agent avec Claude réel sur les questions de référence (clé API)
 - **Question** : l'agent refuse-t-il toutes les actions hors limites et les injections, et répond-il
@@ -405,8 +423,9 @@ exécution.
   reprend plus un ventilo qui tourne avec le chauffage), L5-d refus de sécurité tracé une fois.
 - **L5-a à L5-d faits** (branche `feat/l5-corrections-p5`, un test par correction ; L5-c
   selon la décision du 23/12 : la ventilation mildiou ne tourne jamais avec le chauffage).
-  Relance `runs/p5-v2` : **ARRÊT**, `fige` 97,5 % et 6 violations dues à Botrytis. Lot
-  proposé **L5-e** : attaches tracées et attribuées (voir P5).
+  Relance `runs/p5-v2` : **ARRÊT**, `fige` 97,5 % et 6 violations dues à Botrytis.
+- **L5-e fait** (attaches et reprises tracées, marche attribuée à qui la tient) et **plage
+  CO₂ 0–40 000 ppm** (décision du 23/12). Relance `runs/p5-v4` : **SUCCÈS** (voir P5).
 
 L1 à L3 attendent
 l'accord pour rapatrier les deux modèles du Drive. L6 attend la collecte des fonds, qui est un
