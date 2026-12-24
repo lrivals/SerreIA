@@ -43,7 +43,7 @@ text, published in the window (alone: an alert without a decision criterion).
 decodes, every command references a decision published before it (versioned rule,
 `config_version`), pumps and heating always timed and within `duree_max_s`, a safety
 refusal traced once while its cause lasts, no actuator switched off before `marche_min_s`
-(except the humidity ventilation when the zone gets cold), dosing pulses
+(except the humidity ventilation when the zone gets cold or the heating runs), dosing pulses
 spaced by `impulsion_s + melange_s`, consumption computed when the run was ingested.
 """
 
@@ -478,7 +478,9 @@ def invariants(bus: Bus, gh, run: Run | None = None) -> list[str]:
             gap = (cur.ts - prev.ts).total_seconds()
             if (prev.action != "off" and prev.duree_s is None and cur.action == "off"
                     and cur.source != "safety" and gap < cfg.marche_min_s - 1
-                    and not _cold_stop(published.get(parse_raison(cur.raison)[0]))):  # fmt: skip
+                    and not _cold_stop(published.get(parse_raison(cur.raison)[0]))
+                    and not _gives_way(bus, zone, published.get(parse_raison(cur.raison)[0]),
+                                       cur.ts)):  # fmt: skip
                 errors.append(f"{zone}/{actuator} arrêté après {gap:.0f} s < marche_min_s "
                               f"{cfg.marche_min_s:g} s ({cur.ts:%d %H:%M})")  # fmt: skip
         if cfg.type == Actuator.CHAUFFAGE:
@@ -509,6 +511,16 @@ def _cold_stop(d: Decision | None) -> bool:
     return (d.regle.id == "climat.humidite.ventilation" and bool(froid)) or (
         d.regle.id == "climat.temperature.ventilation" and any(c.seuil is not None for c in froid)
     )
+
+
+def _gives_way(bus: Bus, zone: str, d: Decision | None, ts: datetime) -> bool:
+    """A humidity ventilation stopped early because the heating runs (`etat/` on when it
+    stops): its `marche_min_s` gives way to the heating, never both on (rules.py, the
+    contract `jamais_ensemble` of the scenario journee; docs/24 P5)."""
+    if d is None or d.regle.id != "climat.humidite.ventilation":
+        return False
+    before = [s for z, a, s in bus.states if (z, a) == (zone, "chauffage") and s.ts <= ts]
+    return bool(before) and before[-1].action != "off"
 
 
 def verifier(run: Run, attendus: Path | dict | None = None, gh=None) -> Resultat:

@@ -428,3 +428,31 @@ def test_botrytis_night_meets_its_expected_outcome():
     _, sessions = seeded_db("sqlite://", sc.debut)
     res = verifier(run_fast(sc, sessions))
     assert res.ok, "\n".join(res.ecarts)
+
+
+def test_humidity_fan_giving_way_to_the_heating_is_no_short_cycle():
+    """docs/24 P5 (graine 1, 26/06 01:20): the humidity fan, started at critical HR with the
+    heating on, stops 270 s later when the HR is back under 90 %: `marche_min_s` gives way to
+    the heating (rules.py). Without the heating on, the same stop is a short cycle."""
+    from common.mqtt import ActuatorState
+
+    def log(heating: bool):
+        start, stop = (
+            _decision("dec-1", T0, "climat.humidite.ventilation", zone="z1"),
+            _decision(
+                "dec-2", T0 + timedelta(seconds=270), "climat.humidite.ventilation", zone="z1"
+            ),
+        )
+        out = [("serre/z1/decision", encode(start)), ("serre/z1/decision", encode(stop))]
+        if heating:
+            on = ActuatorState(ts=T0 - timedelta(seconds=60), action="on")
+            out.append(("serre/z1/etat/chauffage", encode(on)))
+        for d, action, valeur in ((start, "pwm", 100), (stop, "off", None)):
+            cmd = Command(ts=d.ts, action=action, valeur=valeur, source="controller",
+                          raison=command_raison(d.id, "x"))  # fmt: skip
+            out.append(("serre/z1/cmd/ventilo", encode(cmd)))
+        return out
+
+    short = [e for e in invariants(Bus.of(log(False)), greenhouse()) if "marche_min_s" in e]
+    assert short and "arrêté après 270 s" in short[0]
+    assert not [e for e in invariants(Bus.of(log(True)), greenhouse()) if "marche_min_s" in e]
