@@ -15,10 +15,11 @@
   zone (`chauffage_effet_s`, docs/18 S4: broken or undersized), on a zone whose watering is
   due and never seen (`irrigation_manquee`, `irrigation_sonde_h`, docs/22 L15), on pH out of
   [4.5, 8], on a muted sensor (no reading for 5 min), on a declared sensor never received
-  `capteur_absent_s` after the start (docs/18 C6), on a frozen one (same value for 30 min),
-  on an offline node and on a node clock more than `horloge_ecart_max_s` away from the
-  controller's (docs/18 M3: the nodes refuse a command older than 60 s, a node ahead would
-  refuse them all).
+  `capteur_absent_s` after the start (docs/18 C6), on a frozen one (same value for 30 min;
+  at a bound of its physical range it is "saturé", an info, docs/24 P5 L5-b),
+  on a jump held by the filter of `state.py` (docs/24 P5, L5-a), on an offline node and on
+  a node clock more than `horloge_ecart_max_s` away from the controller's (docs/18 M3: the
+  nodes refuse a command older than 60 s, a node ahead would refuse them all).
 
 The ESP32 firmware enforces its own limits (pump deadline, local empty-tank switch,
 degraded mode): this module never replaces them.
@@ -27,7 +28,7 @@ degraded mode): this module never replaces them.
 from dataclasses import dataclass, replace
 from datetime import timedelta
 
-from common.mqtt import Actuator, Preuves, SensorType
+from common.mqtt import PHYSICAL_RANGE, Actuator, Preuves, SensorType
 
 from .context import Ctx
 from .decisions import AlertSpec, Order, Proposal, evidence, fmt, rule
@@ -434,6 +435,7 @@ def watch_zone(ctx: Ctx) -> list[Proposal]:
             )
         )
 
+    out += _jumps(ctx)
     window = timedelta(seconds=lim.capteur_fige_s)
     for sensor in FROZEN_CHECK:
         pts = ctx.zs.recent(sensor, ctx.now, window)
@@ -447,6 +449,28 @@ def watch_zone(ctx: Ctx) -> list[Proposal]:
         ):
             r = ctx.reading(sensor)
             mins = window.total_seconds() / 60
+            rng = PHYSICAL_RANGE[SensorType(sensor)]
+            if pts[0] in (rng.min, rng.max):  # docs/24 P5, L5-b: at a bound, not frozen
+                borne = "min" if pts[0] == rng.min else "max"
+                msg = (
+                    f"{zone} : capteur {sensor} de {r.noeud} saturé à {pts[0]:g} {rng.unite} "
+                    f"(borne {borne} de sa plage) depuis {mins:.0f} min"
+                )
+                out.append(
+                    _safety(
+                        ctx,
+                        "securite.capteur_sature",
+                        msg,
+                        (),
+                        AlertSpec(
+                            "info",
+                            msg,
+                            f"{zone}/securite.capteur_sature/{sensor}",
+                            f"{zone} : capteur {sensor} de nouveau dans sa plage",
+                        ),
+                    )
+                )
+                continue
             msg = f"{zone} : capteur {sensor} de {r.noeud} figé à {pts[0]:g} depuis {mins:.0f} min"
             out.append(
                 _safety(
@@ -481,6 +505,39 @@ def watch_zone(ctx: Ctx) -> list[Proposal]:
                 )
             )
     return out + _never_received(ctx)
+
+
+def _jumps(ctx: Ctx) -> list[Proposal]:
+    """Alert on a held jump (`ZoneState.sauts`, docs/24 P5 L5-a), open `saut_alerte_s` after
+    the last one: a burst of outliers, its end included, is one alert. The evidence keeps
+    the held reading, which the rules never saw unless the next one confirmed it."""
+    zs, zone, out = ctx.zs, ctx.zone, []
+    hold = timedelta(seconds=ctx.gh.cfg.securite.saut_alerte_s)
+    for sensor, j in sorted(zs.sauts.items()):
+        r = j.lecture
+        if ctx.now - r.ts > hold:
+            del zs.sauts[sensor]
+            continue
+        msg = (
+            f"{zone} : capteur {sensor} de {r.noeud} valeur incohérente "
+            f"({j.avant:g} → {r.valeur:g} {r.unite}), écartée jusqu'à confirmation"
+        )
+        out.append(
+            _safety(
+                ctx,
+                "securite.capteur_saut",
+                msg,
+                (),
+                AlertSpec(
+                    "warning",
+                    msg,
+                    f"{zone}/securite.capteur_saut/{sensor}",
+                    f"{zone} : capteur {sensor} de nouveau cohérent",
+                ),
+                [evidence(zone, sensor, r)],
+            )
+        )
+    return out
 
 
 def _never_received(ctx: Ctx) -> list[Proposal]:

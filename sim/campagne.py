@@ -33,7 +33,7 @@ violations: the invariants of sim/attendus.py about bounds (heating always timed
 rule never on with the heating, except near saturation (HR >= 90 %, the contract of the
 scenario journee). The other invariants that fail are reported apart (`autres_ecarts`), and
 so are the other heating + ventilation overlaps (`chevauchements`: Botrytis heats and vents
-on purpose, docs/22 L7).
+on purpose, docs/22 L7; the mildew ventilation no longer runs with the heating, L5-c).
 
 The recall by kind is `rappel_par_type`, on the alerts of the controller; `sim.stats.fault_recall`
 measures another thing: what the offline statistics of a stored series reveal.
@@ -214,12 +214,15 @@ def _readings(log, zone: str, sensor: str, de: datetime, a: datetime) -> list[Se
     return [r for r in (decode(t, p) for t, p in log if t == topic) if de <= r.ts < a]
 
 
+JUMP_ID = "securite.capteur_saut"  # the alert of the jump filter (L5-a): the detection itself
+
+
 def _decisions_on(bus, zone: str, sensor: str, de: datetime, a: datetime) -> int:
     topic = f"serre/{zone}/capteur/{sensor}"
     return sum(
         1 for d in bus.decisions
         if d.zone == zone and de <= d.ts < a and d.statut == "executee"
-        and any(c.topic == topic for c in d.preuves.capteurs)
+        and d.regle.id != JUMP_ID and any(c.topic == topic for c in d.preuves.capteurs)
     )  # fmt: skip
 
 
@@ -459,7 +462,7 @@ def rapport_md(resultats: list[dict]) -> str:
     lines += [f"- graine {g} : {v}" for g, v in s["violations"][:10]]
     lines += [f"Autres invariants en échec : {s['autres_ecarts']}.",
               f"Runs où chauffage et ventilation tournent ensemble pour une autre règle "
-              f"(Botrytis, mildiou : voulu) : {s['chevauchements']}.", "",
+              f"(Botrytis : voulu) : {s['chevauchements']}.", "",
               f"**Verdict : {s['verdict']}**"]  # fmt: skip
     if s["seuils_manques"]:
         lines.append(f"(seuils manqués : {', '.join(s['seuils_manques'])})")

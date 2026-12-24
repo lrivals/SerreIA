@@ -273,6 +273,20 @@ class SecuriteCfg(_Cfg):
     # row (soil dry, or NFT cycles), or `irrigation_sonde_h` with a muted soil probe.
     irrigation_manquee: int = Field(default=3, ge=1)
     irrigation_sonde_h: float = Field(default=12.0, gt=0)
+    # Jump filter (docs/24 P5, L5-a): largest plausible change of a measure between two
+    # readings 30 s apart (scaled with the gap). A larger one is held, unused by the rules,
+    # until the next reading confirms it, and opens an alert for `saut_alerte_s`.
+    saut_max: dict[str, Annotated[float, Field(gt=0)]] = Field(
+        default_factory=lambda: {
+            SensorType.TEMPERATURE: 5.0,
+            SensorType.HUMIDITE: 15.0,
+            SensorType.PRESSION: 5.0,
+            SensorType.CO2: 1000.0,
+            SensorType.PH: 2.0,
+            SensorType.EC: 2.0,
+        }
+    )
+    saut_alerte_s: float = Field(default=600.0, gt=0)
 
 
 class RisqueCfg(_Cfg):

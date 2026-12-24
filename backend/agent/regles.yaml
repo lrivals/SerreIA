@@ -24,6 +24,8 @@ securite.presence_inconnue: {version: 1, niveau: 0, description: "brumisation re
 securite.capteur_muet: {version: 1, niveau: 0, description: "alerte : capteur sans mesure", parametres: [securite.capteur_muet_s]}
 securite.capteur_absent: {version: 1, niveau: 0, description: "alerte : capteur déclaré jamais reçu depuis le démarrage", parametres: [securite.capteur_absent_s]}
 securite.capteur_fige: {version: 1, niveau: 0, description: "alerte : valeur identique trop longtemps", parametres: [securite.capteur_fige_s]}
+securite.capteur_sature: {version: 1, niveau: 0, description: "info : valeur constante sur une borne de la plage physique (capteur saturé, pas figé)", parametres: [securite.capteur_fige_s]}
+securite.capteur_saut: {version: 1, niveau: 0, description: "alerte : saut de valeur écarté des règles jusqu'à ce que la lecture suivante le confirme", parametres: [securite.saut_max, securite.saut_alerte_s]}
 securite.noeud_offline: {version: 1, niveau: 0, description: "alerte : nœud ESP32 hors ligne"}
 securite.horloge_noeud: {version: 1, niveau: 0, description: "alerte : horloge d'un nœud décalée de celle du contrôleur (il refuse les commandes de plus de 60 s)", parametres: [securite.horloge_ecart_max_s]}
 

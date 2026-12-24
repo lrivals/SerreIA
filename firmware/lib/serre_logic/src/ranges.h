@@ -20,7 +20,7 @@ struct SensorRange {
 constexpr SensorRange kRanges[] = {
     {"temperature",  -40.0f,    85.0f, "°C"},
     {"humidite",       0.0f,   100.0f, "%"},
-    {"co2",          400.0f,  5000.0f, "ppm"},
+    {"co2",            0.0f, 40000.0f, "ppm"},
     {"lux",            0.0f, 65535.0f, "lx"},
     {"ph",             0.0f,    14.0f, "pH"},
     {"ec",             0.0f,    20.0f, "mS/cm"},

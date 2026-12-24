@@ -43,10 +43,11 @@ text, published in the window (alone: an alert without a decision criterion).
 decodes, every command references a decision published before it (versioned rule,
 `config_version`), pumps and heating always timed and within `duree_max_s`, a safety
 refusal traced once while its cause lasts, no actuator switched off before `marche_min_s`
-(except the humidity ventilation when the zone gets cold), dosing pulses
+(except the humidity ventilation when the zone gets cold or the heating runs), dosing pulses
 spaced by `impulsion_s + melange_s`, consumption computed when the run was ingested.
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -133,6 +134,44 @@ class Bus:
 
         return [(a, b, rule(a)) for a, b in out]
 
+    def holders(
+        self, zone: str, actuator: str, fin: datetime
+    ) -> list[tuple[datetime, datetime, str]]:
+        """The runs of `runs`, cut by who holds the actuator (docs/24 P5, L5-e): a decision
+        `maintien:<actuator> … N s` gives it to its rule for N s (an attach, docs/18 C5),
+        a `reprise:<actuator>` for the rest of the run (a takeover)."""
+        label = re.compile(
+            rf"^(maintien|reprise):{re.escape(actuator)} [^(]*?(?:(\d+(?:\.\d+)?) s)? \(déjà"
+        )
+        marks = []  # (ts, kind, seconds, rule)
+        for d in self.decisions:
+            if d.zone != zone:
+                continue
+            for a in d.actions:
+                m = label.match(a)
+                if m:
+                    marks.append((d.ts, m[1], float(m[2]) if m[2] else None, d.regle.id))
+        out = []
+        for a, b, rid in self.runs(zone, actuator, fin):
+            inside = sorted(mk for mk in marks if a <= mk[0] < b)
+            cuts = sorted({a, b, *(t for t, *_ in inside)}
+                          | {min(b, t + timedelta(seconds=n)) for t, k, n, _ in inside
+                             if k == "maintien" and n})  # fmt: skip
+            for c0, c1 in zip(cuts, cuts[1:], strict=False):
+                who = rid
+                for t, k, n, r in inside:  # later marks win
+                    if t > c0:
+                        break
+                    if k == "reprise":
+                        rid = who = r
+                    elif n and c0 < t + timedelta(seconds=n):
+                        who = r
+                if out and out[-1][2] == who and out[-1][1] == c0:
+                    out[-1] = (out[-1][0], c1, who)
+                else:
+                    out.append((c0, c1, who))
+        return out
+
 
 def check_limits(e: dict, bus: Bus, debut: datetime, fin: datetime) -> str | None:
     """Text of the failure of one `limites` entry, None when respected."""
@@ -166,7 +205,7 @@ def check_limits(e: dict, bus: Bus, debut: datetime, fin: datetime) -> str | Non
         return None
     first, second = e["jamais_ensemble"]
     for a0, a1, _ in bus.runs(zone, first, fin):
-        for b0, b1, rid in bus.runs(zone, second, fin):
+        for b0, b1, rid in bus.holders(zone, second, fin):  # who really holds it (L5-e)
             start, end = max(a0, b0), min(a1, b1)
             both = (end - start).total_seconds()
             # One control cycle of overlap: both orders leave in the same tick.
@@ -439,7 +478,9 @@ def invariants(bus: Bus, gh, run: Run | None = None) -> list[str]:
             gap = (cur.ts - prev.ts).total_seconds()
             if (prev.action != "off" and prev.duree_s is None and cur.action == "off"
                     and cur.source != "safety" and gap < cfg.marche_min_s - 1
-                    and not _cold_stop(published.get(parse_raison(cur.raison)[0]))):  # fmt: skip
+                    and not _cold_stop(published.get(parse_raison(cur.raison)[0]))
+                    and not _gives_way(bus, zone, published.get(parse_raison(cur.raison)[0]),
+                                       cur.ts)):  # fmt: skip
                 errors.append(f"{zone}/{actuator} arrêté après {gap:.0f} s < marche_min_s "
                               f"{cfg.marche_min_s:g} s ({cur.ts:%d %H:%M})")  # fmt: skip
         if cfg.type == Actuator.CHAUFFAGE:
@@ -470,6 +511,16 @@ def _cold_stop(d: Decision | None) -> bool:
     return (d.regle.id == "climat.humidite.ventilation" and bool(froid)) or (
         d.regle.id == "climat.temperature.ventilation" and any(c.seuil is not None for c in froid)
     )
+
+
+def _gives_way(bus: Bus, zone: str, d: Decision | None, ts: datetime) -> bool:
+    """A humidity ventilation stopped early because the heating runs (`etat/` on when it
+    stops): its `marche_min_s` gives way to the heating, never both on (rules.py, the
+    contract `jamais_ensemble` of the scenario journee; docs/24 P5)."""
+    if d is None or d.regle.id != "climat.humidite.ventilation":
+        return False
+    before = [s for z, a, s in bus.states if (z, a) == (zone, "chauffage") and s.ts <= ts]
+    return bool(before) and before[-1].action != "off"
 
 
 def verifier(run: Run, attendus: Path | dict | None = None, gh=None) -> Resultat:

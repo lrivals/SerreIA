@@ -57,10 +57,17 @@ def test_mildew_decision_traced_from_the_simulator_to_the_api():
     assert results["plante:z1-A1"] == "confirmee" and results["alerte"] == "confirmee"
     assert rec["statut"] == "terminee"
 
-    vent = client.get(f"/api/decisions/{by_rule['maladie.mildiou.ventilation']['id']}").json()
-    (act,) = [a for a in vent["actions_detail"] if a["cible"] == "actionneur:ventilo"]
-    # The fan already runs for the humidity: the decision is attached to it (docs/16 §6).
-    assert act["resultat"] == "confirmee" and "climat.humidite.ventilation" in act["label"]
+    # The morning heating cycles: the mildew ventilation runs between two heatings only, and
+    # gives way when the heating starts again (docs/24 P5, L5-c); its commands are confirmed.
+    vents = [d for d in exc if d["regle"]["id"] == "maladie.mildiou.ventilation"]
+    acts = [
+        a
+        for d in vents
+        for a in client.get(f"/api/decisions/{d['id']}").json()["actions_detail"]
+        if a["cible"] == "actionneur:ventilo"
+    ]
+    assert {a["label"].split()[1] for a in acts} == {"pwm", "off"}
+    assert all(a["resultat"] == "confirmee" for a in acts)
     routine = client.get("/api/decisions", params={"zone": "z1", "type": "routine"}).json()
     start = [d for d in routine if d["regle"]["id"] == "climat.humidite.ventilation"][-1]
     start = client.get(f"/api/decisions/{start['id']}").json()

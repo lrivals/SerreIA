@@ -9,6 +9,13 @@ the time the controller receives it. The node status (`online` / `offline`, the 
 no time, so the readings give the clock of the sensor nodes, and the `etat/` of the actuator
 nodes give theirs; an `etat/` is retained, so an old one only tells that the node is not
 ahead, and only an advance is kept from it.
+
+Jump filter (docs/24 P5, L5-a): with `saut_max` (sensor -> largest plausible change in 30 s,
+`securite.saut_max`), a reading that moves from the last accepted one by more than that,
+scaled with the gap between them, is held in `suspects`: it is neither the latest value
+nor in the history, so no rule uses it. The next reading confirms it when it stays near it
+(both enter then), or drops it when it is back near the accepted value. Every held jump is
+noted in `sauts`, for the alert of `safety.watch_zone`.
 """
 
 from collections import deque
@@ -27,6 +34,7 @@ from common.mqtt import (
     parse_topic,
 )
 
+JUMP_PERIOD_S = 30.0  # `saut_max` is given for readings this far apart
 HISTORY = timedelta(hours=26)  # forecast window (24 h) + margin
 VISION_HISTORY = timedelta(hours=48)
 Key = tuple[str, str | None]  # (sensor type, emplacement)
@@ -50,6 +58,14 @@ class Spell:
 
     def hours(self, now: datetime) -> float:
         return (now - self.since).total_seconds() / 3600 if self.since else 0.0
+
+
+@dataclass(frozen=True)
+class Jump:
+    """A held jump of a measure: from the accepted value to the reading held."""
+
+    avant: float
+    lecture: SensorReading
 
 
 @dataclass
@@ -106,6 +122,9 @@ class ZoneState:
     # Watering due and not seen since (docs/22 L15): cause (cycle, sec, muet) -> start
     irrigation_due: dict[str, datetime] = field(default_factory=dict)
     infections: dict[str, Infection] = field(default_factory=dict)  # "mildiou/<espece>"
+    accepted: dict[Key, tuple[datetime, float]] = field(default_factory=dict)  # last used
+    suspects: dict[Key, SensorReading] = field(default_factory=dict)  # held jump (L5-a)
+    sauts: dict[str, Jump] = field(default_factory=dict)  # sensor -> last held jump
     dli: float = 0.0  # mol/m², measured light of the current local day
     dli_day: object = None
     _last_lux: tuple[datetime, float] | None = None
@@ -113,11 +132,44 @@ class ZoneState:
     # --- updates ------------------------------------------------------------------------
 
     def on_reading(
-        self, sensor: str, r: SensorReading, lux_to_ppfd: float = 0.0185, tz=None
+        self,
+        sensor: str,
+        r: SensorReading,
+        lux_to_ppfd: float = 0.0185,
+        tz=None,
+        saut_max: dict[str, float] | None = None,
     ) -> None:
+        key = (sensor, r.emplacement)
+        if r.qualite != "erreur" and saut_max and sensor in saut_max:
+            confirmed = self._screen(key, r, saut_max[sensor])
+            if confirmed is None:
+                return
+            if confirmed is not r:  # the held reading was right: it enters first
+                self._accept(sensor, confirmed, lux_to_ppfd, tz)
+        self._accept(sensor, r, lux_to_ppfd, tz)
+
+    def _screen(self, key: Key, r: SensorReading, lim: float) -> SensorReading | None:
+        """`r` when it can be used, the held reading it confirms, or None (held)."""
+        held = self.suspects.pop(key, None)
+        last = self.accepted.get(key)
+
+        def near(t: datetime, v: float) -> bool:
+            gap = max(JUMP_PERIOD_S, (r.ts - t).total_seconds())
+            return abs(r.valeur - v) <= lim * gap / JUMP_PERIOD_S
+
+        if last is None or near(*last):
+            return r
+        if held is not None and near(held.ts, held.valeur):
+            return held
+        self.suspects[key] = r
+        self.sauts[key[0]] = Jump(last[1], r)
+        return None
+
+    def _accept(self, sensor: str, r: SensorReading, lux_to_ppfd: float, tz) -> None:
         self.readings[(sensor, r.emplacement)] = r
         if r.qualite == "erreur":
             return
+        self.accepted[(sensor, r.emplacement)] = (r.ts, r.valeur)
         h = self.history.setdefault(sensor, deque())
         h.append((r.ts, r.valeur))
         while h and r.ts - h[0][0] > HISTORY:
@@ -274,6 +326,7 @@ class GreenhouseState:
     node_seen: dict[str, datetime] = field(default_factory=dict)
     lux_to_ppfd: float = 0.0185
     tz: object = None
+    saut_max: dict[str, float] = field(default_factory=dict)  # jump filter; {}: none
     # Receive time of the messages, for the node clocks; None: clocks not compared.
     clock: Callable[[], datetime] | None = None
     clock_offset: dict[str, float] = field(default_factory=dict)  # node -> s, its ts - clock
@@ -290,7 +343,7 @@ class GreenhouseState:
         match parsed.kind:
             case TopicKind.CAPTEUR:
                 self.zone(parsed.scope).on_reading(
-                    parsed.subject, message, self.lux_to_ppfd, self.tz
+                    parsed.subject, message, self.lux_to_ppfd, self.tz, self.saut_max
                 )
                 self.node_seen[message.noeud] = message.ts
                 if self.clock is not None:

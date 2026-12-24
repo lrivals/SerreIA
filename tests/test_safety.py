@@ -429,3 +429,74 @@ def test_deep_water_culture_has_no_cycles_to_miss(gh):
     e = zone.emplacements[0].model_copy(update={"mode_culture": "hydro_dwc"})
     zone = zone.model_copy(update={"emplacements": [e]})
     assert not zone.cycles and gh.cfg.zone("z2").cycles and not gh.cfg.zone("z1").cycles
+
+
+def test_jump_is_held_until_confirmed_and_alerted():
+    """docs/24 P5, L5-a: a T° 21 → 61 → 21 °C is never used by the rules and opens an
+    alert naming the sensor; a real rise, confirmed by the next reading, passes then."""
+    from edge.controller.service import Controller
+
+    ctl = Controller(greenhouse())
+    set_actuator(ctl.state, "z1", "ventilo", "off", NOON)
+    z = ctl.state.zone("z1")
+
+    def step(value, s):
+        at = NOON + minutes(s / 60)
+        feed(ctl.state, "z1", "temperature", value, at)
+        return ctl.tick(at)
+
+    step(21.0, 0)
+    out = step(61.0, 30)
+    assert z.value("temperature") == 21.0  # held: the rules still see 21 °C
+    assert not [t for t, _ in out if t == "serre/z1/cmd/ventilo"]
+    (alert,) = [m for t, m in out if t.endswith("/alerte") and "incohérente" in m.message]
+    assert alert.message.startswith("z1 : capteur temperature de esp32-01 valeur incohérente")
+    (d,) = [m for t, m in out if t.endswith("/decision")
+            and m.regle.id == "securite.capteur_saut"]  # fmt: skip
+    assert d.preuves.capteurs[0].valeur == 61.0  # the evidence keeps the held reading
+    out = step(21.0, 60)
+    assert z.value("temperature") == 21.0
+    assert 61.0 not in z.recent("temperature", NOON + minutes(1), minutes(5))
+    assert not [t for t, _ in out if t == "serre/z1/cmd/ventilo"]
+
+    out = step(29.0, 90)  # a real rise beyond the 5 °C of `saut_max`: held once …
+    assert not [t for t, _ in out if t == "serre/z1/cmd/ventilo"]
+    out = step(29.2, 120)  # … and confirmed by the next reading
+    assert z.value("temperature") == 29.2
+    assert [t for t, _ in out if t == "serre/z1/cmd/ventilo"]
+    end = [m for t, m in ctl.tick(NOON + minutes(13)) if t.endswith("/alerte")]
+    assert any("de nouveau cohérent" in a.message for a in end)
+
+
+def test_value_stuck_at_a_range_bound_is_saturated_not_frozen(gh):
+    """docs/24 P5, L5-b: an HR at 100 % (the bound of its range) for 40 min is « saturé »,
+    an info; a T° constant at 21.3 °C is still a frozen sensor."""
+    s = GreenhouseState()
+    for i in range(80):
+        feed(s, "z1", "humidite", 100.0, NOON - minutes(40 - i / 2))
+        feed(s, "z1", "temperature", 21.3, NOON - minutes(40 - i / 2))
+    w = {}
+    ctxs = {z.id: ctx(gh, s, z.id, NOON) for z in gh.cfg.zones}
+    for p in safety.watch(s, ctxs):
+        w.setdefault(p.regle.id, []).append(p)
+    (sat,) = w["securite.capteur_sature"]
+    assert sat.alerte.niveau == "info" and "humidite de esp32-01 saturé à 100" in sat.alerte.message
+    assert "figé" not in sat.alerte.message
+    (frozen,) = w["securite.capteur_fige"]
+    assert "temperature de esp32-01 figé à 21.3" in frozen.alerte.message
+
+
+def test_co2_stuck_at_400_ppm_is_frozen_inside_the_scd41_range(gh):
+    """docs/24 P5 (23/12): the CO₂ range is the output range of the SCD41, 0–40 000 ppm.
+    400 ppm is an ordinary reading: stuck there for 40 min, the sensor is frozen; only
+    the bounds of that range are « saturé »."""
+    from common.mqtt import PHYSICAL_RANGE, quality
+
+    assert (PHYSICAL_RANGE["co2"].min, PHYSICAL_RANGE["co2"].max) == (0, 40000)
+    assert quality("co2", 380.0) == "ok" and quality("co2", 6000.0) == "ok"
+    s = GreenhouseState()
+    for i in range(80):
+        feed(s, "z1", "co2", 400.0, NOON - minutes(40 - i / 2))
+    ids = watch(gh, s)
+    assert "securite.capteur_sature" not in ids
+    assert "co2 de esp32-01 figé à 400" in ids["securite.capteur_fige"].alerte.message

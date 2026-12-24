@@ -3,9 +3,9 @@
 # 15 juillet, heure locale. Les invariants de §3 (commandes tracées, pompes bornées, refus
 # tracé une fois, marche_min_s, impulsions espacées) sont vérifiés en plus sur tout le bus.
 attendus:
-  - {nom: nuit humide → ventilation anti-mildiou sans image, regle: maladie.mildiou.ventilation,
-     zone: z1, de: J1 05:50, a: J1 06:30, preuve_vision: false, actionneur: ventilo,
-     alerte: risque mildiou, max: 1}
+  # Le chauffage du matin tourne : pas de ventilation mildiou avec lui (docs/24 P5, L5-c).
+  - {nom: nuit humide → alerte mildiou sans image, regle: maladie.mildiou.ventilation,
+     zone: z1, de: J1 05:50, a: J1 06:30, preuve_vision: false, alerte: risque mildiou, max: 1}
   - {nom: début de photopériode, regle: lumiere.photoperiode, zone: z1, de: J1 06:00,
      a: J1 06:15, actionneur: led, action: pwm}
   - {nom: complément LED d'après le DLI (journée sombre), regle: lumiere.photoperiode,

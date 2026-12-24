@@ -61,7 +61,8 @@ son seuil. Les quatre types de panne surveillés par le contrôleur (`fige`, `de
 pannes simulées sont plus nettes que les vraies.
 
 Rien n'est corrigé dans le contrôleur sur cette branche. Les lots ci-dessous sont proposés,
-et P5 sera relancé après eux (même commande, mêmes graines).
+et P5 sera relancé après eux (même commande, mêmes graines). Ils sont faits : résultat de la
+relance dans la section [Relance après les lots L5-a à L5-d](#relance-après-les-lots-l5-a-à-l5-d-runsp5-v2).
 
 ## Constats, causes probables et lots proposés
 
@@ -95,6 +96,10 @@ et P5 sera relancé après eux (même commande, mêmes graines).
   avec l'alerte.
 
 ### 3. Chauffage et ventilation ensemble : 6 violations, dont 2 runs sains
+> Corrigé après la relance : la règle qui s'attache au ventilo est Botrytis, pas le mildiou
+> (voir [la relance](#violations--la-cause-réelle-est-botrytis-pas-le-mildiou)). L5-c reste
+> appliqué, selon la décision du 23/12.
+
 - **Cause probable** : la nuit, HR > 95 % ; `climat.humidite.ventilation` lance le ventilo en
   mode critique (voulu), puis la T° passe sous 16 °C et le chauffage démarre. À l'heure pile,
   `maladie.mildiou.ventilation` (`risk.py`, `periode_s` 3600 s) demande 900 s de ventilation,
@@ -133,10 +138,122 @@ et P5 sera relancé après eux (même commande, mêmes graines).
   `bloquee_securite` pour `ph.dosage` ; même chose pour la brumisation avec une présence
   intermittente.
 
+## Relance après les lots L5-a à L5-d (`runs/p5-v2`)
+
+Campagne du 23/12/2026 au soir, même commande et mêmes graines que `runs/p5` (sortie
+`--sortie runs/p5-v2`), sur le commit `5b8a33b` de la branche `feat/l5-corrections-p5` (devenu `141c377` après rebase sur `main`, même code)
+(file de calcul, 4 threads, 25 min).
+
+| Mesure | P5 (avant) | P5 v2 (après) | Seuil |
+|---|---|---|---|
+| `fige`, rappel dans le délai | 100 % | **97,5 %** (39/40) | 100 % |
+| `aberrant`, rappel | **25 %** | 97,5 % (39/40) | 90 % |
+| `aberrant`, signalées par une alerte / écartées à la source | 0 / 10 | 29 / 10 | — |
+| `aberrant`, décisions exécutées sur une valeur faussée | 38 | 25 | — |
+| `deconnexion`, `muet`, `cuve_vide` | 100 % | 100 % | 100 % |
+| Fausses alertes, runs sains | **7,4 par semaine** (37) | 0 | 1 par semaine |
+| Alertes hors fenêtres, runs avec pannes | 111 | 0 | — |
+| Violations de sécurité | **6** | **6** (les mêmes) | 0 |
+| Autres invariants en échec | 172 | 1 | — |
+| Runs avec chauffage et ventilation voulus (Botrytis) | 13 | 13 | — |
+
+Délais inchangés (`fige` 29,8 min, `muet` 1,7 min, `cuve_vide` 10 s) ; une valeur aberrante
+est signalée en 10 s.
+
+**Verdict : ARRÊT** (`fige` sous son seuil, et toujours 6 violations).
+
+### Ce que les corrections ont réglé
+- **L5-a** : 29 rafales sur 30 dans la plage sont signalées (« valeur incohérente ») et la
+  première lecture écartée. La rafale manquée est un CO₂ décalé de 40 ppm (graine 12), sous
+  le saut plausible de 1 000 ppm et dans la précision du SCD41 : indétectable par un filtre de
+  saut. Les 25 décisions restantes viennent du choix retenu : une rafale constante est
+  confirmée par sa 2ᵉ lecture et passe ensuite. Une lecture qui confirme un saut de 40 °C en
+  30 s reste physiquement impossible ; un filtre plus strict (borne de variation par minute,
+  ou une 3ᵉ lecture) serait une autre décision.
+- **L5-b** : plus aucune fausse alerte « figé à 400 ». Contrepartie attendue : un CO₂ figé
+  pile sur la borne de 400 ppm (graine 20, panne du 24/11 à 15:05, 52 min) est lu « saturé »
+  et non « figé », d'où le rappel `fige` de 97,5 %. Les deux cas sont indiscernables tant que
+  la plage CO₂ s'arrête à 400 ppm.
+- **L5-d** : les refus répétés ont disparu (172 → 1). Le seul écart restant est l'arrêt du
+  ventilo à 270 s, sous son `marche_min_s` (graine 1, 26 01:20), déjà noté et non traité ici.
+
+### Violations : la cause réelle est Botrytis, pas le mildiou
+Les 6 violations sont identiques à celles de P5 (mêmes runs, mêmes heures, mêmes durées).
+L5-c empêche bien la ventilation mildiou de tourner avec le chauffage, mais elle n'était pas en
+cause. Relecture des runs 5 et 1002 : à l'heure pile de fin de nuit (03:00, 04:00),
+`maladie.botrytis.chauffage_ventilation` demande chauffage et ventilation 900 s. Le ventilo
+tourne déjà pour l'humidité (HR > 95 %), donc l'ordre s'y attache (`co_owner`) et bloque son
+arrêt pendant 15 min, alors que l'HR retombe sous 90 %. C'est le cycle chauffer + aérer voulu
+par la décision du 23/12 : Botrytis est la seule règle qui fait les deux exprès. Le contrôle
+`jamais_ensemble` attribue pourtant toute la marche à la règle qui a lancé le ventilo.
+Deux défauts en ressortent :
+1. **Mesure** : `Bus.runs` (`sim/attendus.py`) ne suit pas le changement de propriétaire. Une
+   marche tenue par Botrytis est comptée comme une ventilation d'humidité.
+2. **Traçabilité** : quand les deux ordres de Botrytis sont déjà satisfaits (chauffage déjà
+   lancé par la régulation, ventilo déjà en marche), l'attache n'est publiée dans aucune
+   décision (run 5, 03:00). Rien sur le bus ne dit que Botrytis tient le ventilo.
+
+**Lot proposé L5-e** (fait, voir [les relances suivantes](#relances-après-l5-e-et-la-plage-co₂-runsp5-v3-runsp5-v4)) : publier une décision `maintien:` à chaque attache, même sans autre
+effet. `Bus.runs` suit ensuite le propriétaire indiqué par ces décisions, et le contrôle de
+`journee` se lit « ventilation tenue par la règle d'humidité ». Test : graine 1002 rejouée,
+avec une décision Botrytis `maintien:ventilo` à 03:00 et un chevauchement compté comme voulu.
+Avec L5-e seul, le verdict reste ARRÊT à cause de `fige` (voir L5-b). Il faut en plus soit
+élargir la plage CO₂ à la mesure réelle du SCD41 (sortie 0–40 000 ppm, précision donnée de
+400 à 5 000 ppm), soit accepter « saturé » sur une borne comme détection de figé.
+
+## Relances après L5-e et la plage CO₂ (`runs/p5-v3`, `runs/p5-v4`)
+
+Même commande et mêmes graines, file de calcul (4 threads) :
+- **v3** (`runs/p5-v3`, commit `73b0f7c`) : L5-a à L5-d et **L5-e**. Chaque attache
+  (`maintien:`) et chaque reprise (`reprise:`) d'un actionneur en marche est publiée dans une
+  décision, même sans autre effet. `Bus.holders` (`sim/attendus.py`) découpe ensuite chaque
+  marche selon ces décisions, et `jamais_ensemble` compte un chevauchement pour la règle qui
+  tient l'actionneur.
+- **v4** (`runs/p5-v4`, commit `1e03897`, fin le 24/12 à 01:19, environ 1 h 10) : en plus,
+  la plage CO₂ est celle du SCD41, 0–40 000 ppm (décision du 23/12 ; `common/mqtt/ranges.py`
+  et la table du firmware régénérée). Un CO₂ constant à 400 ppm est de nouveau « figé ».
+
+| Mesure | P5 | v2 (L5-a à d) | v3 (+ L5-e) | v4 (+ plage CO₂) | Seuil |
+|---|---|---|---|---|---|
+| `fige` | 100 % | 97,5 % | 97,5 % | **100 %** | 100 % |
+| `aberrant` | **25 %** | 97,5 % | 97,5 % | 97,5 % | 90 % |
+| `deconnexion`, `muet`, `cuve_vide` | 100 % | 100 % | 100 % | 100 % | 100 % |
+| Fausses alertes, runs sains | **7,4 par semaine** | 0 | 0 | 0 | 1 par semaine |
+| Violations de sécurité | **6** | **6** | 0 | 0 | 0 |
+| Autres invariants en échec | 172 | 1 | 1 | 1 → **0** (voir dessous) | — |
+| Décisions sur une valeur aberrante | 38 | 25 | 26 | 26 | — |
+| Runs avec chauffage + ventilation voulus (Botrytis) | 13 | 13 | 17 | 17 | — |
+| Verdict | ARRÊT | ARRÊT | ÉCHEC (`fige`) | **SUCCÈS** | — |
+
+Délais inchangés : `fige` 29,8 min, `muet` 1,7 min, `cuve_vide` 10 s, `aberrant` 10 s.
+
+- **L5-e** : les 6 violations passent dans les chevauchements voulus de Botrytis (13 → 17
+  runs). Les graines 5 et 1002 rejouées le montrent : plus de violation, et un chevauchement
+  Botrytis de 300 s et 430 s.
+- **Plage CO₂** : la panne `fige` manquée en v2 et v3 (graine 20, CO₂ figé à 400 ppm) est
+  détectée. « Saturé » ne reste que pour une vraie borne de plage (HR à 100 %, CO₂ à 40 000
+  ppm).
+- **Dernier invariant** (graine 1, 26/06 01:20, présent depuis P5) : « ventilo arrêté après
+  270 s < `marche_min_s` 300 s ». Le ventilo d'humidité démarre à HR critique (95,8 %) avec le
+  chauffage en marche. 270 s plus tard, l'HR repasse à 89,9 % et la règle l'arrête
+  (« chauffage en marche → ventilation d'humidité arrêtée »). C'est le contrat de `rules.py` :
+  `marche_min_s` cède au chauffage, jamais les deux ensemble. Tenir 30 s de plus serait une
+  violation `jamais_ensemble`. Ce n'est donc pas un défaut du contrôleur mais un oubli de
+  l'invariant, qui n'acceptait l'arrêt anticipé que « parce qu'il fait froid ». Corrigé dans
+  `sim/attendus.py` (`_gives_way`, commit `07b9649`, test
+  `test_humidity_fan_giving_way_to_the_heating_is_no_short_cycle`). La graine 1 rejouée :
+  plus aucun invariant en échec. Pas de nouvelle campagne : le contrôleur n'a pas changé
+  depuis v4, et cette exception ne fait que retirer cet écart.
+
+**Verdict final : SUCCÈS.** Les cinq types de panne passent leur seuil, sans fausse alerte
+sur 35 jours sains et sans violation de sécurité. Le rappel reste une borne haute (pannes
+nettes du simulateur, voir Limites).
+
 ## Limites
 - Simulateur : les pannes sont nettes et sans dérive lente, donc les rappels sont des bornes
   hautes (docs/24 §3.2).
 - La détection se lit sur le texte des alertes : une alerte reformulée doit être reportée dans
   `sim/campagne.py` (`_patterns`, `FAMILLES_PANNE`), sinon le rappel tombe à tort.
-- Résultats bruts : `runs/p5/resultats.jsonl` et `synthese.json`, non versionnés. La campagne a
+- Résultats bruts : `runs/p5/`, `runs/p5-v2/`, `runs/p5-v3/` et `runs/p5-v4/` (`resultats.jsonl`,
+  `synthese.json`, `rapport.md`), non versionnés. La campagne a
   tourné sur le commit `136b5c8` (même logique que la version fusionnée).
