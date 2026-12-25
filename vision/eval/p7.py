@@ -31,6 +31,9 @@ verdict is fixed before the measure (docs/24 P7):
 
 The single captures are scored: the controller also asks for 3 consecutive captures with the
 same classe (`vision.confirmations`), which PlantDoc cannot measure (one photo per scene).
+Gap found after the measure (docs/24 P7): the controller tells sain from abnormal by the
+sante head, not by the predicted classe, and keeps per emplacement the most abnormal
+detection (`vision_rules._rank`). The definition above was fixed first and is kept.
 
     python -m vision.eval.p7 --run <id> [--device cpu] [--subset N]
 
@@ -138,7 +141,9 @@ def verdict(report: dict) -> tuple[str, list[str]]:
         ]
     t, hi = choix["test_xdomain"], choix["precision_ic"]["haut"]
     missed = []
-    if not hi >= PRECISION_CIBLE:
+    if math.isnan(hi):
+        missed.append("IC de la précision non mesurable (aucun tirage avec un seuil)")
+    elif not hi >= PRECISION_CIBLE:
         missed.append(
             f"précision {t['precision']:.3f}, borne haute de son IC {hi:.3f} < "
             f"{PRECISION_CIBLE:.2f}"

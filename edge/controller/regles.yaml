@@ -15,7 +15,7 @@ vision:
   hr_duree_h: 6               # alerte critique : HR > risque.hr_vision depuis N heures…
   maladies_humides: [mildiou, cladosporiose, septoriose]  # … pour ces maladies
 
-classe_conf_min: 0.6        # à remplacer par le seuil calibré du classifieur (docs/03)
+classe_conf_min: 0.6        # gardé : hors domaine, aucun seuil n'a 80 % d'actions justes (docs/24 P7)
 anomalie_seuil: 0.7         # plante classée saine mais score_anomalie au-dessus : recapture
 recapture_s: 3600           # recapture rapprochée (oïdium, nuisible, anomalie)
 expiration_s: 7200          # une décision « proposee » expire après ce délai (docs/10 §4)

@@ -63,6 +63,8 @@ capteurs avec des chiffres.
   0,767 ; ECE 0,073 après température.
 - P2 : **ÉCHEC**, faux positifs image 0,200 sur PlantDoc TEST avec la règle `pondere` ≥ 0,74,
   rappel 0,952.
+- P7 : **ÉCHEC**, aucun `classe_conf_min` n'atteint une précision de 0,80 sur les actions ; à
+  0,173, précision 0,476 sur `test_xdomain`. `classe_conf_min` reste à 0,6.
 
 ### Outillé mais pas lancé
 - Calibration par tête, seuil `sante` choisi sur `val_xdomain`, ECE et NLL avant et après
@@ -471,6 +473,27 @@ Fixé le 25/12/2026, avant la mesure.
     une borne basse, si les erreurs ne se répètent pas d'une capture à l'autre ;
   - le web de PlantDoc n'est pas la serre (voir P1).
 
+- **Résultat (25/12/2026, `1e8dfc9c`, tâche de calcul `cd08`) : ÉCHEC.** Aucun seuil n'atteint
+  une précision de 0,80 sur `val_xdomain` (755 crops). Le test n'a donc choisi aucun seuil. Les
+  deux références, mesurées sur `test_xdomain` (7 910 crops, 2 308 scènes) :
+
+  | seuil | précision test [IC 95 %] | couverture test | fausses actions (sains) | gardés |
+  |---|---|---|---|---|
+  | 0,173 (P1) | 0,476 [0,440 ; 0,513] | 0,245 | 0,026 | 2 103 |
+  | 0,6 (actuel) | 0,514 [0,333 ; 0,690] | 0,004 | 0,000 | 35 |
+
+  Avec 0,173, une action sur deux porterait sur la mauvaise maladie. **0,173 n'est pas écrit**,
+  et `classe_conf_min` reste à 0,6 : à ce seuil, le contrôleur n'agit presque jamais par classe
+  hors domaine. Les règles par classe attendent les images de serre. Rapport :
+  `reports/1e8dfc9c…/p7.md`.
+- **Écart relevé après la mesure** : le contrôleur sépare sain et anormal par la tête `sante`
+  (`d.sante`, `vision_rules._classification`), pas par la classe prédite. Une maladie prédite
+  avec `sante` sain ne donne qu'une recapture ; une classe `sain` avec `sante` anormal met la
+  plante « à surveiller ». Le contrôleur garde aussi, par emplacement, la détection la plus
+  anormale (`_rank`), pas la plus sûre en classe. La définition fixée avant la mesure est
+  gardée, et le verdict ne change pas après coup. Une variante qui suit la tête `sante` serait
+  un nouveau protocole, à fixer avant de la mesurer.
+
 ---
 
 ## 5. Plan d'implémentation
@@ -543,6 +566,9 @@ Fixé le 25/12/2026, avant la mesure.
   puis mesure unique sur TEST avec IC, boîtes de vérité et mAP PlantDoc seule
   (`tests/test_p2.py`). **L3 fait** : tâche `75dd`. **ÉCHEC** : faux positifs 0,200 sur TEST,
   au-dessus de 0,15 (voir P2). Le bloc `decision:` n'est donc pas reporté.
+
+- **L8 fait** (25/12/2026) : `vision/eval/p7.py` (`python -m vision.eval.p7 --run …`,
+  `tests/test_p7.py`), tâche `cd08`. **ÉCHEC** : `classe_conf_min` reste à 0,6 (voir P7).
 
 L1 à L3 sont faits (25/12/2026) : P1 s'arrête, P2 échoue sur les fausses alertes. Les deux
 mènent à P3 (fonds) et aux données. L6 attend la collecte des fonds, qui est un
