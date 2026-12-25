@@ -6,9 +6,13 @@ import math
 import numpy as np
 import pytest
 
-from vision.datasets.dataset import IGNORE_INDEX, LabelSpace
-from vision.eval import p1
-from vision.eval.metrics import Predictions, rates_at
+pytest.importorskip("torch")
+pytest.importorskip("cv2")
+pytest.importorskip("sklearn")
+
+from vision.datasets.dataset import IGNORE_INDEX, LabelSpace  # noqa: E402
+from vision.eval import p1  # noqa: E402
+from vision.eval.metrics import Predictions, rates_at  # noqa: E402
 
 LABELS = LabelSpace(
     especes=("poivron", "tomate"),
