@@ -461,8 +461,12 @@ def reference_hashes():
 
 
 def count_faces(path: Path) -> int:
+    """Frontal faces found by the Haar detector of OpenCV; -1 when this OpenCV has none
+    (OpenCV 5 dropped it): the visual review then decides alone (docs/24 P3)."""
     import cv2
 
+    if not hasattr(cv2, "CascadeClassifier"):
+        return -1
     det = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
     gray = cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2GRAY)
     return len(det.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(20, 20)))
@@ -539,7 +543,7 @@ def stage_sheets(cols: int = 6, rows: int = 5, tile: int = 240) -> None:
                 im = im.convert("RGB")
                 im.thumbnail((tile - 4, tile - 4))
                 sheet.paste(im, (x + 2, y + 2))
-            faces = int(r["visages"])
+            faces = int(r["visages"]) > 0
             label = r["pageid"] + (" VISAGE?" if faces else "")
             draw.text((x + 4, y + tile), label, fill="red" if faces else "black", font=font)
         sheet.save(out / f"planche_{n:03d}.png")

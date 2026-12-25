@@ -306,7 +306,9 @@ nouveaux runs.
   jeu de détection compris) ou de `data/yolo`.
 - **Contenu, revu à l'œil** sur planches, sans aucun résultat de modèle sous les yeux. Écartés :
   - une personne reconnaissable (visage visible et net, à toute taille) ; un détecteur de
-    visages (Haar d'OpenCV) signale en plus les cas à revoir ;
+    visages (Haar d'OpenCV) signale en plus les cas à revoir. *Écart du 25/12* : l'OpenCV 5
+    du projet n'a plus ce détecteur, et son remplaçant demande un modèle à télécharger ; la
+    revue à l'œil décide donc seule (`visages` vaut -1 dans `controle.csv`) ;
   - une feuille ou une plante en gros plan, net au premier plan, qui occupe plus d'environ 10 %
     du cadre, et toute feuille visiblement malade (taches, jaunissement, moisissure) : une
     feuille collée sur ce fond aurait une étiquette ambiguë ;
