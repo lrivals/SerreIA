@@ -329,7 +329,7 @@ nouveaux runs.
 
 **Collecte faite le 25/12/2026** (`tools/collect_backgrounds.py`, tests
 `tests/test_collect_backgrounds.py`) : **126 fonds** (`serre` 27, `terreau` 59, `bache` 19,
-`banquette` 21 ; CC0 36, CC BY 90), loin des 500 visés. Sur 2 151 fichiers listés, 1 716 sont
+`banquette` 21 ; CC0 39, CC BY 87), loin des 500 visés. Sur 2 151 fichiers listés, 1 716 sont
 écartés pour la licence (surtout CC BY-SA), 46 pour la taille ou le format ; sur les 389
 téléchargés, 5 en noir et blanc, 2 doublons, aucun proche d'une des 97 756 images
 d'évaluation, et 256 écartés à la revue (hors sujet 127, gros plan 50, personne 39,
