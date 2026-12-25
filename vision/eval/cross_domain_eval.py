@@ -4,6 +4,10 @@ The sante threshold is chosen on val_xdomain (specificity >= 0.85, on the probab
 calibrated by runs/<run>/temperature.json when present) and applied to test_xdomain: its
 recall and specificity there are the exit criterion of docs/18 V2.
 
+Protocol P1 (docs/24 §4, vision.eval.p1): thresholds at recall 0.90 and 0.95 chosen on
+val_xdomain, AUROC and specificity with intervals bootstrapped over scenes, classe F1 with the
+species oracle, and the verdict, under `p1` in metrics.json and in summary.md.
+
 Calibration (docs/22 L12): ECE and NLL of the sante and classe heads before and after the
 temperatures, on every split, with a reliability diagram; classe_conf_min is chosen on
 val_xdomain (highest threshold keeping 80 % of the correct classe) and measured on test_xdomain.
@@ -24,6 +28,7 @@ import pandas as pd
 import torch
 from matplotlib.figure import Figure
 
+from vision.datasets.build_index import plantdoc_scene
 from vision.datasets.dataset import IGNORE_INDEX, LabelSpace, load_index, stratified_subset
 from vision.eval.metrics import (
     ANORMAL,
@@ -43,6 +48,7 @@ from vision.eval.metrics import (
     sante_metrics,
     threshold_at_specificity,
 )
+from vision.eval.p1 import p1_markdown, p1_report
 from vision.eval.temperature import CALIBRATED, read_temperatures, softmax
 from vision.train.config import ROOT, resolve
 from vision.train.train_classifier import (
@@ -242,7 +248,7 @@ def run_eval(ckpt_path: Path, device, subset: int = 0, out_dir: Path | None = No
     out_dir = out_dir or REPORTS_DIR / run_name
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    results, all_preds = {}, {}
+    results, all_preds, frames = {}, {}, {}
     for split, df in splits.items():
         if split == "val_xdomain" and df.empty:  # index built before docs/18 V2
             log.warning("pas de val_xdomain dans l'index : seuil sante non choisi")
@@ -251,6 +257,7 @@ def run_eval(ckpt_path: Path, device, subset: int = 0, out_dir: Path | None = No
         if subset:
             df = stratified_subset(df, subset, cfg["seed"])
         log.info("%s : %d images", split, len(df))
+        frames[split] = df
         # Classe metrics on PlantDoc only make sense on the classes it shares with training.
         r, per_source, all_preds[split] = evaluate_split(
             model, labels, cfg, df, device, restrict if split in XDOMAIN_SPLITS else None
@@ -273,12 +280,15 @@ def run_eval(ckpt_path: Path, device, subset: int = 0, out_dir: Path | None = No
     calibration = calibration_report(all_preds, temperatures)
     plot_reliability(calibration, out_dir / "fiabilite.png")
 
-    seuil = conf_min = None
+    seuil = conf_min = p1 = None
     if "val_xdomain" in all_preds:
         val, test = all_preds["val_xdomain"], all_preds["test_xdomain"]
         seuil = sante_threshold(val, test, temperatures["sante"])
         conf_min = classe_confidence(val, test, temperatures["classe"])
         log.info("seuil sante %s ; classe_conf_min %s", seuil, conf_min)
+        scenes = {k: frames[k]["path"].astype(str).map(plantdoc_scene) for k in XDOMAIN_SPLITS}
+        p1 = p1_report(val, test, *scenes.values(), temperatures, labels, restrict)
+        log.info("P1 : %s %s", p1["verdict"], p1["raisons"])
         if not np.isnan(seuil["seuil"]):
             results["test_xdomain"]["all"].update(
                 {
@@ -292,6 +302,7 @@ def run_eval(ckpt_path: Path, device, subset: int = 0, out_dir: Path | None = No
         "seuil_sante": seuil,
         "classe_conf_min": conf_min,
         "calibration": calibration,
+        "p1": p1,
         "config": cfg,
         "taxonomy_version": labels.taxonomy_version,
         "classes_communes_plantdoc": restrict,
@@ -303,7 +314,8 @@ def run_eval(ckpt_path: Path, device, subset: int = 0, out_dir: Path | None = No
         f"Classes `classe` sur test_xdomain : {len(restrict)} classes communes avec PlantDoc.\n"
         + seuil_line(seuil)
         + conf_min_line(conf_min)
-        + calibration_table(calibration),
+        + calibration_table(calibration)
+        + p1_markdown(p1),
         encoding="utf-8",
     )
     log.info("rapport écrit dans %s", out_dir)
