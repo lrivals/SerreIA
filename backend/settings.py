@@ -13,6 +13,9 @@ field, case-insensitive; an empty variable counts as unset):
   same rules as `edge.publisher.credentials`), `SERREIA_MQTT_CA`: CA for TLS;
 - `SERREIA_UI_PASSWORD`, `SERREIA_UPLOAD_TOKEN`, `SERREIA_IMAGES_QUOTA_MO` (5 Go when
   unset, 0: no limit), `SERREIA_IMAGES`, `SERREIA_UI_SECRET`: API (docs/12, docs/18 A2);
+- `SERREIA_PUSH` (on by default, `0` turns it off) and `SERREIA_PUSH_SUJET` (`mailto:` or
+  `https:` contact of the VAPID token): Web Push notifications of the critical alerts
+  (`backend.push`, docs/18 U6), keys in `push_vapid.pem` next to `SERREIA_UI_SECRET`;
 - `SERREIA_AGENT_*`, `SERREIA_USD_EUR`: agent (`backend.agent.config`, `couts`);
 - `SERREIA_LOG_FORMAT`: `texte` (default) or `json`, one object per line (`common.journaux`,
   docs/18 A5). The Pi reads the same variable through `common.journaux`.
@@ -30,7 +33,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import SecretStr, ValidationError
+from pydantic import SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from common.paths import resolve
@@ -39,6 +42,8 @@ DEFAULT_DB = "postgresql+psycopg://serreia:serreia@localhost:5432/serreia"
 COMPOSE_DB_PASSWORD = "serreia"  # POSTGRES_PASSWORD of backend/docker-compose.yml
 MASK = "***"
 ROLES = ("api", "ingestion")  # backend accounts on the broker (backend/mosquitto/acl)
+PUSH_CLE = "push_vapid.pem"  # VAPID keys of the notifications, next to the UI secret
+PUSH_SUJET = "mailto:serreia@localhost"  # contact of the VAPID token (RFC 8292 §2.1)
 
 
 class ReglagesInvalides(ValueError):
@@ -72,6 +77,9 @@ class Reglages(BaseSettings):
     # forwarded_allow_ips: IPs or networks, comma separated): login rate limit and the
     # local access to /metrics then see the real client (docs/18 A2).
     proxies: str = "127.0.0.1"
+    # Web Push notifications of the critical alerts (backend.push, docs/18 U6).
+    push: bool = True
+    push_sujet: str = PUSH_SUJET
 
     agent_model: str = "claude-sonnet-5-5"
     agent_effort: str = "medium"
@@ -119,6 +127,17 @@ class Reglages(BaseSettings):
         if self.images_quota_mo is None:
             return 5 * 1024**3
         return self.images_quota_mo * 1024**2 or None
+
+    @field_validator("push_sujet")
+    @classmethod
+    def _sujet(cls, v: str) -> str:
+        if not re.match(r"^(mailto:[^@\s]+@[^@\s]+|https://\S+)$", v):
+            raise ValueError("mailto:adresse ou https://… attendu")
+        return v
+
+    def push_cle(self) -> Path:
+        """VAPID keys of the notifications: next to the signing secret of the UI."""
+        return self.ui_secret.with_name(PUSH_CLE)
 
     # --- checks and display ---------------------------------------------------------------
 

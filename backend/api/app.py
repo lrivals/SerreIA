@@ -13,6 +13,9 @@ is ever published on `cmd/` from here. `POST /api/config/publier` installs a new
 Health (docs/18 A5, `sante.py`): `GET /api/health` (authenticated like the rest), `GET
 /healthz` (no token, no detail) and `GET /metrics` (Prometheus); every response carries an
 `X-Request-ID`.
+
+Web Push (docs/18 U6, `push.py`): the browsers subscribe here; the ingestion sends the
+critical alerts, the API only the test notification.
 """
 
 import logging
@@ -30,6 +33,8 @@ from common.paths import resolve
 
 from ..config.export import DEFAULT_OUT
 from ..live.bridge import LiveHub, sim_arrete
+from ..push import Pousseur
+from ..settings import PUSH_CLE, PUSH_SUJET
 from . import (
     actions,
     alertes,
@@ -42,6 +47,7 @@ from . import (
     mesures,
     pesees,
     plantes,
+    push,
     recoltes,
     regles,
     sante,
@@ -75,6 +81,9 @@ class Settings:
     config_install: Path | None = None  # local controller: serre.yaml replaced atomically
     config_rsync: str | None = None  # Pi: rsync destination of serre.yaml
     frontend: Path | None = FRONTEND
+    push: bool = True  # SERREIA_PUSH: Web Push notifications of the critical alerts (U6)
+    push_sujet: str = PUSH_SUJET  # SERREIA_PUSH_SUJET: contact of the VAPID token
+    push_cle: Path | None = None  # VAPID keys; None: `push_vapid.pem` next to `secret`
 
 
 def create_app(
@@ -99,6 +108,10 @@ def create_app(
     app.state.auth = auth.Auth(settings.password, settings.secret, settings.upload_token)
     if settings.password and not settings.upload_token:
         log.warning("SERREIA_UPLOAD_TOKEN absent : POST /api/images demande un jeton de session")
+    app.state.push = None  # GET /api/push/cle and POST /api/push/test; keys read at first use
+    if settings.push:
+        cle = settings.push_cle or settings.secret.with_name(PUSH_CLE)
+        app.state.push = Pousseur(sessions, cle, settings.push_sujet, clock=app.state.clock)
     app.state.live = None
     app.state.sim = sim
     app.state.ingestor = getattr(sim, "ingestor", None)  # same process: counters read directly
@@ -114,8 +127,8 @@ def create_app(
 
     api = APIRouter(prefix="/api", dependencies=[Depends(auth.check)])
     for module in (auth, serres, plantes, equipements, config_routes, mesures, consommation,
-                   recoltes, humectation, pesees, alertes, decisions, actions, agent_routes, sante,
-                   regles):  # fmt: skip
+                   recoltes, humectation, pesees, alertes, push, decisions, actions, agent_routes,
+                   sante, regles):  # fmt: skip
         api.include_router(module.router)
     app.include_router(api)
     app.include_router(live.router)

@@ -149,7 +149,8 @@ def settings_of(reg, args) -> Settings:
     return Settings(password=secret_value(reg.ui_password), secret=reg.ui_secret,
                     upload_token=secret_value(reg.upload_token), images=args.images or reg.images,
                     images_quota=reg.images_quota(), config_install=args.install,
-                    config_rsync=args.rsync)  # fmt: skip
+                    config_rsync=args.rsync, push=reg.push, push_sujet=reg.push_sujet,
+                    push_cle=reg.push_cle())  # fmt: skip
 
 
 def fatal_on_stop(runner, kill=None) -> None:

@@ -546,3 +546,26 @@ class AgentProposition(Base):
     appliquee: Mapped[datetime | None] = mapped_column(Ts)
     fin: Mapped[datetime | None] = mapped_column(Ts)  # temporary change: restored at `fin`
     restauree: Mapped[datetime | None] = mapped_column(Ts)
+
+
+# --- notifications (docs/18 U6) ----------------------------------------------------------
+
+
+class AbonnementPush(Base):
+    """A browser subscribed to the Web Push notifications of the critical alerts
+    (`backend/push.py`): its `PushSubscription` (endpoint of the push service, public key
+    `p256dh` and secret `auth`, base64url). `echecs`: consecutive failures of sending, reset at
+    a success; a 404 or 410 of the push service deletes the row."""
+
+    __tablename__ = "push_abonnement"
+    __table_args__ = (Index("uq_push_abonnement_endpoint", "endpoint", unique=True),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    endpoint: Mapped[str] = mapped_column(String(1024))
+    p256dh: Mapped[str] = mapped_column(String(128))
+    auth: Mapped[str] = mapped_column(String(64))
+    utilisateur: Mapped[str | None] = mapped_column(String(64))
+    creation: Mapped[datetime] = mapped_column(Ts)
+    dernier_succes: Mapped[datetime | None] = mapped_column(Ts)
+    echecs: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    derniere_erreur: Mapped[str | None] = mapped_column(String(200))

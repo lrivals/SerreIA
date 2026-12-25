@@ -106,6 +106,9 @@ test("shows the server, the controller, the ingestion, the agent and the nodes",
   expect(within(n1).getByText("12 s")).toBeInTheDocument();
   const n4 = rows.find((r) => within(r).queryByText("esp32-04"))!;
   expect(within(n4).getByText("hors ligne")).toBeInTheDocument();
+  // Notifications of the critical alerts (docs/18 U6): jsdom has no service worker.
+  expect(screen.getByText("Notifications des alertes critiques")).toBeInTheDocument();
+  expect(await screen.findByText("non pris en charge")).toBeInTheDocument();
 });
 
 test("a database down (503) still shows the report and its problems", async () => {

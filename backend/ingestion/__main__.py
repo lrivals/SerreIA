@@ -10,7 +10,9 @@ the current and previous days is recomputed every hour (of simulated time with -
 On a broker, the counters (received, rejected, written, lost, queue) are published every
 `SANTE_S` on `serre/backend-ingestion/sante`, retained: the API shows them (docs/18 A5).
 The controller is watched too: an alert when it has been gone or silent for 2 min
-(veille.py, C2).
+(veille.py, C2). Every new `critique` alert written (sent by the controller, the vision or the
+watch) is notified to the browsers subscribed to Web Push (`backend.push`, docs/18 U6), from a
+thread of its own; `SERREIA_PUSH=0` turns it off. Not with `--sim`.
 Settings come from `backend.settings` (docs/18 A4), logged once with the secrets masked;
 with `SERREIA_ENV=prod`, no start on the compose database or (broker) without MQTT account.
 """
@@ -30,6 +32,7 @@ from sqlalchemy import select
 from common import journaux
 from common.mqtt import Sante, sante_topic
 
+from .. import push
 from ..consumption import compute_day
 from ..db.models import Serre
 from ..db.seed import seed
@@ -116,7 +119,10 @@ def run_broker(args, sessions) -> None:
     from edge.publisher import MqttPublisher
 
     reg = reglages()
-    ingestor = Ingestor(sessions)
+    pousseur = push.depuis_reglages(reg, sessions)
+    ingestor = Ingestor(sessions, nouvelles_critiques=pousseur.alertes if pousseur else None)
+    if pousseur is not None:
+        pousseur.start()
     ingestor.start()
     client = MqttPublisher(NODE, args.host or reg.mqtt_host, args.port or reg.mqtt_port,
                            role="ingestion", env=reg.mqtt_env("ingestion"))  # fmt: skip
@@ -143,6 +149,8 @@ def run_broker(args, sessions) -> None:
     finally:
         client.close()
         ingestor.close()
+        if pousseur is not None:
+            pousseur.close()
         log.info(
             "%d messages ingérés, %d rejetés, %d lignes perdues",
             ingestor.recus,

@@ -12,6 +12,11 @@ buffers, and a slow or unreachable database no longer blocks the reception. With
 (simulator, tests) the writing stays in the callback, in order. While the database is
 unreachable at most `MAX_PENDING` rows are kept: the oldest measurements go first, never a
 decision, a command or an alert; the loss is counted (`perdus`) and gives an alert.
+
+`nouvelles_critiques` (the Web Push notifications, `backend.push`, docs/18 U6) is called after
+each successful write with the `critique` alerts that were not in the database yet: an alert
+delivered again (QoS 1, retained message, same hashed id) is not given twice. It must not
+block: the `Pousseur` only puts them in its queue; an exception there is logged, never raised.
 """
 
 import hashlib
@@ -93,8 +98,10 @@ class Ingestor:
         batch_size: int = 500,
         flush_s: float = 1.0,
         clock: Callable[[], datetime] | None = None,
+        nouvelles_critiques: Callable[[list[dict]], None] | None = None,
     ):
         self.sessions, self.batch_size, self.flush_s = sessions, batch_size, flush_s
+        self.nouvelles_critiques = nouvelles_critiques
         self.clock = clock or (lambda: datetime.now(UTC))  # reception time (status)
         self.lock = threading.RLock()  # the buffers
         self.write_lock = threading.RLock()  # one write at a time
@@ -297,7 +304,7 @@ class Ingestor:
                 return
             try:
                 with self.sessions.begin() as s:
-                    self._write(s, batch)
+                    nouvelles = self._write(s, batch)
             except Exception as e:
                 with self.lock:  # back in front of what arrived meanwhile
                     batch.extend(self.batch)
@@ -311,6 +318,11 @@ class Ingestor:
             with self.lock:
                 self.ecrits += len(batch)
                 self.capteurs |= set(batch.new_capteurs)
+        if nouvelles:
+            try:
+                self.nouvelles_critiques(nouvelles)
+            except Exception:  # the notifications never stop the ingestion
+                log.exception("notification des alertes critiques")
 
     def _trim(self) -> None:
         """Buffer full: drop the oldest measurements, then the other series."""
@@ -336,7 +348,20 @@ class Ingestor:
             self._alert(zone or "z1", a)
         self.perdus += lost
 
-    def _write(self, s: Session, batch: Batch) -> None:
+    def _new_critical(self, s: Session, batch: Batch) -> list[dict]:
+        """The critical alerts of `batch` not in the database yet (before their insert)."""
+        rows = batch.rows.get(m.Alerte.__table__)
+        if self.nouvelles_critiques is None or not rows:
+            return []
+        critiques = {r["id"]: r for r in rows if r["niveau"] == "critique"}
+        if not critiques:
+            return []
+        known = set(s.scalars(select(m.Alerte.id).where(m.Alerte.id.in_(list(critiques)))))
+        return [r for i, r in critiques.items() if i not in known]
+
+    def _write(self, s: Session, batch: Batch) -> list[dict]:
+        """Write `batch`; the new critical alerts (`nouvelles_critiques`)."""
+        nouvelles = self._new_critical(s, batch)
         if batch.new_capteurs:
             caps = list(batch.new_capteurs.values())
             s.execute(insert(s, m.Capteur.__table__).on_conflict_do_nothing(), caps)
@@ -371,6 +396,7 @@ class Ingestor:
             traceability.sync_actions(s, traced)
         traceability.reconcile(s, self.clock())
         consignes.restore_expired(s, self.clock())  # temporary setpoints of the agent
+        return nouvelles
 
     def close(self) -> None:
         if self._thread is not None:

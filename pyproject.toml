@@ -70,6 +70,7 @@ backend = [  # server (docs/09, 11, 12): database, MQTT ingestion, API, agent
     "websockets",  # WS /ws/live (docs/12)
     "anthropic>=1.15",
     "pydantic-settings>=2.3",  # backend/settings.py (docs/18 A4)
+    "cryptography>=42",  # Web Push: VAPID keys and aes128gcm (backend/push.py, docs/18 U6)
 ]
 
 [dependency-groups]

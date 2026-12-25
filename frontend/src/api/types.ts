@@ -97,3 +97,8 @@ export type ContentBlock =
   | { type: "tool_result"; tool_use_id: string; content: string; is_error?: boolean }
   | { type: "thinking"; thinking: string }
   | { type: string; [k: string]: unknown };
+
+// Web Push notifications of the critical alerts (push.py, docs/18 U6)
+export type ClePush = Schemas["ClePush"];
+export type AbonnementPush = Schemas["AbonnementPush"];
+export type EssaiPush = Schemas["EssaiPush"];

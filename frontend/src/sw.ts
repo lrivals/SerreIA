@@ -5,7 +5,9 @@
 // - navigations served by index.html outside the API, the WebSocket and the documentation;
 // - GET `/api/…` NetworkFirst: the network answers, the last stored answer otherwise (marked
 //   `X-SerreIA-Cache`); only 200 JSON answers are stored, never the session nor the captures.
-// No push notification: Web Push needs VAPID keys and a server side (limit of U6).
+// - Web Push of the critical alerts: `push` shows the notification of the payload of the
+//   server (`backend/push.py`), a click focuses an open window or opens its page
+//   (`pwa/notifications.ts`, tested by Vitest).
 import { clientsClaim } from "workbox-core";
 import { ExpirationPlugin } from "workbox-expiration";
 import {
@@ -25,6 +27,7 @@ import {
   NAVIGATION_EXCLUE,
   reponseACacher,
 } from "./pwa/regles";
+import { fenetreACibler, lireNotification, urlCible } from "./pwa/notifications";
 
 declare let self: ServiceWorkerGlobalScope;
 
@@ -81,3 +84,35 @@ registerRoute(
     plugins: [new ExpirationPlugin({ maxEntries: 60, purgeOnQuotaError: true })],
   }),
 );
+
+// Notification of a critical alert (docs/18 U6). Every push shows one (`userVisibleOnly`).
+self.addEventListener("push", (event) => {
+  let charge: string | null = null;
+  try {
+    charge = event.data?.text() ?? null;
+  } catch {
+    /* unreadable payload: the default text */
+  }
+  const { titre, options } = lireNotification(charge);
+  event.waitUntil(self.registration.showNotification(titre, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const cible = urlCible(event.notification.data, self.location.origin);
+  event.waitUntil(
+    (async () => {
+      const fenetres = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const i = fenetreACibler(
+        fenetres.map((f) => f.url),
+        cible,
+      );
+      if (i === undefined) {
+        await self.clients.openWindow(cible);
+        return;
+      }
+      const fenetre = await fenetres[i].focus();
+      if (fenetre.url !== cible) await fenetre.navigate(cible).catch(() => undefined);
+    })(),
+  );
+});

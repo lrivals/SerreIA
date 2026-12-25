@@ -1,7 +1,8 @@
 // System screen (docs/18 U9): `GET /api/health` (A5) refreshed every 10 s. The server
 // (database, broker, simulation), the controller and the ingestion with their counters,
 // the budgets of the agent (tokens, euros: docs/18 G3) and the answers to its proposals
-// (docs/11 §6), then the nodes with the age of their last message.
+// (docs/11 §6), then the nodes with the age of their last message, and the notifications of
+// the critical alerts in this browser (docs/18 U6).
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useBilanAgent, useHealth } from "@/api/hooks";
@@ -11,6 +12,7 @@ import { Badge, type Tone } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Table, Td, Th } from "@/components/ui/table";
 import { fmtDateTime, fmtDuration, fmtNum } from "@/lib/format";
+import { Notifications } from "@/pwa/Notifications";
 
 /** Age of a message: "< 1 s", "12 s", "3 min", "2 h"; "—" when never received. */
 export function fmtAge(s?: number | null): string {
@@ -336,6 +338,7 @@ export function Systeme() {
         <Agent a={h.agent} base={h.base.ok} />
       </div>
       <Noeuds noeuds={h.noeuds} />
+      <Notifications />
     </div>
   );
 }
