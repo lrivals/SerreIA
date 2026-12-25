@@ -4,7 +4,7 @@ python -I tools/collect_backgrounds.py <stage> [options]
 
 Stages, run in this order; each one reads and writes files in data/backgrounds_candidats/
 and can be run again after an interruption (the PC may be on battery):
-  search    fixed queries -> candidats.jsonl ; licence, format and size read in the metadata
+  search    fixed categories -> candidats.jsonl ; licence, format and size read in the metadata
   download  thumbnails in the order of the quotas -> <cat>/commons_<pageid>.jpg, technical
             checks and hashes -> telecharges.jsonl (--per-cat: how many to have per category)
   check     duplicates, closeness to an evaluation image, faces -> controle.csv
@@ -49,43 +49,49 @@ USER_AGENT = "bg-image-collector/0.1 (CC0/CC-BY image set builder; python-urllib
 MIN_INTERVAL_S = 7.0
 THUMB_WIDTH = 1280
 PAGE_SIZE = 50
-MAX_RESULTS = 200  # per query
+MAX_RESULTS = 200  # per category
 
-# Frozen queries (docs/24 P3), in this order: a file found twice counts in the first category.
+# Frozen Commons categories (docs/24 P3), in this order: files listed directly in each one (no
+# subcategory walk), MAX_RESULTS at most, in the category's own order; a file listed twice
+# counts in the first category. The full-text search was refused to anonymous clients on
+# 25/12/2026 (cirrussearch-too-busy-error), hence the category listing, decided before any
+# download.
 QUERIES: dict[str, list[str]] = {
     "serre": [
-        '"greenhouse interior"',
-        '"inside greenhouse"',
-        "polytunnel",
-        "glasshouse interior",
-        "hydroponic greenhouse",
-        "incategory:Hydroponics",
-        "incategory:Polytunnels",
-        "greenhouse cultivation",
+        "Indoor views of greenhouses",
+        "Polytunnels",
+        "Polytunnels in Germany",
+        "Polytunnels in the United Kingdom",
+        "Strawberry polytunnels",
+        "Hydroponics",
+        "Hydroponics in France",
+        "Greenhouse heating",
+        "Greenhouse horticulture",
     ],
     "terreau": [
-        '"potting soil"',
-        "incategory:Compost",
-        "incategory:Peat",
-        '"garden soil"',
-        "soil surface",
-        "compost heap",
+        "Compost",
+        "Compost piles",
+        "Peat",
+        "Humus",
+        "Soil samples",
+        "Vermicomposting",
     ],
     "bache": [
-        'incategory:"Plastic mulch"',
-        '"plastic mulch"',
-        "tarpaulin",
-        '"landscape fabric"',
-        '"plastic sheeting"',
-        "mulch film",
+        "Plastic mulch",
+        "Tarpaulins",
+        "Blue tarpaulins",
+        "Sheet mulching",
+        "Canvas mulching",
+        "Horticultural fleece",
+        "Mulch",
+        "Bark chips",
     ],
     "banquette": [
-        '"greenhouse bench"',
-        '"seed tray"',
-        '"empty flower pots"',
-        '"plant pots"',
-        "nursery pots",
-        '"greenhouse floor"',
+        "Groups of flowerpots",
+        "Seed pots",
+        "Plant nurseries",
+        "Retail plant nurseries",
+        "Garden centres",
     ],
 }
 QUOTAS = {"serre": 200, "terreau": 120, "bache": 90, "banquette": 90}
@@ -269,22 +275,25 @@ def api_json(client: Client, url: str, tries: int = 8, pause: float = 60.0) -> d
     raise RuntimeError("unreachable")
 
 
-def search_params(query: str, offset: int) -> dict[str, str]:
-    return {
+def list_params(category: str, cont: str | None) -> dict[str, str]:
+    """Files of one Commons category with their image info, 50 per request."""
+    p = {
         "action": "query",
         "format": "json",
         "formatversion": "2",
         "maxlag": "5",
-        "generator": "search",
-        "gsrsearch": f"{query} filetype:bitmap",
-        "gsrnamespace": "6",
-        "gsrlimit": str(PAGE_SIZE),
-        "gsroffset": str(offset),
+        "generator": "categorymembers",
+        "gcmtitle": f"Category:{category}",
+        "gcmtype": "file",
+        "gcmlimit": str(PAGE_SIZE),
         "prop": "imageinfo",
         "iiprop": "url|size|mime|extmetadata|sha1",
         "iiurlwidth": str(THUMB_WIDTH),
         "iiextmetadatafilter": "License|LicenseShortName|LicenseUrl|Artist",
     }
+    if cont:
+        p["gcmcontinue"] = cont
+    return p
 
 
 def record_of(page: dict, cat: str, query: str) -> dict | None:
@@ -334,14 +343,15 @@ def stage_search(client: Client) -> None:
         for q in queries:
             if (cat, q) in done:
                 continue
-            n_new = 0
-            offset = 0
+            n_new, n_seen, cont = 0, 0, None
             batch: list[dict] = []
-            while offset < MAX_RESULTS:
-                url = f"{API}?{urllib.parse.urlencode(search_params(q, offset))}"
+            while n_seen < MAX_RESULTS:
+                url = f"{API}?{urllib.parse.urlencode(list_params(q, cont))}"
                 data = api_json(client, url)
-                pages = sorted(data.get("query", {}).get("pages", []), key=lambda p: p["index"])
-                for p in pages:
+                # formatversion 2 keeps no order: the pageid gives a stable one.
+                pages = sorted(data.get("query", {}).get("pages", []), key=lambda p: p["pageid"])
+                for p in pages[: MAX_RESULTS - n_seen]:
+                    n_seen += 1
                     rec = record_of(p, cat, q)
                     if rec is None or rec["pageid"] in seen:
                         continue
@@ -351,10 +361,9 @@ def stage_search(client: Client) -> None:
                     )
                     batch.append(rec)
                     n_new += 1
-                nxt = data.get("continue", {}).get("gsroffset")
-                if nxt is None:
+                cont = data.get("continue", {}).get("gcmcontinue")
+                if cont is None:
                     break
-                offset = int(nxt)
             # One query is written at once: an interrupted query is simply run again.
             # (api_json raises on an API error, so a query is never marked done by mistake.)
             with out.open("a", encoding="utf-8") as f:

@@ -139,3 +139,31 @@ def _rgb(size):
     import numpy as np
 
     return np.full((size, size, 3), 100, np.uint8)
+
+
+def test_background_params_name_the_set(tmp_path):
+    """Count and manifest hash of the backgrounds logged by a run (docs/24 P3)."""
+    import hashlib
+
+    from PIL import Image
+
+    from vision.train.train_classifier import background_params, make_bg_paster
+
+    cfg = apply_overrides(
+        load_config(CONFIGS / "clf_effnet_b0.yaml"), [f"augment.background.dir={tmp_path}"]
+    )
+    assert background_params(cfg, make_bg_paster(cfg, NO_MASKS)) == {
+        "background_effective": False,
+        "background_n": 0,
+        "background_manifest_sha256": "",
+    }
+    (tmp_path / "serre").mkdir()
+    for i in range(3):
+        Image.new("RGB", (32, 32), (i, 90, 40)).save(tmp_path / "serre" / f"{i}.jpg")
+    paster = make_bg_paster(cfg, NO_MASKS)
+    assert background_params(cfg, paster)["background_manifest_sha256"] == ""
+    (tmp_path / "manifest.csv").write_text("fichier,sha256\n", encoding="utf-8")
+    params = background_params(cfg, paster)
+    assert params["background_effective"] and params["background_n"] == 3
+    expected = hashlib.sha256(b"fichier,sha256\n").hexdigest()
+    assert params["background_manifest_sha256"] == expected

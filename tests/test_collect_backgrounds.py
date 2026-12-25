@@ -133,11 +133,12 @@ def test_record_of_reads_commons_metadata():
     assert cb.record_of(_page(8, lic="cc-by-sa-4.0"), "serre", "q")["licence"] is None
 
 
-def test_search_params_stay_on_files_and_bitmaps():
-    p = cb.search_params('"greenhouse interior"', 50)
-    assert p["gsrnamespace"] == "6"
-    assert p["gsrsearch"].endswith("filetype:bitmap")
-    assert p["gsroffset"] == "50"
+def test_list_params_list_files_of_one_category():
+    p = cb.list_params("Polytunnels", None)
+    assert p["gcmtitle"] == "Category:Polytunnels"
+    assert p["gcmtype"] == "file"
+    assert "gcmcontinue" not in p
+    assert cb.list_params("Polytunnels", "file|abc")["gcmcontinue"] == "file|abc"
     assert int(p["iiurlwidth"]) == cb.THUMB_WIDTH
 
 

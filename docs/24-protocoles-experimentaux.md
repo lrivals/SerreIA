@@ -278,17 +278,20 @@ exécution.
 Décision 1, option a. Ces règles sont écrites avant de télécharger la première image et ne
 changent plus pour P3. Tout changement crée un nouveau jeu, avec un nouveau manifeste et de
 nouveaux runs.
-- **Source unique** : Wikimedia Commons, par l'API publique (`api.php`, recherche plein texte
-  dans l'espace des fichiers), sans compte ni clé. Le client s'annonce sous un nom générique et
-  reste sous la limite d'un client non identifié (10 requêtes par minute) : une requête toutes
-  les 7 s, une seule à la fois, `Retry-After` respecté sur un 429. On télécharge la vignette de
-  1 280 px, pas l'original.
-- **Requêtes figées**, par catégorie de fond (liste exacte dans `tools/collect_backgrounds.py`,
-  200 résultats au plus par requête, un fichier trouvé par plusieurs requêtes compte dans la
-  catégorie de la première) :
-  `serre` (intérieurs de serre et de tunnel, hydroponie), `terreau` (terreau, compost, tourbe,
-  sol nu), `bache` (paillage plastique, bâches, toiles de sol), `banquette` (banquettes, pots et
-  plateaux de semis vides, allées).
+- **Source unique** : Wikimedia Commons, par l'API publique (`api.php`), sans compte ni clé. Le
+  client s'annonce sous un nom générique et reste sous la limite d'un client non identifié
+  (10 requêtes par minute) : une requête toutes les 7 s, une seule à la fois, `Retry-After`
+  respecté sur un 429. On télécharge la vignette de 1 280 px, pas l'original.
+- **Catégories figées** de Commons, par catégorie de fond (liste exacte dans
+  `tools/collect_backgrounds.py`) : les fichiers rangés directement dans chacune, sans
+  descendre dans les sous-catégories, 200 au plus par catégorie ; un fichier listé deux fois
+  compte dans la première. `serre` (vues intérieures de serres, tunnels, hydroponie, chauffage
+  de serre), `terreau` (compost, tas de compost, tourbe, humus, échantillons de sol,
+  lombricompost), `bache` (paillage plastique, bâches, paillage en feuilles ou en toile, voile
+  d'hivernage, paillis, écorces), `banquette` (groupes de pots, godets, pépinières,
+  jardineries). *Écart du 25/12, avant tout téléchargement* : la recherche plein texte prévue
+  d'abord a été refusée aux clients anonymes toute la soirée (`cirrussearch-too-busy-error`) ;
+  la liste des catégories ne passe pas par ce moteur.
 - **Licence** : `CC0` ou `CC BY` (toutes versions), lue dans les métadonnées de Commons
   (`License`). Tout le reste est écarté : BY-SA, NC, ND, domaine public sans CC0, GFDL,
   licence absente.
