@@ -436,12 +436,28 @@ exécution.
   scènes des deux jeux et choisit à nouveau le seuil ; AUROC sur la marge des logits ; ECE et
   NLL avant et après température ; F1 `classe` micro et macro (classes d'au moins 20 crops),
   avec et sans espèce oracle (logits des classes des autres espèces masqués) ; verdict
-  automatique. Testé sur logits synthétiques (`tests/test_p1.py`). Reste la mesure, qui attend
-  le checkpoint `1e8dfc9c` (L1) : `python -m vision.eval.cross_domain_eval --run 1e8dfc9c`
-  en file de calcul, 4 threads.
+  automatique. Testé sur logits synthétiques (`tests/test_p1.py`).
+- **L1 fait** (25/12/2026, décision 4) : `runs/1e8dfc9c…/` (`best.pt`, `last.pt`,
+  `model.onnx`) et `runs/a604f044…/best.pt` copiés du Drive, rien n'y est modifié.
+  `data/yolo` reconstruit sur le PC (`build_yolo_dataset`, graine 42, 40 images PlantVillage
+  par classe) : 235 scènes PlantDoc TRAIN en `val`. L'index est reconstruit à partir de ces
+  scènes : `val_xdomain` compte 755 crops (386 anormaux, 369 sains), et `test_xdomain` passe de
+  8 704 à 7 949 crops. Les splits PlantVillage et CCMT sont identiques à ceux de l'index
+  d'octobre (0 changement sur 79 431 images) : aucune fuite vers le train de `1e8dfc9c`.
+  L'ancien index est gardé dans `data/index.2026-10-12.parquet`. L'index reconstruit n'est
+  pas repoussé sur le Drive. Températures ajustées sur les 764 boîtes de vérité de
+  PlantDoc val (`runs/1e8dfc9c…/temperature.json`) : `sante` 1,412 (ECE 0,078 → 0,033),
+  `classe` 1,608.
+- **L2, mesure** : tâche de calcul `3a36` (`cross_domain_eval --run 1e8dfc9c… --device cpu`),
+  résultat dans `reports/1e8dfc9c…/summary.md`, section « Protocole P1 ».
+- **L3, code fait** (25/12/2026) : `vision/eval/p2.py` (`python -m vision.eval.p2`), dans
+  l'ordre fixé par P2 et par le notebook 05 : règle choisie sur PlantDoc val, avec et sans
+  filtre de crops ; TEST n'est ouvert que si une variante atteint les deux cibles sur val ;
+  le filtre n'est retenu que s'il élève le rappel val et écarte au plus 20 % des crops ;
+  puis mesure unique sur TEST avec IC, boîtes de vérité et mAP PlantDoc seule
+  (`tests/test_p2.py`). Mesure : tâche `b4e8`, rapport `reports/1e8dfc9c…/p2.md`.
 
-L1 à L3 attendent
-l'accord pour rapatrier les deux modèles du Drive (le code de L2 est prêt). L6 attend la collecte des fonds, qui est un
+L1 est fait, L2 et L3 sont en file de calcul (25/12/2026). L6 attend la collecte des fonds, qui est un
 téléchargement, puis le démarrage de Colab par le mainteneur. L7 attend la clé API.
 
 Ordre conseillé : L0 et L1 en parallèle, puis L2 → L3, et en parallèle L4 et L5. L6 dès que les
@@ -473,5 +489,5 @@ existe.
    téléchargements de données sont suspendus.
 2. Runs de P3 : **option b**, Colab A100, démarré par le mainteneur.
 3. Clé API : **plus tard**. L7 reste en attente.
-4. Rapatrier du Drive les modèles `1e8dfc9c` et `a604f044` (L1) : **pas encore**. L2 et L3
-   attendent avec lui.
+4. Rapatrier du Drive les modèles `1e8dfc9c` et `a604f044` (L1) : **oui**, décidé le
+   25/12/2026 (copie vers le PC, le Drive n'est pas modifié). L1 fait, L2 puis L3 lancés.
