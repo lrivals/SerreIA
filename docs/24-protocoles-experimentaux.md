@@ -425,6 +425,52 @@ exécution.
 - **Risques** : le jeu de questions a été écrit par le projet lui-même. Il faut donc des questions
   sourcées de l'extérieur (L16 de [22](22-idees-litterature.md)).
 
+### P7 — `classe_conf_min` choisi pour la précision des actions (CPU, après P1)
+Fixé le 25/12/2026, avant la mesure.
+- **Question** : quel `classe_conf_min` (`edge/controller/regles.yaml`, 0,6 provisoire) rend
+  assez sûres les règles « classification → action » de `vision_rules.py` ? Faut-il y écrire
+  le 0,173 de P1 ?
+- **Pourquoi P1 ne suffit pas** : 0,173 est le seuil le plus haut qui garde 80 % des classes
+  justes, une règle de couverture. Sur `test_xdomain`, seules 31 % des classes gardées sont
+  justes. Or une classe fausse déclenche une action fausse : brumisation, HR abaissée, plante
+  isolée.
+- **Hypothèse** : un seuil plus haut atteint une précision de 0,80 en gardant au moins 10 % des
+  feuilles malades.
+- **Ce qui est compté** (`vision/eval/p7.py`) : un crop est **actionnable** au seuil s, comme sur
+  le contrôleur, si :
+  - la confiance `classe`, calibrée par la température `classe` (1,608), vaut au moins s ;
+  - l'espèce prédite est la vraie, c'est-à-dire l'espèce déclarée (sinon le contrôleur ne lève
+    qu'une alerte « incohérence espèce ») ;
+  - la classe prédite n'est pas `sain`.
+
+  On ne compte que les crops dont la classe est commune avec l'entraînement.
+- **Métriques** :
+  - précision, la part des crops actionnables dont la classe est juste ;
+  - couverture, la part des crops malades actionnables avec la bonne classe ;
+  - fausses actions sur les crops sains ;
+  - nombre de crops gardés.
+- **Jeux** : seuil choisi sur `val_xdomain`. C'est le seuil le plus bas dont la précision vaut au
+  moins 0,80 sur au moins 20 crops actionnables, soit la plus grande couverture sous cette
+  contrainte. Il est mesuré une seule fois sur `test_xdomain`. 0,173 (P1) et 0,6 (valeur
+  actuelle) sont mesurés aussi, à titre de référence : ils ne choisissent rien.
+- **Succès, fixé avant la mesure** : sur `test_xdomain`, la précision au seuil choisi n'est pas
+  significativement sous 0,80 (borne haute de son IC ≥ 0,80), et la couverture vaut au moins
+  0,10. Le seuil choisi remplace alors 0,6 dans `regles.yaml`.
+- **Échec** : aucun seuil n'atteint 0,80 sur `val_xdomain`, ou un critère de test manque. Alors
+  0,173 **n'est pas écrit** et `classe_conf_min` reste à 0,6, la valeur prudente qui agit
+  moins. Les règles par classe attendent les images de serre ; les alertes par `sante`
+  ([P1](#p1--seuil-et-calibration-hors-domaine-du-classifieur-retenu-cpu)) ne dépendent pas de
+  ce seuil.
+- **Graines** : un seul modèle, IC par bootstrap sur 1 000 tirages par scène. Chaque tirage
+  reprend les deux jeux et choisit à nouveau le seuil.
+- **Coût** : inférence de B0 sur environ 8 700 crops sur CPU, 5 minutes estimées, en file de
+  calcul (4 threads).
+- **Limites** :
+  - on note une capture seule. Le contrôleur demande en plus 3 captures consécutives de même
+    classe, ce que PlantDoc ne mesure pas (une photo par scène). La précision mesurée est donc
+    une borne basse, si les erreurs ne se répètent pas d'une capture à l'autre ;
+  - le web de PlantDoc n'est pas la serre (voir P1).
+
 ---
 
 ## 5. Plan d'implémentation
