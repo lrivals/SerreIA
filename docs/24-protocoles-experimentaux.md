@@ -327,6 +327,18 @@ nouveaux runs.
   `data/backgrounds/` ; `data/backgrounds/LICENCES.md` part avec l'archive. Le run enregistre le
   nombre de fonds et l'empreinte du manifeste dans MLflow.
 
+**Collecte faite le 25/12/2026** (`tools/collect_backgrounds.py`, tests
+`tests/test_collect_backgrounds.py`) : **126 fonds** (`serre` 27, `terreau` 59, `bache` 19,
+`banquette` 21 ; CC0 36, CC BY 90), loin des 500 visés. Sur 2 151 fichiers listés, 1 716 sont
+écartés pour la licence (surtout CC BY-SA), 46 pour la taille ou le format ; sur les 389
+téléchargés, 5 en noir et blanc, 2 doublons, aucun proche d'une des 97 756 images
+d'évaluation, et 256 écartés à la revue (hors sujet 127, gros plan 50, personne 39,
+filigrane 37, malade 3). Seul `terreau` atteint son quota ; les autres restent incomplets, comme
+le veut la règle. Essai court sur CPU (config C, 1 époque, 2 lots) : `background_effective`
+vrai, `background_n` 126, empreinte du manifeste `00a37c09…` enregistrées dans MLflow.
+Les 12 runs se lancent avec le notebook `09_p3_fonds` (Colab) : il vérifie les fonds contre
+le manifeste, la présence de `val_xdomain` dans l'index et le chargement des fonds à chaque run.
+
 ### P4 — Banc de prévision sans fuite : GRU, LightGBM ou persistance (CPU, simulateur)
 - **Question** : le protocole de prévision donne-t-il des écarts qui tiennent quand on change de
   graine, une fois les fuites corrigées ? Et la GRU bat-elle LightGBM sur le simulateur ?
@@ -619,6 +631,10 @@ Fixé le 25/12/2026, avant la mesure.
   puis mesure unique sur TEST avec IC, boîtes de vérité et mAP PlantDoc seule
   (`tests/test_p2.py`). **L3 fait** : tâche `75dd`. **ÉCHEC** : faux positifs 0,200 sur TEST,
   au-dessus de 0,15 (voir P2). Le bloc `decision:` n'est donc pas reporté.
+
+- **L6, fonds faits** (25/12/2026) : 126 fonds, manifeste versionné, notebook 09 prêt ;
+  restent l'archive `backgrounds` et l'index reconstruit sur le Drive, puis les 12 runs sur
+  Colab.
 
 - **L8 fait** (25/12/2026) : `vision/eval/p7.py` (`python -m vision.eval.p7 --run …`,
   `tests/test_p7.py`), tâche `cd08`. **ÉCHEC** : `classe_conf_min` reste à 0,6 (voir P7).
