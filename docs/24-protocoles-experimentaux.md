@@ -63,6 +63,8 @@ capteurs avec des chiffres.
   0,767 ; ECE 0,073 après température.
 - P2 : **ÉCHEC**, faux positifs image 0,200 sur PlantDoc TEST avec la règle `pondere` ≥ 0,74,
   rappel 0,952.
+- P7 : **ÉCHEC**, aucun `classe_conf_min` n'atteint une précision de 0,80 sur les actions ; à
+  0,173, précision 0,476 sur `test_xdomain`. `classe_conf_min` reste à 0,6.
 
 ### Outillé mais pas lancé
 - Calibration par tête, seuil `sante` choisi sur `val_xdomain`, ECE et NLL avant et après
@@ -184,8 +186,8 @@ exécution.
   après coup : la suite passe par P3 (fonds) et les données. Annexe : F1 `classe` micro 0,262,
   macro 0,273 (27 classes) ; avec l'espèce oracle 0,633 et 0,582, donc plus de la moitié des
   erreurs de `classe` viennent de l'espèce. `classe_conf_min` choisi sur `val_xdomain` :
-  0,173 (exactitude 0,310 sur les 70 % de crops gardés), à reporter dans `regles.yaml` par le
-  mainteneur. Rapport : `reports/1e8dfc9c…/summary.md`.
+  0,173 (exactitude 0,310 sur les 70 % de crops gardés). Ce choix est une règle de couverture :
+  P7 décide s'il va dans `regles.yaml`. Rapport : `reports/1e8dfc9c…/summary.md`.
 
 ### P2 — Règle de décision par image des deux étages (CPU, après P1)
 - **Question** : quelle règle d'agrégation des feuilles, avec quel filtre de crops, ramène les
@@ -425,6 +427,73 @@ exécution.
 - **Risques** : le jeu de questions a été écrit par le projet lui-même. Il faut donc des questions
   sourcées de l'extérieur (L16 de [22](22-idees-litterature.md)).
 
+### P7 — `classe_conf_min` choisi pour la précision des actions (CPU, après P1)
+Fixé le 25/12/2026, avant la mesure.
+- **Question** : quel `classe_conf_min` (`edge/controller/regles.yaml`, 0,6 provisoire) rend
+  assez sûres les règles « classification → action » de `vision_rules.py` ? Faut-il y écrire
+  le 0,173 de P1 ?
+- **Pourquoi P1 ne suffit pas** : 0,173 est le seuil le plus haut qui garde 80 % des classes
+  justes, une règle de couverture. Sur `test_xdomain`, seules 31 % des classes gardées sont
+  justes. Or une classe fausse déclenche une action fausse : brumisation, HR abaissée, plante
+  isolée.
+- **Hypothèse** : un seuil plus haut atteint une précision de 0,80 en gardant au moins 10 % des
+  feuilles malades.
+- **Ce qui est compté** (`vision/eval/p7.py`) : un crop est **actionnable** au seuil s, comme sur
+  le contrôleur, si :
+  - la confiance `classe`, calibrée par la température `classe` (1,608), vaut au moins s ;
+  - l'espèce prédite est la vraie, c'est-à-dire l'espèce déclarée (sinon le contrôleur ne lève
+    qu'une alerte « incohérence espèce ») ;
+  - la classe prédite n'est pas `sain`.
+
+  On ne compte que les crops dont la classe est commune avec l'entraînement.
+- **Métriques** :
+  - précision, la part des crops actionnables dont la classe est juste ;
+  - couverture, la part des crops malades actionnables avec la bonne classe ;
+  - fausses actions sur les crops sains ;
+  - nombre de crops gardés.
+- **Jeux** : seuil choisi sur `val_xdomain`. C'est le seuil le plus bas dont la précision vaut au
+  moins 0,80 sur au moins 20 crops actionnables, soit la plus grande couverture sous cette
+  contrainte. Il est mesuré une seule fois sur `test_xdomain`. 0,173 (P1) et 0,6 (valeur
+  actuelle) sont mesurés aussi, à titre de référence : ils ne choisissent rien.
+- **Succès, fixé avant la mesure** : sur `test_xdomain`, la précision au seuil choisi n'est pas
+  significativement sous 0,80 (borne haute de son IC ≥ 0,80), et la couverture vaut au moins
+  0,10. Le seuil choisi remplace alors 0,6 dans `regles.yaml`.
+- **Échec** : aucun seuil n'atteint 0,80 sur `val_xdomain`, ou un critère de test manque. Alors
+  0,173 **n'est pas écrit** et `classe_conf_min` reste à 0,6, la valeur prudente qui agit
+  moins. Les règles par classe attendent les images de serre ; les alertes par `sante`
+  ([P1](#p1--seuil-et-calibration-hors-domaine-du-classifieur-retenu-cpu)) ne dépendent pas de
+  ce seuil.
+- **Graines** : un seul modèle, IC par bootstrap sur 1 000 tirages par scène. Chaque tirage
+  reprend les deux jeux et choisit à nouveau le seuil.
+- **Coût** : inférence de B0 sur environ 8 700 crops sur CPU, 5 minutes estimées, en file de
+  calcul (4 threads).
+- **Limites** :
+  - on note une capture seule. Le contrôleur demande en plus 3 captures consécutives de même
+    classe, ce que PlantDoc ne mesure pas (une photo par scène). La précision mesurée est donc
+    une borne basse, si les erreurs ne se répètent pas d'une capture à l'autre ;
+  - le web de PlantDoc n'est pas la serre (voir P1).
+
+- **Résultat (25/12/2026, `1e8dfc9c`, tâche de calcul `cd08`) : ÉCHEC.** Aucun seuil n'atteint
+  une précision de 0,80 sur `val_xdomain` (755 crops). Le test n'a donc choisi aucun seuil. Les
+  deux références, mesurées sur `test_xdomain` (7 910 crops, 2 308 scènes) :
+
+  | seuil | précision test [IC 95 %] | couverture test | fausses actions (sains) | gardés |
+  |---|---|---|---|---|
+  | 0,173 (P1) | 0,476 [0,440 ; 0,513] | 0,245 | 0,026 | 2 103 |
+  | 0,6 (actuel) | 0,514 [0,333 ; 0,690] | 0,004 | 0,000 | 35 |
+
+  Avec 0,173, une action sur deux porterait sur la mauvaise maladie. **0,173 n'est pas écrit**,
+  et `classe_conf_min` reste à 0,6 : à ce seuil, le contrôleur n'agit presque jamais par classe
+  hors domaine. Les règles par classe attendent les images de serre. Rapport :
+  `reports/1e8dfc9c…/p7.md`.
+- **Écart relevé après la mesure** : le contrôleur sépare sain et anormal par la tête `sante`
+  (`d.sante`, `vision_rules._classification`), pas par la classe prédite. Une maladie prédite
+  avec `sante` sain ne donne qu'une recapture ; une classe `sain` avec `sante` anormal met la
+  plante « à surveiller ». Le contrôleur garde aussi, par emplacement, la détection la plus
+  anormale (`_rank`), pas la plus sûre en classe. La définition fixée avant la mesure est
+  gardée, et le verdict ne change pas après coup. Une variante qui suit la tête `sante` serait
+  un nouveau protocole, à fixer avant de la mesurer.
+
 ---
 
 ## 5. Plan d'implémentation
@@ -439,6 +508,7 @@ exécution.
 | **L5** | P5 | `sim/faults.py`, `sim/attendus.py`, `sim --scenario` | tirage aléatoire de pannes, agrégation des délais | test de la campagne sur 2 graines courtes | rapport rappel / délai / fausses alertes | M, `@ia` | — |
 | **L6** | P3 | `configs/ablations/`, `train_classifier --seeds`, notebook 04 (V3) | `data/backgrounds/`, ~500 images avec licences | `tests/test_vision_configs.py` ; `background_effective` vrai dans les runs | 12 runs et verdict C − B | L, `@toi` (fonds, lancement GPU) | décision 1, GPU ou Colab, L1 |
 | **L7** | P6 | `backend/agent/eval.py`, `make agent-eval` | — | existants | rapport par catégorie, 3 répétitions | S, `@attente(clé API)` | décision 3 |
+| **L8** | P7 | `cross_domain_eval` (température `classe`), `p1.scene_bootstrap` | `vision/eval/p7.py` | `tests/test_p7.py`, logits synthétiques | rapport P7 avec verdict ; `classe_conf_min` écrit seulement si SUCCÈS | S, `@ia` (file de calcul, CPU) | L2 |
 
 **État au 23/12/2026** : L0, L4 et L5 faits (CPU, aucun téléchargement).
 - **L0 fait** : `leaf_id_leaks`, `xdomain_counts`, `split_shift` et `ks_2samp`
@@ -496,6 +566,9 @@ exécution.
   puis mesure unique sur TEST avec IC, boîtes de vérité et mAP PlantDoc seule
   (`tests/test_p2.py`). **L3 fait** : tâche `75dd`. **ÉCHEC** : faux positifs 0,200 sur TEST,
   au-dessus de 0,15 (voir P2). Le bloc `decision:` n'est donc pas reporté.
+
+- **L8 fait** (25/12/2026) : `vision/eval/p7.py` (`python -m vision.eval.p7 --run …`,
+  `tests/test_p7.py`), tâche `cd08`. **ÉCHEC** : `classe_conf_min` reste à 0,6 (voir P7).
 
 L1 à L3 sont faits (25/12/2026) : P1 s'arrête, P2 échoue sur les fausses alertes. Les deux
 mènent à P3 (fonds) et aux données. L6 attend la collecte des fonds, qui est un
