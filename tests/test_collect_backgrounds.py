@@ -169,7 +169,7 @@ def test_api_json_retries_busy_and_raises_other_errors(monkeypatch):
 
 
 def test_decode_untrusted_rejects_garbage_and_shrinks():
-    from PIL import Image
+    Image = pytest.importorskip("PIL.Image")  # not in the light CI job
 
     with pytest.raises(Exception):  # noqa: B017 — Pillow's own error type
         cb.decode_untrusted(b"not an image")
