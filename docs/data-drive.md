@@ -58,7 +58,7 @@ rclone copy data_archives/<jeu>.tar.sha256 gdrive:SerreIA/data
 | `plantvillage` | `plantvillage/{color,segmented}` | 1,53 Go | `plantvillage/segmented/Tomato___healthy` | 12/10/2026 | `grayscale/` exclu (inutilisé) |
 | `ccmt` | `ccmt/raw` | 1,36 Go | `ccmt/raw/Tomato/healthy` | 12/10/2026 | `augmented/` (6,9 Go, fuite) exclu |
 | `plantdoc` | `plantdoc/{train,test,crops}` | 1,71 Go | `plantdoc/crops/test` | 12/10/2026 | images VOC + crops du classifieur |
-| `backgrounds` | `backgrounds` | — | `backgrounds` | — | 126 fonds sur le PC (docs/24 P3), **à pousser** |
+| `backgrounds` | `backgrounds` | — | `backgrounds` | — | 126 fonds (docs/24 P3), archive poussée le 25/12/2026 |
 | `yolo` | `yolo` | — | `yolo/data.yaml` | — | jeu de détection (docs/04 §2), liens suivis ; reconstructible en ~1 min (`build_yolo_dataset`) |
 
 Tailles : taille des archives (`ls -l data_archives/`). Après un envoi, remplir la colonne « Sur le Drive » avec la date. Vérifier l'espace avec `rclone about gdrive:` avant un gros envoi.

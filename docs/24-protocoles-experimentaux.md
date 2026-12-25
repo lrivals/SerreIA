@@ -633,7 +633,8 @@ Fixé le 25/12/2026, avant la mesure.
   au-dessus de 0,15 (voir P2). Le bloc `decision:` n'est donc pas reporté.
 
 - **L6, fonds faits** (25/12/2026) : 126 fonds, manifeste versionné, notebook 09 prêt ;
-  restent l'archive `backgrounds` et l'index reconstruit sur le Drive, puis les 12 runs sur
+  archive `backgrounds` poussée sur le Drive ; restent l'index reconstruit à y pousser (il
+  remplace celui d'octobre), puis les 12 runs sur
   Colab.
 
 - **L8 fait** (25/12/2026) : `vision/eval/p7.py` (`python -m vision.eval.p7 --run …`,
