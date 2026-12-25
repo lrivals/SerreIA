@@ -284,7 +284,8 @@ nouveaux runs.
   les 7 s, une seule à la fois, `Retry-After` respecté sur un 429. On télécharge la vignette de
   1 280 px, pas l'original.
 - **Requêtes figées**, par catégorie de fond (liste exacte dans `tools/collect_backgrounds.py`,
-  100 résultats au plus par requête) :
+  200 résultats au plus par requête, un fichier trouvé par plusieurs requêtes compte dans la
+  catégorie de la première) :
   `serre` (intérieurs de serre et de tunnel, hydroponie), `terreau` (terreau, compost, tourbe,
   sol nu), `bache` (paillage plastique, bâches, toiles de sol), `banquette` (banquettes, pots et
   plateaux de semis vides, allées).
@@ -311,8 +312,10 @@ nouveaux runs.
     dessin, photo ancienne en noir et blanc, filigrane visible.
   Les plantes à distance, floues ou en arrière-plan restent admises : c'est le décor d'une serre.
 - **Quotas** : `serre` 200, `terreau` 120, `bache` 90, `banquette` 90, soit 500 au plus. Au-delà
-  d'un quota, on garde les fonds acceptés dans l'ordre de l'empreinte SHA-256 de leur URL. Une
-  catégorie qui n'atteint pas son quota reste incomplète : on ne comble pas avec une autre.
+  d'un quota, on garde les fonds acceptés dans l'ordre de l'empreinte SHA-256 de leur URL. Les
+  candidats sont téléchargés et revus dans ce même ordre, par tranches, jusqu'à remplir le
+  quota : le résultat est celui qu'on aurait en revoyant tout. Une catégorie qui n'atteint pas
+  son quota reste incomplète : on ne comble pas avec une autre.
 - **Traçabilité** : manifeste versionné `tools/backgrounds_manifest.csv` (fichier, catégorie,
   source, auteur, licence, URL de la page et de l'image, SHA-256 du fichier) et liste des rejets
   avec leur motif (`tools/backgrounds_rejets.csv`). Les images restent hors de git, dans
