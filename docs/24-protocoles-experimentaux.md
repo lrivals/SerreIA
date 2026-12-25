@@ -274,6 +274,51 @@ exécution.
   - les fonds pris sur le web restent loin de la serre ;
   - le choix des fonds devient lui-même un hyperparamètre : il faut le figer avant la mesure.
 
+#### Critères de choix des fonds (figés le 25/12/2026, avant toute collecte)
+Décision 1, option a. Ces règles sont écrites avant de télécharger la première image et ne
+changent plus pour P3. Tout changement crée un nouveau jeu, avec un nouveau manifeste et de
+nouveaux runs.
+- **Source unique** : Wikimedia Commons, par l'API publique (`api.php`, recherche plein texte
+  dans l'espace des fichiers), sans compte ni clé. Le client s'annonce sous un nom générique et
+  reste sous la limite d'un client non identifié (10 requêtes par minute) : une requête toutes
+  les 7 s, une seule à la fois, `Retry-After` respecté sur un 429. On télécharge la vignette de
+  1 280 px, pas l'original.
+- **Requêtes figées**, par catégorie de fond (liste exacte dans `tools/collect_backgrounds.py`,
+  100 résultats au plus par requête) :
+  `serre` (intérieurs de serre et de tunnel, hydroponie), `terreau` (terreau, compost, tourbe,
+  sol nu), `bache` (paillage plastique, bâches, toiles de sol), `banquette` (banquettes, pots et
+  plateaux de semis vides, allées).
+- **Licence** : `CC0` ou `CC BY` (toutes versions), lue dans les métadonnées de Commons
+  (`License`). Tout le reste est écarté : BY-SA, NC, ND, domaine public sans CC0, GFDL,
+  licence absente.
+- **Technique** : JPEG ou PNG ; côté court de l'original ≥ 600 px ; rapport des côtés entre
+  1:3 et 3:1 ; image décodable ; en couleur (écart moyen entre canaux > 4 niveaux sur 255) ;
+  pas uniforme (écart-type de la luminance ≥ 12) ; enregistrée en JPEG, côté long ≤ 1 024 px,
+  qualité 92.
+- **Doublons** : deux fonds sont doublons si pHash ≤ 6 et dHash ≤ 8 (mêmes seuils que
+  l'index, `near_duplicates`) ; on garde celui qui vient en premier dans l'ordre de collecte.
+- **Aucune image des jeux d'évaluation** : un fond est écarté s'il est proche (mêmes seuils)
+  d'une image de l'index (toutes sources, tous splits) ou d'une scène PlantDoc (train et test,
+  jeu de détection compris) ou de `data/yolo`.
+- **Contenu, revu à l'œil** sur planches, sans aucun résultat de modèle sous les yeux. Écartés :
+  - une personne reconnaissable (visage visible et net, à toute taille) ; un détecteur de
+    visages (Haar d'OpenCV) signale en plus les cas à revoir ;
+  - une feuille ou une plante en gros plan, net au premier plan, qui occupe plus d'environ 10 %
+    du cadre, et toute feuille visiblement malade (taches, jaunissement, moisissure) : une
+    feuille collée sur ce fond aurait une étiquette ambiguë ;
+  - ce qui n'est pas une scène ou une surface de culture : vue extérieure ou aérienne où la
+    serre est un objet lointain, ciel dominant, carte, schéma, texte, logo, produit emballé,
+    dessin, photo ancienne en noir et blanc, filigrane visible.
+  Les plantes à distance, floues ou en arrière-plan restent admises : c'est le décor d'une serre.
+- **Quotas** : `serre` 200, `terreau` 120, `bache` 90, `banquette` 90, soit 500 au plus. Au-delà
+  d'un quota, on garde les fonds acceptés dans l'ordre de l'empreinte SHA-256 de leur URL. Une
+  catégorie qui n'atteint pas son quota reste incomplète : on ne comble pas avec une autre.
+- **Traçabilité** : manifeste versionné `tools/backgrounds_manifest.csv` (fichier, catégorie,
+  source, auteur, licence, URL de la page et de l'image, SHA-256 du fichier) et liste des rejets
+  avec leur motif (`tools/backgrounds_rejets.csv`). Les images restent hors de git, dans
+  `data/backgrounds/` ; `data/backgrounds/LICENCES.md` part avec l'archive. Le run enregistre le
+  nombre de fonds et l'empreinte du manifeste dans MLflow.
+
 ### P4 — Banc de prévision sans fuite : GRU, LightGBM ou persistance (CPU, simulateur)
 - **Question** : le protocole de prévision donne-t-il des écarts qui tiennent quand on change de
   graine, une fois les fuites corrigées ? Et la GRU bat-elle LightGBM sur le simulateur ?
