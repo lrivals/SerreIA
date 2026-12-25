@@ -129,6 +129,24 @@ def make_bg_paster(cfg: dict, df: pd.DataFrame) -> BackgroundPaster | None:
     return paster if paster.enabled else None
 
 
+def background_params(cfg: dict, paster: BackgroundPaster | None) -> dict:
+    """What a run says about its backgrounds (docs/24 P3): effective or not, how many, which set.
+
+    `background_manifest_sha256` is the SHA-256 of `manifest.csv` in `dir` (written by
+    tools/collect_backgrounds.py), empty without manifest: the 12 runs of P3 must share it.
+    """
+    manifest = resolve(cfg["augment"]["background"]["dir"]) / "manifest.csv"
+    return {
+        # False when background.enabled is true but `dir` is empty (docs/18 V1):
+        # such a run is not a background ablation (docs/14 §4.2).
+        "background_effective": paster is not None,
+        "background_n": len(paster.backgrounds) if paster is not None else 0,
+        "background_manifest_sha256": (
+            file_sha256(manifest) if paster is not None and manifest.is_file() else ""
+        ),
+    }
+
+
 class MultiHeadLoss(nn.Module):
     def __init__(self, cfg: dict):
         super().__init__()
@@ -292,9 +310,7 @@ def run(
                 "subset": subset,
                 "limit_batches": limit_batches,
                 "device": str(device),
-                # False when background.enabled is true but `dir` is empty (docs/18 V1):
-                # such a run is not a background ablation (docs/14 §4.2).
-                "background_effective": bg_paster is not None,
+                **background_params(cfg, bg_paster),
             }
         )
         mlflow.log_dict(cfg, "config.yaml")

@@ -274,6 +274,71 @@ exécution.
   - les fonds pris sur le web restent loin de la serre ;
   - le choix des fonds devient lui-même un hyperparamètre : il faut le figer avant la mesure.
 
+#### Critères de choix des fonds (figés le 25/12/2026, avant toute collecte)
+Décision 1, option a. Ces règles sont écrites avant de télécharger la première image et ne
+changent plus pour P3. Tout changement crée un nouveau jeu, avec un nouveau manifeste et de
+nouveaux runs.
+- **Source unique** : Wikimedia Commons, par l'API publique (`api.php`), sans compte ni clé. Le
+  client s'annonce sous un nom générique et reste sous la limite d'un client non identifié
+  (10 requêtes par minute) : une requête toutes les 7 s, une seule à la fois, `Retry-After`
+  respecté sur un 429. On télécharge la vignette de 1 280 px, pas l'original.
+- **Catégories figées** de Commons, par catégorie de fond (liste exacte dans
+  `tools/collect_backgrounds.py`) : les fichiers rangés directement dans chacune, sans
+  descendre dans les sous-catégories, 200 au plus par catégorie ; un fichier listé deux fois
+  compte dans la première. `serre` (vues intérieures de serres, tunnels, hydroponie, chauffage
+  de serre), `terreau` (compost, tas de compost, tourbe, humus, échantillons de sol,
+  lombricompost), `bache` (paillage plastique, bâches, paillage en feuilles ou en toile, voile
+  d'hivernage, paillis, écorces), `banquette` (groupes de pots, godets, pépinières,
+  jardineries). *Écart du 25/12, avant tout téléchargement* : la recherche plein texte prévue
+  d'abord a été refusée aux clients anonymes toute la soirée (`cirrussearch-too-busy-error`) ;
+  la liste des catégories ne passe pas par ce moteur.
+- **Licence** : `CC0` ou `CC BY` (toutes versions), lue dans les métadonnées de Commons
+  (`License`). Tout le reste est écarté : BY-SA, NC, ND, domaine public sans CC0, GFDL,
+  licence absente.
+- **Technique** : JPEG ou PNG ; côté court de l'original ≥ 600 px ; rapport des côtés entre
+  1:3 et 3:1 ; image décodable ; en couleur (écart moyen entre canaux > 4 niveaux sur 255) ;
+  pas uniforme (écart-type de la luminance ≥ 12) ; enregistrée en JPEG, côté long ≤ 1 024 px,
+  qualité 92.
+- **Doublons** : deux fonds sont doublons si pHash ≤ 6 et dHash ≤ 8 (mêmes seuils que
+  l'index, `near_duplicates`) ; on garde celui qui vient en premier dans l'ordre de collecte.
+- **Aucune image des jeux d'évaluation** : un fond est écarté s'il est proche (mêmes seuils)
+  d'une image de l'index (toutes sources, tous splits) ou d'une scène PlantDoc (train et test,
+  jeu de détection compris) ou de `data/yolo`.
+- **Contenu, revu à l'œil** sur planches, sans aucun résultat de modèle sous les yeux. Écartés :
+  - une personne reconnaissable (visage visible et net, à toute taille) ; un détecteur de
+    visages (Haar d'OpenCV) signale en plus les cas à revoir. *Écart du 25/12* : l'OpenCV 5
+    du projet n'a plus ce détecteur, et son remplaçant demande un modèle à télécharger ; la
+    revue à l'œil décide donc seule (`visages` vaut -1 dans `controle.csv`) ;
+  - une feuille ou une plante en gros plan, net au premier plan, qui occupe plus d'environ 10 %
+    du cadre, et toute feuille visiblement malade (taches, jaunissement, moisissure) : une
+    feuille collée sur ce fond aurait une étiquette ambiguë ;
+  - ce qui n'est pas une scène ou une surface de culture : vue extérieure ou aérienne où la
+    serre est un objet lointain, ciel dominant, carte, schéma, texte, logo, produit emballé,
+    dessin, photo ancienne en noir et blanc, filigrane visible.
+  Les plantes à distance, floues ou en arrière-plan restent admises : c'est le décor d'une serre.
+- **Quotas** : `serre` 200, `terreau` 120, `bache` 90, `banquette` 90, soit 500 au plus. Au-delà
+  d'un quota, on garde les fonds acceptés dans l'ordre de l'empreinte SHA-256 de leur URL. Les
+  candidats sont téléchargés et revus dans ce même ordre, par tranches, jusqu'à remplir le
+  quota : le résultat est celui qu'on aurait en revoyant tout. Une catégorie qui n'atteint pas
+  son quota reste incomplète : on ne comble pas avec une autre.
+- **Traçabilité** : manifeste versionné `tools/backgrounds_manifest.csv` (fichier, catégorie,
+  source, auteur, licence, URL de la page et de l'image, SHA-256 du fichier) et liste des rejets
+  avec leur motif (`tools/backgrounds_rejets.csv`). Les images restent hors de git, dans
+  `data/backgrounds/` ; `data/backgrounds/LICENCES.md` part avec l'archive. Le run enregistre le
+  nombre de fonds et l'empreinte du manifeste dans MLflow.
+
+**Collecte faite le 25/12/2026** (`tools/collect_backgrounds.py`, tests
+`tests/test_collect_backgrounds.py`) : **126 fonds** (`serre` 27, `terreau` 59, `bache` 19,
+`banquette` 21 ; CC0 39, CC BY 87), loin des 500 visés. Sur 2 151 fichiers listés, 1 716 sont
+écartés pour la licence (surtout CC BY-SA), 46 pour la taille ou le format ; sur les 389
+téléchargés, 5 en noir et blanc, 2 doublons, aucun proche d'une des 97 756 images
+d'évaluation, et 256 écartés à la revue (hors sujet 127, gros plan 50, personne 39,
+filigrane 37, malade 3). Seul `terreau` atteint son quota ; les autres restent incomplets, comme
+le veut la règle. Essai court sur CPU (config C, 1 époque, 2 lots) : `background_effective`
+vrai, `background_n` 126, empreinte du manifeste `00a37c09…` enregistrées dans MLflow.
+Les 12 runs se lancent avec le notebook `09_p3_fonds` (Colab) : il vérifie les fonds contre
+le manifeste, la présence de `val_xdomain` dans l'index et le chargement des fonds à chaque run.
+
 ### P4 — Banc de prévision sans fuite : GRU, LightGBM ou persistance (CPU, simulateur)
 - **Question** : le protocole de prévision donne-t-il des écarts qui tiennent quand on change de
   graine, une fois les fuites corrigées ? Et la GRU bat-elle LightGBM sur le simulateur ?
@@ -566,6 +631,11 @@ Fixé le 25/12/2026, avant la mesure.
   puis mesure unique sur TEST avec IC, boîtes de vérité et mAP PlantDoc seule
   (`tests/test_p2.py`). **L3 fait** : tâche `75dd`. **ÉCHEC** : faux positifs 0,200 sur TEST,
   au-dessus de 0,15 (voir P2). Le bloc `decision:` n'est donc pas reporté.
+
+- **L6, fonds faits** (25/12/2026) : 126 fonds, manifeste versionné, notebook 09 prêt ;
+  archive `backgrounds` poussée sur le Drive ; restent l'index reconstruit à y pousser (il
+  remplace celui d'octobre), puis les 12 runs sur
+  Colab.
 
 - **L8 fait** (25/12/2026) : `vision/eval/p7.py` (`python -m vision.eval.p7 --run …`,
   `tests/test_p7.py`), tâche `cd08`. **ÉCHEC** : `classe_conf_min` reste à 0,6 (voir P7).

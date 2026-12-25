@@ -482,6 +482,115 @@ NB_ABLATIONS = Notebook(
 )
 
 
+# ------------------------------------------------------------------- 09 P3 fonds (docs/24)
+
+NB_P3 = Notebook(
+    name="09_p3_fonds.ipynb",
+    title="09 — P3 : le remplacement de fond réduit-il l'écart labo → terrain ?",
+    intro="""
+    Les 12 runs du protocole P3 (docs/24) : variantes B, C, D et F × 3 graines, choisies sur
+    `val_xdomain`, mesurées sur `test_xdomain`. Les fonds sont ceux de
+    `tools/backgrounds_manifest.csv` (critères figés dans docs/24 P3) : le notebook refuse de
+    partir si `data/backgrounds/` en diffère, si l'index n'a pas `val_xdomain`, ou si un run
+    avec fond n'a pas chargé les fonds. Les runs terminés sont notés dans
+    `reports/p3_runs.json` : une session interrompue reprend au run suivant. Les ablations
+    d'octobre (`reports/ablations.json`, `reports/phase1.md`) ne sont pas touchées.
+    """,
+    params="""
+    VARIANTS = ["B_strong_aug", "C_background", "D_ccmt", "F_no_smoothing"]
+    SEEDS = [42, 43, 44]
+    SET = []  # surcharges appliquées à tous les runs
+    SUBSET = 0
+    LIMIT_BATCHES = 0
+    DEVICE = None
+    DATASETS = ["index", "plantvillage", "ccmt", "plantdoc", "backgrounds"]
+    """,
+    gpu=True,
+    body=[
+        md("## Contrôles avant les runs"),
+        code("""
+        import pandas as pd
+
+        from tools.collect_backgrounds import MANIFEST, OUT, verify
+        from vision.train.train_classifier import file_sha256
+
+        bad, extra = verify(MANIFEST, OUT)
+        if bad or extra:
+            raise RuntimeError(
+                f"data/backgrounds/ diffère du manifeste : {len(bad)} absents ou modifiés, "
+                f"{len(extra)} en trop. Reprendre l'archive `backgrounds` du Drive."
+            )
+        MANIFEST_SHA = file_sha256(OUT / "manifest.csv")
+        if MANIFEST_SHA != file_sha256(MANIFEST):
+            raise RuntimeError("data/backgrounds/manifest.csv n'est pas celui du dépôt")
+        splits = set(pd.read_parquet(ROOT / "data" / "index.parquet", columns=["split"])["split"])
+        if "val_xdomain" not in splits:
+            raise RuntimeError("index sans val_xdomain : pousser l'index reconstruit (docs/24 L1)")
+        n_fonds = sum(1 for _ in OUT.rglob("*.jpg"))
+        print(f"{n_fonds} fonds conformes, manifeste {MANIFEST_SHA[:12]}")
+        """),
+        md("## 12 runs : 4 variantes × 3 graines"),
+        code("""
+        import json
+
+        import mlflow
+        import torch
+
+        from vision.eval.ablation_report import add_run, save_registry
+        from vision.eval.cross_domain_eval import REPORTS_DIR, log_to_mlflow, run_eval
+        from vision.train.config import apply_overrides, load_config
+        from vision.train.train_classifier import pick_device, run, seed_configs
+
+        STATE = REPORTS_DIR / "p3_runs.json"  # {"C_background/42": "<run_id>", ...}
+        REGISTRY_P3 = REPORTS_DIR / "ablations_p3.json"
+        device = pick_device(DEVICE)
+        state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
+        for name in VARIANTS:
+            base = apply_overrides(
+                load_config(ROOT / "configs" / "ablations" / f"{name}.yaml"), ENV_SET + SET
+            )
+            for cfg in seed_configs(base, SEEDS):
+                key = f"{name}/{cfg['seed']}"
+                done = state.get(key)
+                if done and (REPORTS_DIR / done / "metrics.json").exists():
+                    print(f"{key} : déjà fait ({done})")
+                    continue
+                print(f"=== {key} ===")
+                with drive_data.PeriodicSync(drive_data.OUTPUTS, DRIVE_DIR):
+                    run_id = run(cfg, device, SUBSET, LIMIT_BATCHES).name
+                    params = mlflow.get_run(run_id).data.params
+                    if cfg["augment"]["background"]["enabled"] and (
+                        params.get("background_effective") != "True"
+                        or params.get("background_manifest_sha256") != MANIFEST_SHA
+                    ):
+                        raise RuntimeError(f"{key} : fonds non chargés ou autres ({run_id})")
+                    with torch.inference_mode():
+                        payload = run_eval(ROOT / "runs" / run_id / "best.pt", device, SUBSET)
+                    log_to_mlflow(run_id, payload, REPORTS_DIR / run_id)
+                state[key] = run_id
+                STATE.write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+        registry = {}
+        for key, run_id in sorted(state.items()):
+            add_run(registry, key.split("/")[0], run_id)
+        save_registry(registry, REGISTRY_P3)
+        """),
+        md("## Rapport `reports/p3.md` (base B)"),
+        code("""
+        from IPython.display import Markdown, display
+
+        from vision.eval.ablation_report import write_phase1_report
+
+        report = write_phase1_report(
+            registry, REPORTS_DIR, out=REPORTS_DIR / "p3.md", base="B_strong_aug"
+        )
+        drive_data.sync_all(DRIVE_DIR)
+        display(Markdown(report.read_text(encoding="utf-8")))
+        """),
+    ],
+)
+
+
 # ------------------------------------------------------------------------- 05 détection
 
 NB_DETECTION = Notebook(
@@ -1401,6 +1510,7 @@ NOTEBOOKS = [
     NB_STATS_CLF,
     NB_STATS_YOLO,
     NB_STATS_CAPTEURS,
+    NB_P3,
 ]
 
 
@@ -1421,10 +1531,21 @@ def in_sync(path: Path, expected: str) -> bool:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="vérifie sans écrire")
+    parser.add_argument(
+        "--only",
+        nargs="+",
+        metavar="NOM",
+        help="seulement ces notebooks (ex. 09_p3_fonds.ipynb) : les autres gardent leurs sorties",
+    )
     args = parser.parse_args()
     NB_DIR.mkdir(exist_ok=True)
     stale = []
+    names = {nb.name for nb in NOTEBOOKS}
+    if args.only and not set(args.only) <= names:
+        parser.error(f"notebook inconnu : {sorted(set(args.only) - names)}")
     for nb in NOTEBOOKS:
+        if args.only and nb.name not in args.only:
+            continue
         path = NB_DIR / nb.name
         text = dumps(nb.build())
         if args.check:
