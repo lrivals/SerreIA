@@ -3,12 +3,12 @@ fake classifier: no model, no data/ needed."""
 
 import json
 
-import cv2
 import numpy as np
 import pytest
 
 pytest.importorskip("torch")
 pytest.importorskip("albumentations")
+cv2 = pytest.importorskip("cv2")
 
 from common.decision import CropFilter, DecisionRule  # noqa: E402
 from vision.eval import p2  # noqa: E402
