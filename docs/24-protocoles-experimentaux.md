@@ -184,8 +184,8 @@ exécution.
   après coup : la suite passe par P3 (fonds) et les données. Annexe : F1 `classe` micro 0,262,
   macro 0,273 (27 classes) ; avec l'espèce oracle 0,633 et 0,582, donc plus de la moitié des
   erreurs de `classe` viennent de l'espèce. `classe_conf_min` choisi sur `val_xdomain` :
-  0,173 (exactitude 0,310 sur les 70 % de crops gardés), à reporter dans `regles.yaml` par le
-  mainteneur. Rapport : `reports/1e8dfc9c…/summary.md`.
+  0,173 (exactitude 0,310 sur les 70 % de crops gardés). Ce choix est une règle de couverture :
+  P7 décide s'il va dans `regles.yaml`. Rapport : `reports/1e8dfc9c…/summary.md`.
 
 ### P2 — Règle de décision par image des deux étages (CPU, après P1)
 - **Question** : quelle règle d'agrégation des feuilles, avec quel filtre de crops, ramène les
@@ -439,6 +439,7 @@ exécution.
 | **L5** | P5 | `sim/faults.py`, `sim/attendus.py`, `sim --scenario` | tirage aléatoire de pannes, agrégation des délais | test de la campagne sur 2 graines courtes | rapport rappel / délai / fausses alertes | M, `@ia` | — |
 | **L6** | P3 | `configs/ablations/`, `train_classifier --seeds`, notebook 04 (V3) | `data/backgrounds/`, ~500 images avec licences | `tests/test_vision_configs.py` ; `background_effective` vrai dans les runs | 12 runs et verdict C − B | L, `@toi` (fonds, lancement GPU) | décision 1, GPU ou Colab, L1 |
 | **L7** | P6 | `backend/agent/eval.py`, `make agent-eval` | — | existants | rapport par catégorie, 3 répétitions | S, `@attente(clé API)` | décision 3 |
+| **L8** | P7 | `cross_domain_eval` (température `classe`), `p1.scene_bootstrap` | `vision/eval/p7.py` | `tests/test_p7.py`, logits synthétiques | rapport P7 avec verdict ; `classe_conf_min` écrit seulement si SUCCÈS | S, `@ia` (file de calcul, CPU) | L2 |
 
 **État au 23/12/2026** : L0, L4 et L5 faits (CPU, aucun téléchargement).
 - **L0 fait** : `leaf_id_leaks`, `xdomain_counts`, `split_shift` et `ks_2samp`
