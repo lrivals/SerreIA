@@ -101,3 +101,10 @@ def test_verdict():
     assert p2.verdict({p2.RECALL: 0.9, p2.FP: 0.15}) == "SUCCÈS"
     assert p2.verdict({p2.RECALL: 0.89, p2.FP: 0.1}) == "ÉCHEC"
     assert p2.verdict({p2.RECALL: 0.95, p2.FP: 0.16}) == "ÉCHEC"
+
+
+def test_failure_does_not_propose_the_block():
+    r = {"n_val": 1, "variantes": [], "retenue": "sans filtre", "oracle": {}, "test": None,
+         "verdict": "ÉCHEC", "bloc_edge_config": "decision: {}\n"}  # fmt: skip
+    md = p2.p2_markdown(r)
+    assert "à ne pas reporter" in md and "Bloc proposé" not in md

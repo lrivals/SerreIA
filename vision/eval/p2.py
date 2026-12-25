@@ -204,8 +204,14 @@ def p2_markdown(r: dict) -> str:
         )
     lines.append(f"\n**Verdict P2 : {r['verdict']}**.\n")
     if r.get("bloc_edge_config"):
+        head = (
+            "Bloc proposé pour `edge/config.yaml` (recopie par le mainteneur) :\n"
+            if r["verdict"] == "SUCCÈS"
+            else "Règle retenue sur val, **à ne pas reporter** dans `edge/config.yaml` "
+            "(docs/24 P2 : seulement en cas de succès sur TEST) :\n"
+        )
         lines += [
-            "Bloc proposé pour `edge/config.yaml` (recopie par le mainteneur) :\n",
+            head,
             "```yaml",
             r["bloc_edge_config"].rstrip(),
             "```\n",

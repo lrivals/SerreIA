@@ -58,6 +58,12 @@ capteurs avec des chiffres.
 | Prévision sur le simulateur (vérification de la mécanique, pas un résultat) | ex. T° +1 h : persistance RMSE 2,330, LightGBM 1,771 | [22 §14](22-idees-litterature.md) |
 | Agent | une campagne avec le LLM factice (3 sur 38) : vérifie l'outillage, pas un score | `data/agent_eval/20261221T032747.json` |
 
+### Mesuré sur CPU le 25/12/2026 (checkpoints `1e8dfc9c` et `a604f044` rapatriés)
+- P1 : **ARRÊT**, AUROC `sante` hors domaine 0,879 [0,865 ; 0,893] ; à rappel 0,89, spécificité
+  0,767 ; ECE 0,073 après température.
+- P2 : **ÉCHEC**, faux positifs image 0,200 sur PlantDoc TEST avec la règle `pondere` ≥ 0,74,
+  rappel 0,952.
+
 ### Outillé mais pas lancé
 - Calibration par tête, seuil `sante` choisi sur `val_xdomain`, ECE et NLL avant et après
   (`vision/eval/temperature.py`, `cross_domain_eval.py`) ([18](18-ameliorations-logicielles.md), [22](22-idees-litterature.md) L12).
@@ -74,7 +80,6 @@ capteurs avec des chiffres.
 | Quoi | Par quoi |
 |---|---|
 | Ablations C–F avec fonds, 3 graines (V3), réentraînements YOLO | GPU : pilote NVIDIA absent (ou Colab) ; `data/backgrounds/` absent |
-| Toute réévaluation vision | checkpoints absents du PC (`runs/` vide) : à rapatrier du Drive (`make harvest-all`) |
 | Latence et précision HEF, ECE après INT8 | Pi 5 + Hailo |
 | Images de serre, lissage des alertes sur archive (B1), PatchCore | caméras installées |
 | Prévision sur données réelles (L14), calibration du simulateur (L13) | nœuds ESP32 flashés, plusieurs semaines d'historique |
@@ -163,6 +168,25 @@ exécution.
     pour la serre ;
   - le bruit d'étiquetage de PlantDoc plafonne `classe`.
 
+- **Résultat (25/12/2026, `1e8dfc9c`, tâche de calcul `3a36`) : ARRÊT.** Seuils choisis sur
+  `val_xdomain` (755 crops), température `sante` 1,412, mesure unique sur `test_xdomain`
+  (7 910 crops, 2 308 scènes ; IC 95 % par bootstrap sur les scènes) :
+
+  | rappel visé | seuil p_anormal | rappel test | spécificité test [IC 95 %] |
+  |---|---|---|---|
+  | 0,90 | 0,814 | 0,891 [0,860 ; 0,920] | 0,767 [0,724 ; 0,800] |
+  | 0,95 | 0,751 | 0,941 | 0,686 [0,555 ; 0,752] |
+
+  AUROC `sante` 0,879 [0,865 ; 0,893] : la borne haute est sous 0,90, c'est le critère
+  d'arrêt fixé avant la mesure. Les autres critères de succès auraient été atteints
+  (spécificité 0,767 ≥ 0,70 à rappel 0,891, dont l'IC contient 0,90 ; ECE `sante` 0,134 avant
+  et 0,073 après température, ≤ 0,08). Le verdict reste **ARRÊT**, la règle n'est pas changée
+  après coup : la suite passe par P3 (fonds) et les données. Annexe : F1 `classe` micro 0,262,
+  macro 0,273 (27 classes) ; avec l'espèce oracle 0,633 et 0,582, donc plus de la moitié des
+  erreurs de `classe` viennent de l'espèce. `classe_conf_min` choisi sur `val_xdomain` :
+  0,173 (exactitude 0,310 sur les 70 % de crops gardés), à reporter dans `regles.yaml` par le
+  mainteneur. Rapport : `reports/1e8dfc9c…/summary.md`.
+
 ### P2 — Règle de décision par image des deux étages (CPU, après P1)
 - **Question** : quelle règle d'agrégation des feuilles, avec quel filtre de crops, ramène les
   fausses alertes image sous 15 % sans perdre le rappel ?
@@ -193,6 +217,21 @@ exécution.
   - les feuilles non annotées de PlantDoc sous-estiment la précision détection ;
   - en serre, il y aura bien plus de feuilles par image, donc le taux de fausses alertes
     remontera.
+
+- **Résultat (25/12/2026, détecteur `a604f044`, classifieur `1e8dfc9c` calibré, tâche
+  `75dd`) : ÉCHEC.** Sur PlantDoc val (235 scènes), seule la règle `pondere` atteint les deux
+  cibles : seuil 0,74, rappel 0,938, faux positifs 0,135 sans filtre ; avec le filtre (10 % de
+  crops écartés), rappel 0,913, faux positifs 0,122. La variante sans filtre est retenue (le
+  filtre n'élève pas le rappel). Mesure unique sur TEST (236 images, dont 90 saines) :
+  faux positifs image **0,200** [0,125 ; 0,291], rappel image 0,952 [0,916 ; 0,985]. Le
+  critère de faux positifs n'est pas tenu : la règle **n'est pas reportée** dans
+  `edge/config.yaml`. Boîtes de vérité, même règle : faux positifs 0,135 sur val et 0,178 sur
+  TEST, donc l'excès vient surtout du classifieur et pas du détecteur. Détecteur : mAP@0.5
+  PlantDoc seule 0,837 (val) et 0,929 (test) ; rappel des feuilles 0,918, précision 0,708 sur
+  TEST (feuilles non annotées comprises). Limite : `data/yolo` est reconstruit sur le PC ; s'il
+  diffère du jeu de Colab d'octobre, une partie des scènes de val a pu servir à entraîner le
+  détecteur, ce qui rend val optimiste (le TEST PlantDoc d'origine n'est pas touché).
+  Rapport : `reports/1e8dfc9c…/p2.md`.
 
 ### P3 — Le remplacement de fond réduit-il l'écart labo → terrain ? (GPU ou Colab)
 - **Question** : coller les feuilles PlantVillage sur des fonds réalistes (ablation C) améliore-t-il
@@ -448,16 +487,18 @@ exécution.
   pas repoussé sur le Drive. Températures ajustées sur les 764 boîtes de vérité de
   PlantDoc val (`runs/1e8dfc9c…/temperature.json`) : `sante` 1,412 (ECE 0,078 → 0,033),
   `classe` 1,608.
-- **L2, mesure** : tâche de calcul `3a36` (`cross_domain_eval --run 1e8dfc9c… --device cpu`),
-  résultat dans `reports/1e8dfc9c…/summary.md`, section « Protocole P1 ».
+- **L2 fait** : tâche de calcul `3a36` (`cross_domain_eval --run 1e8dfc9c… --device cpu`).
+  **ARRÊT** : borne haute de l'IC de l'AUROC 0,893 < 0,90 (voir P1).
 - **L3, code fait** (25/12/2026) : `vision/eval/p2.py` (`python -m vision.eval.p2`), dans
   l'ordre fixé par P2 et par le notebook 05 : règle choisie sur PlantDoc val, avec et sans
   filtre de crops ; TEST n'est ouvert que si une variante atteint les deux cibles sur val ;
   le filtre n'est retenu que s'il élève le rappel val et écarte au plus 20 % des crops ;
   puis mesure unique sur TEST avec IC, boîtes de vérité et mAP PlantDoc seule
-  (`tests/test_p2.py`). Mesure : tâche `b4e8`, rapport `reports/1e8dfc9c…/p2.md`.
+  (`tests/test_p2.py`). **L3 fait** : tâche `75dd`. **ÉCHEC** : faux positifs 0,200 sur TEST,
+  au-dessus de 0,15 (voir P2). Le bloc `decision:` n'est donc pas reporté.
 
-L1 est fait, L2 et L3 sont en file de calcul (25/12/2026). L6 attend la collecte des fonds, qui est un
+L1 à L3 sont faits (25/12/2026) : P1 s'arrête, P2 échoue sur les fausses alertes. Les deux
+mènent à P3 (fonds) et aux données. L6 attend la collecte des fonds, qui est un
 téléchargement, puis le démarrage de Colab par le mainteneur. L7 attend la clé API.
 
 Ordre conseillé : L0 et L1 en parallèle, puis L2 → L3, et en parallèle L4 et L5. L6 dès que les
@@ -490,4 +531,4 @@ existe.
 2. Runs de P3 : **option b**, Colab A100, démarré par le mainteneur.
 3. Clé API : **plus tard**. L7 reste en attente.
 4. Rapatrier du Drive les modèles `1e8dfc9c` et `a604f044` (L1) : **oui**, décidé le
-   25/12/2026 (copie vers le PC, le Drive n'est pas modifié). L1 fait, L2 puis L3 lancés.
+   25/12/2026 (copie vers le PC, le Drive n'est pas modifié). L1 à L3 faits.
