@@ -3723,6 +3723,146 @@
     }
    }
   },
+  "/api/push/cle": {
+   "get": {
+    "tags": [
+     "push"
+    ],
+    "summary": "Cle",
+    "operationId": "cle_api_push_cle_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClePush"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/push/abonnements": {
+   "post": {
+    "tags": [
+     "push"
+    ],
+    "summary": "Abonner",
+    "description": "Record (201) or refresh (200, same endpoint: its keys replaced) a subscription.",
+    "operationId": "abonner_api_push_abonnements_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AbonnementIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AbonnementPush"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "push"
+    ],
+    "summary": "Desabonner",
+    "description": "Forget a subscription (unknown: nothing to do).",
+    "operationId": "desabonner_api_push_abonnements_delete",
+    "parameters": [
+     {
+      "name": "endpoint",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "title": "Endpoint"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/push/test": {
+   "post": {
+    "tags": [
+     "push"
+    ],
+    "summary": "Essai",
+    "description": "Send a test notification to the subscription of `endpoint` (this browser). The\nsending notes its result in a transaction of its own: no session held meanwhile.",
+    "operationId": "essai_api_push_test_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EssaiIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EssaiPush"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/decisions": {
    "get": {
     "tags": [
@@ -4764,6 +4904,61 @@
  },
  "components": {
   "schemas": {
+   "AbonnementIn": {
+    "properties": {
+     "endpoint": {
+      "type": "string",
+      "maxLength": 1024,
+      "title": "Endpoint"
+     },
+     "expirationTime": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expirationtime"
+     },
+     "keys": {
+      "$ref": "#/components/schemas/ClesAbonnement"
+     }
+    },
+    "type": "object",
+    "required": [
+     "endpoint",
+     "keys"
+    ],
+    "title": "AbonnementIn",
+    "description": "`PushSubscription.toJSON()` of the browser."
+   },
+   "AbonnementPush": {
+    "properties": {
+     "endpoint": {
+      "type": "string",
+      "title": "Endpoint"
+     },
+     "creation": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Creation"
+     },
+     "nouveau": {
+      "type": "boolean",
+      "title": "Nouveau"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "endpoint",
+     "creation",
+     "nouveau"
+    ],
+    "title": "AbonnementPush"
+   },
    "ActionDetail": {
     "properties": {
      "id": {
@@ -6326,6 +6521,40 @@
     },
     "type": "object",
     "title": "CapteurPatch"
+   },
+   "ClePush": {
+    "properties": {
+     "cle": {
+      "type": "string",
+      "title": "Cle"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "cle"
+    ],
+    "title": "ClePush"
+   },
+   "ClesAbonnement": {
+    "properties": {
+     "p256dh": {
+      "type": "string",
+      "maxLength": 128,
+      "title": "P256Dh"
+     },
+     "auth": {
+      "type": "string",
+      "maxLength": 64,
+      "title": "Auth"
+     }
+    },
+    "type": "object",
+    "required": [
+     "p256dh",
+     "auth"
+    ],
+    "title": "ClesAbonnement"
    },
    "Coherence": {
     "properties": {
@@ -8342,6 +8571,63 @@
      "heures"
     ],
     "title": "EpisodeHumide"
+   },
+   "EssaiIn": {
+    "properties": {
+     "endpoint": {
+      "type": "string",
+      "maxLength": 1024,
+      "title": "Endpoint"
+     }
+    },
+    "type": "object",
+    "required": [
+     "endpoint"
+    ],
+    "title": "EssaiIn"
+   },
+   "EssaiPush": {
+    "properties": {
+     "ok": {
+      "type": "boolean",
+      "title": "Ok"
+     },
+     "statut": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Statut"
+     },
+     "erreur": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Erreur"
+     },
+     "supprime": {
+      "type": "boolean",
+      "title": "Supprime"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "ok",
+     "statut",
+     "erreur",
+     "supprime"
+    ],
+    "title": "EssaiPush"
    },
    "Etalonnage": {
     "properties": {
