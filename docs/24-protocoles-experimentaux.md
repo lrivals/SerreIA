@@ -147,7 +147,10 @@ exécution.
   - AUROC, ECE et NLL avant et après température ;
   - F1 `classe` (micro, et macro sur les classes d'au moins 20 crops), avec et sans espèce oracle.
 - **Succès, fixé avant la mesure** : spécificité ≥ 0,70 à rappel ≥ 0,90 sur `test_xdomain`, et
-  ECE `sante` ≤ 0,08 après température. Le critère de [03 §6](03-classifieur.md) (spécificité
+  ECE `sante` ≤ 0,08 après température. Lecture retenue pour le rappel (25/12/2026) : le seuil est
+  choisi sur `val_xdomain` à rappel 0,90, et le rappel obtenu sur `test_xdomain` ne doit pas
+  être significativement plus bas (borne haute de son IC ≥ 0,90). Un seuil réglé sur un autre
+  jeu donne un rappel de test autour de 0,90, en dessous une fois sur deux. Le critère de [03 §6](03-classifieur.md) (spécificité
   ≥ 0,85) reste la cible finale.
 - **Arrêt** : si la borne haute de l'IC 95 % de l'AUROC est sous 0,90, aucun seuil ne suffira.
   On arrête P1 et on passe à P3.
@@ -426,9 +429,19 @@ exécution.
   Relance `runs/p5-v2` : **ARRÊT**, `fige` 97,5 % et 6 violations dues à Botrytis.
 - **L5-e fait** (attaches et reprises tracées, marche attribuée à qui la tient) et **plage
   CO₂ 0–40 000 ppm** (décision du 23/12). Relance `runs/p5-v4` : **SUCCÈS** (voir P5).
+- **L2, code fait** (25/12/2026) : `vision/eval/p1.py`, appelé par `cross_domain_eval` (bloc
+  `p1` de `metrics.json`, section « Protocole P1 » de `summary.md`). Seuils à rappel 0,90 et
+  0,95 choisis sur `val_xdomain` ; IC à 95 % par bootstrap sur les scènes (1 000 tirages),
+  qui rejoue toute la procédure pour le rappel et la spécificité : chaque tirage reprend les
+  scènes des deux jeux et choisit à nouveau le seuil ; AUROC sur la marge des logits ; ECE et
+  NLL avant et après température ; F1 `classe` micro et macro (classes d'au moins 20 crops),
+  avec et sans espèce oracle (logits des classes des autres espèces masqués) ; verdict
+  automatique. Testé sur logits synthétiques (`tests/test_p1.py`). Reste la mesure, qui attend
+  le checkpoint `1e8dfc9c` (L1) : `python -m vision.eval.cross_domain_eval --run 1e8dfc9c`
+  en file de calcul, 4 threads.
 
 L1 à L3 attendent
-l'accord pour rapatrier les deux modèles du Drive. L6 attend la collecte des fonds, qui est un
+l'accord pour rapatrier les deux modèles du Drive (le code de L2 est prêt). L6 attend la collecte des fonds, qui est un
 téléchargement, puis le démarrage de Colab par le mainteneur. L7 attend la clé API.
 
 Ordre conseillé : L0 et L1 en parallèle, puis L2 → L3, et en parallèle L4 et L5. L6 dès que les
