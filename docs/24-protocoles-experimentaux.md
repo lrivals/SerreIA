@@ -260,9 +260,21 @@ exécution.
   - spécificité à rappel 0,90 et AUROC, avec IC ;
   - F1 `classe`, exactitude `classe` sur les classes appariées à PlantDoc ;
   - ECE après température ;
-  - verdict de `ablation_report.py`.
+  - verdict de `vision/eval/p3.py`.
 - **Succès** : l'IC bootstrap de la différence C − B exclut 0 et sa moyenne vaut au moins
   +0,05. C devient alors la base des suites.
+- **Calcul du verdict, précisé le 30/12/2026 avant tout run** (`vision/eval/p3.py`) :
+  - pour chaque run, le seuil est choisi sur `val_xdomain` à rappel 0,90, puis la spécificité est
+    mesurée sur `test_xdomain` ; C − B est la différence des moyennes sur les graines ;
+  - l'IC à 95 % vient de 1 000 tirages qui rejouent toute la procédure : scènes des deux jeux
+    (les mêmes pour tous les runs), graines de chaque variante, puis seuils choisis à nouveau ;
+  - l'ECE est mesurée sur `test_xdomain` avec une température ajustée sur `val_xdomain`, car les
+    nouveaux runs n'ont pas de `temperature.json` ;
+  - avec 3 graines, le tirage des graines sous-estime leur variance : c'est le rôle de la règle
+    des 5 graines ci-dessous.
+
+  Le rapport d'ablation général (`ablation_report.py`, AUROC) reste une annexe
+  (`reports/p3_ablations.md`) : il ne décide pas de P3.
 - **Arrêt** :
   - si l'écart-type entre graines de B dépasse 0,03, on passe à 5 graines avant de conclure ;
   - si C n'est pas meilleur après cela, on abandonne le fond pour équilibrer les sources dans le
@@ -336,6 +348,7 @@ d'évaluation, et 256 écartés à la revue (hors sujet 127, gros plan 50, perso
 filigrane 37, malade 3). Seul `terreau` atteint son quota ; les autres restent incomplets, comme
 le veut la règle. Essai court sur CPU (config C, 1 époque, 2 lots) : `background_effective`
 vrai, `background_n` 126, empreinte du manifeste `00a37c09…` enregistrées dans MLflow.
+**Décision du 30/12/2026** : P3 part avec ces 126 fonds ; le résultat dira s'il en faut plus.
 Les 12 runs se lancent avec le notebook `09_p3_fonds` (Colab) : il vérifie les fonds contre
 le manifeste, la présence de `val_xdomain` dans l'index et le chargement des fonds à chaque run.
 

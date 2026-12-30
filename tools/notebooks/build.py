@@ -538,6 +538,7 @@ NB_P3 = Notebook(
 
         from vision.eval.ablation_report import add_run, save_registry
         from vision.eval.cross_domain_eval import REPORTS_DIR, log_to_mlflow, run_eval
+        from vision.eval.p3 import PREDICTIONS
         from vision.train.config import apply_overrides, load_config
         from vision.train.train_classifier import pick_device, run, seed_configs
 
@@ -552,7 +553,7 @@ NB_P3 = Notebook(
             for cfg in seed_configs(base, SEEDS):
                 key = f"{name}/{cfg['seed']}"
                 done = state.get(key)
-                if done and (REPORTS_DIR / done / "metrics.json").exists():
+                if done and (REPORTS_DIR / done / PREDICTIONS).exists():
                     print(f"{key} : déjà fait ({done})")
                     continue
                 print(f"=== {key} ===")
@@ -575,15 +576,23 @@ NB_P3 = Notebook(
             add_run(registry, key.split("/")[0], run_id)
         save_registry(registry, REGISTRY_P3)
         """),
-        md("## Rapport `reports/p3.md` (base B)"),
+        md("""
+        ## Rapport `reports/p3.md` et verdict
+
+        Critère fixé dans docs/24 P3 : écart de spécificité C − B à rappel visé 0,90. Si le verdict
+        est « 5 GRAINES », mettre `SEEDS = [42, 43, 44, 45, 46]` et relancer : seuls les runs
+        manquants partent.
+        """),
         code("""
         from IPython.display import Markdown, display
 
         from vision.eval.ablation_report import write_phase1_report
+        from vision.eval.p3 import write_report
 
-        report = write_phase1_report(
-            registry, REPORTS_DIR, out=REPORTS_DIR / "p3.md", base="B_strong_aug"
+        write_phase1_report(
+            registry, REPORTS_DIR, out=REPORTS_DIR / "p3_ablations.md", base="B_strong_aug"
         )
+        report = write_report(REPORTS_DIR)
         drive_data.sync_all(DRIVE_DIR)
         display(Markdown(report.read_text(encoding="utf-8")))
         """),

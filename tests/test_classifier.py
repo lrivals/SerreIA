@@ -408,6 +408,7 @@ def test_repo_ablation_configs():
 
 def test_end_to_end(data_dir, tmp_path):
     pytest.importorskip("mlflow")
+    from vision.eval import p3
     from vision.eval.cross_domain_eval import run_eval
     from vision.eval.gradcam import compute_cams
     from vision.export.to_onnx import compare, export_onnx
@@ -448,6 +449,10 @@ def test_end_to_end(data_dir, tmp_path):
     assert "ambigu" in payload["results"]["test"]
     assert payload["classes_communes_plantdoc"] == [MILDIOU, SAIN]
     assert (tmp_path / "rep" / "metrics.json").exists()
+    # docs/24 P3: predictions kept for the comparison between runs
+    saved = p3.Run(tmp_path / "rep" / p3.PREDICTIONS)
+    at = payload["p1"]["seuils"]["0.90"]["test_xdomain"]
+    assert saved.rates() == pytest.approx(at, nan_ok=True)
     # docs/24 P1: thresholds at a required recall, bootstrap over scenes, verdict
     p1 = payload["p1"]
     assert set(p1["seuils"]) == {"0.90", "0.95"}
