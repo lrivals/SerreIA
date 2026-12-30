@@ -279,6 +279,7 @@ class SecuriteCfg(_Cfg):
     saut_max: dict[str, Annotated[float, Field(gt=0)]] = Field(
         default_factory=lambda: {
             SensorType.TEMPERATURE: 5.0,
+            SensorType.TEMPERATURE_EXT: 5.0,
             SensorType.HUMIDITE: 15.0,
             SensorType.PRESSION: 5.0,
             SensorType.CO2: 1000.0,

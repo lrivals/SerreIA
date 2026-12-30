@@ -29,13 +29,14 @@ Logiciel : core Arduino `esp32` **≥ 3.0.0** (carte `XIAO_ESP32C6`). Sous Platf
 | Mesure | Capteur | Interface | Statut | Remarques |
 |---|---|---|---|---|
 | Température / humidité air | Sensirion **SHT41** | I²C (0x44) | acheté | ±0,2 °C, ±1,8 % HR ; abri ventilé contre le soleil direct |
-| Pression atmosphérique | Bosch **BMP280** | I²C (0x76 ou 0x77) | acheté | tendance barométrique (arrivée de pluie, coup de froid) en complément de l'API météo ; sa température est perturbée par l'échauffement de la carte, on garde celle du SHT41 |
+| Pression atmosphérique | Bosch **BMP280** | I²C (0x76 ou 0x77) | acheté | tendance barométrique (arrivée de pluie, coup de froid) ; sa température est perturbée par l'échauffement de la carte, on garde celle du SHT41 |
 | Présence / mouvement | Hi-Link **HLK-LD2450** (radar 24 GHz) | UART (256 000 bauds) | acheté | suit jusqu'à 3 cibles (position X/Y, vitesse) ; alimenté en 5 V, sorties en 3,3 V ; voir l'usage en §4 |
 | Lumière | **GY-302** (puce BH1750, lux) ; plus tard un capteur PAR | I²C (0x23) | acheté | le lux est mal adapté aux LED horticoles ; le PAR (µmol/m²/s) est préférable |
 | Humidité du sol | sondes **capacitives** v1.2 / v2.0 | ADC | acheté | une sonde par emplacement en terre ; étalonnage sec / dans l'eau ; alimentation commutée par un GPIO pour ne l'allumer qu'à la mesure ; jamais résistif (corrosion) |
 | CO₂ | Sensirion **SCD41** | I²C (0x62) | prévu | photoacoustique, mesure aussi T/HR |
 | pH solution | **Atlas Scientific EZO-pH** + sonde | I²C / UART | prévu (zone hydro) | étalonnage 3 points mensuel |
 | EC solution | **Atlas Scientific EZO-EC** + sonde K1.0 | I²C / UART | prévu (zone hydro) | |
+| T° dehors (`temperature_ext`) | **DS18B20** étanche, à l'ombre, sous abri | 1-Wire | facultatif | pour l'historique et l'entrée `t_ext` de la prévision ; un second SHT41 sur le même nœud ne convient pas (même adresse 0x44). Contrat, contrôleur et simulateur prêts ; lecture par le firmware à écrire une fois la sonde choisie |
 | T° eau | **DS18B20** étanche | 1-Wire | prévu (zone hydro) | compensation de température pour le pH et l'EC |
 | Niveau cuve | flotteur ou ultrason **JSN-SR04T** | GPIO | prévu (zone hydro) | sécurité « cuve vide » pour les pompes |
 
@@ -105,7 +106,7 @@ Présence détectée par le radar → brumisation et traitements suspendus tant 
 
 ### Niveau 2 — prévision par réseau de neurones (`forecast.py`)
 - modèle **GRU** (puis Temporal Fusion Transformer si les données suffisent), entraîné sur l'historique TimescaleDB ;
-- entrées : capteurs (fenêtre de 24 h, dont la tendance de pression du BMP280), état des actionneurs, météo extérieure (API), heure et saison, **sorties vision** (score de santé, surface verte) ;
+- entrées : capteurs (fenêtre de 24 h, dont la tendance de pression du BMP280), état des actionneurs, T° extérieure (sonde `temperature_ext` si elle existe), heure et saison, **sorties vision** (score de santé, surface verte) ;
 - sorties : T°, HR, pH et EC à +1 h / +6 h ;
 - usage : **anticipation** (ex. HR prévue > 85 % la nuit → ventilation préventive contre le mildiou) et **détection d'anomalie capteur** (écart entre mesure et prévision).
 - Pré-requis : plusieurs semaines de données réelles. D'ici là, on entraîne sur le simulateur pour valider la mécanique.
@@ -221,5 +222,5 @@ Tests : `tests/test_mqtt_contract.py`, `test_recipes.py`, `test_safety.py`, `tes
 Reste à faire :
 - flasher le firmware (compilation faite) ;
 - entraîner le GRU (simulateur, puis plusieurs semaines de données réelles) ;
-- brancher l'API météo (entrée `t_ext`, absente au runtime pour l'instant) ;
+- T° extérieure : lire la sonde `temperature_ext` dans le firmware (modèle à choisir). Sans elle, l'entrée `t_ext` de la prévision reste vide ;
 - construire le niveau 3 (la traçabilité côté serveur est faite : [10 §8](10-decisions-tracabilite.md#8-implémentation-et-test-sur-pc)).

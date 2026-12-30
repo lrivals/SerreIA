@@ -142,9 +142,10 @@ def tirer_pannes(
 
 
 def scenario_de(graine: int, jours: float, saine: bool, n_par_type: int = 2,
-                types: Iterable[str] = TYPES):  # fmt: skip
+                types: Iterable[str] = TYPES, sonde_ext: bool = False):  # fmt: skip
     """The scenario of a run: start on a random day of the year, faults drawn (none if
-    healthy), the tank refilled at the end of each `cuve_vide`."""
+    healthy), the tank refilled at the end of each `cuve_vide`. `sonde_ext`: with an outdoor
+    probe; the faults drawn stay those of the campaign without it."""
     from .scenario import Forcage, Scenario
 
     rng = np.random.default_rng(graine)
@@ -157,7 +158,7 @@ def scenario_de(graine: int, jours: float, saine: bool, n_par_type: int = 2,
     ]  # fmt: skip
     sc = Scenario(nom=f"p5-{'saine' if saine else 'pannes'}-{graine}", debut=debut,
                   duree_h=jours * 24, seed=graine, pannes=[p.spec for p in pannes],
-                  forcages=refill)  # fmt: skip
+                  forcages=refill, sonde_ext=sonde_ext)  # fmt: skip
     return sc, pannes
 
 
@@ -308,7 +309,7 @@ HUMIDITE_ID = "climat.humidite.ventilation"
 
 
 def executer(graine: int, jours: float, saine: bool, n_par_type: int = 2,
-             types: Iterable[str] = TYPES) -> dict:  # fmt: skip
+             types: Iterable[str] = TYPES, sonde_ext: bool = False) -> dict:  # fmt: skip
     """One run of the campaign, evaluated (a JSON-ready dict)."""
     from edge.controller.config import load_greenhouse
 
@@ -317,7 +318,7 @@ def executer(graine: int, jours: float, saine: bool, n_par_type: int = 2,
 
     for name in ("edge", "httpx", "sim", "backend"):
         logging.getLogger(name).setLevel(logging.ERROR)
-    sc, pannes = scenario_de(graine, jours, saine, n_par_type, types)
+    sc, pannes = scenario_de(graine, jours, saine, n_par_type, types, sonde_ext)
     t0 = time.monotonic()
     run = run_fast(sc)
     secondes = time.monotonic() - t0
@@ -488,12 +489,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--sortie", type=Path, default=Path("runs/p5"))
     parser.add_argument("--rapport-seul", action="store_true")
+    parser.add_argument("--sonde-ext", action="store_true", help="avec une sonde de T° dehors")
     args = parser.parse_args(argv)
     args.sortie.mkdir(parents=True, exist_ok=True)
     path = args.sortie / "resultats.jsonl"
     done = {(r["graine"], r["saine"]) for r in charger(path)}
-    jobs = [(g, args.jours, False, args.par_type) for g in range(1, args.graines + 1)]
-    jobs += [(1000 + g, args.jours, True, args.par_type) for g in range(1, args.saines + 1)]
+    rest = (args.par_type, TYPES, args.sonde_ext)
+    jobs = [(g, args.jours, False, *rest) for g in range(1, args.graines + 1)]
+    jobs += [(1000 + g, args.jours, True, *rest) for g in range(1, args.saines + 1)]
     jobs = [j for j in jobs if (j[0], j[2]) not in done]
     if not args.rapport_seul and jobs:
         if args.workers > 1:

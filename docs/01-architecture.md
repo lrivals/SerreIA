@@ -55,7 +55,7 @@ Avec un broker sur le serveur, celui du Pi lui est relié par un pont mosquitto 
 | `serre/<noeud>/sante` | contrôleur, ingestion | 0 | oui | compteurs du service (`Sante` : cycles, erreurs, durée du cycle ; reçus, rejets, écrits, perdus, file), lus par `GET /api/health` ([18 A5](18-ameliorations-logicielles.md#a5--santé-et-métriques-p1)) ; ni ingérés ni relayés à l'UI |
 | `serre/<zone>/decision` | controller / backend | 1 | non | décision et ses preuves, publiée avant les commandes — cf. [10 §2](10-decisions-tracabilite.md#2-enregistrement-decision) ; le backend publie les décisions validées (`validee`), que le contrôleur exécute via `safety.py` ([10 §4](10-decisions-tracabilite.md#4-cycle-de-vie)) |
 
-`<zone>` : `z1`, `z2`… ; `<type>` : `temperature`, `humidite`, `co2`, `lux`, `ph`, `ec`, `temp_eau`, `niveau_cuve`, `pression` (hPa, BMP280), `presence` (nombre de cibles 0–3, HLK-LD2450), `humidite_sol` (%, sondes capacitives, avec `emplacement`). Plages physiques et unités : `common/mqtt/ranges.py`.
+`<zone>` : `z1`, `z2`… ; `<type>` : `temperature`, `humidite`, `co2`, `lux`, `ph`, `ec`, `temp_eau`, `temperature_ext` (°C dehors, sonde facultative), `niveau_cuve`, `pression` (hPa, BMP280), `presence` (nombre de cibles 0–3, HLK-LD2450), `humidite_sol` (%, sondes capacitives, avec `emplacement`). Plages physiques et unités : `common/mqtt/ranges.py`.
 `<actionneur>` : `pompe_nutri`, `pompe_ph_down`, `pompe_nutri_a`, `pompe_nutri_b`, `ventilo`, `led`, `brumisateur`, `chauffage`.
 
 ### Schémas JSON

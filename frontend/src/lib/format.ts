@@ -28,6 +28,7 @@ export const SENSOR_LABELS: Record<string, string> = {
   ph: "pH",
   ec: "EC",
   temp_eau: "T° eau",
+  temperature_ext: "T° dehors",
   niveau_cuve: "Niveau cuve",
   pression: "Pression",
   presence: "Présence",

@@ -264,6 +264,7 @@ class ZoneModel:
         """True values per (sensor type, emplacement)."""
         out = {
             (SensorType.TEMPERATURE, None): self.t,
+            (SensorType.TEMPERATURE_EXT, None): self.t_ext,
             (SensorType.HUMIDITE, None): self.hr,
             (SensorType.CO2, None): self.co2,
             (SensorType.LUX, None): self.lux,

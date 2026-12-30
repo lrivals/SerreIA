@@ -18,18 +18,19 @@ struct SensorRange {
 
 // clang-format off
 constexpr SensorRange kRanges[] = {
-    {"temperature",  -40.0f,    85.0f, "°C"},
-    {"humidite",       0.0f,   100.0f, "%"},
-    {"co2",            0.0f, 40000.0f, "ppm"},
-    {"lux",            0.0f, 65535.0f, "lx"},
-    {"ph",             0.0f,    14.0f, "pH"},
-    {"ec",             0.0f,    20.0f, "mS/cm"},
-    {"ec_drainage",    0.0f,    20.0f, "mS/cm"},
-    {"temp_eau",     -10.0f,    85.0f, "°C"},
-    {"niveau_cuve",    0.0f,   100.0f, "%"},
-    {"pression",     300.0f,  1100.0f, "hPa"},
-    {"presence",       0.0f,     3.0f, "cibles"},
-    {"humidite_sol",   0.0f,   100.0f, "%"},
+    {"temperature",     -40.0f,    85.0f, "°C"},
+    {"temperature_ext", -40.0f,    85.0f, "°C"},
+    {"humidite",          0.0f,   100.0f, "%"},
+    {"co2",               0.0f, 40000.0f, "ppm"},
+    {"lux",               0.0f, 65535.0f, "lx"},
+    {"ph",                0.0f,    14.0f, "pH"},
+    {"ec",                0.0f,    20.0f, "mS/cm"},
+    {"ec_drainage",       0.0f,    20.0f, "mS/cm"},
+    {"temp_eau",        -10.0f,    85.0f, "°C"},
+    {"niveau_cuve",       0.0f,   100.0f, "%"},
+    {"pression",        300.0f,  1100.0f, "hPa"},
+    {"presence",          0.0f,     3.0f, "cibles"},
+    {"humidite_sol",      0.0f,   100.0f, "%"},
 };
 // clang-format on
 

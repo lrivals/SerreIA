@@ -20,6 +20,7 @@ class PhysicalRange:
 
 PHYSICAL_RANGE: dict[SensorType, PhysicalRange] = {
     SensorType.TEMPERATURE: PhysicalRange(-40, 85, "°C"),  # SHT41: -40..125, XIAO: 85
+    SensorType.TEMPERATURE_EXT: PhysicalRange(-40, 85, "°C"),  # DS18B20 or SHT41, outdoors
     SensorType.HUMIDITE: PhysicalRange(0, 100, "%"),
     # SCD41 output range (accuracy specified on 400–5000 ppm only): a CO₂ under 400 ppm is a
     # real reading, so a value stuck at 400 is frozen, not saturated (docs/24 P5, L5-b).

@@ -22,6 +22,7 @@ NIGHT = datetime(2026, 7, 15, 1, 0, tzinfo=UTC)  # 03:00 local
 
 UNITS = {
     "temperature": "°C",
+    "temperature_ext": "°C",
     "humidite": "%",
     "ph": "pH",
     "ec": "mS/cm",

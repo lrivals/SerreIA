@@ -12,6 +12,7 @@ CAPTURE = "capture"  # serre/<zone>/cmd/capture: on-demand capture, not an actua
 
 class SensorType(StrEnum):
     TEMPERATURE = "temperature"
+    TEMPERATURE_EXT = "temperature_ext"  # °C outdoors, optional probe in the shade (docs/06 §4)
     HUMIDITE = "humidite"
     CO2 = "co2"
     LUX = "lux"
