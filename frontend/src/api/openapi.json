@@ -11302,6 +11302,7 @@
     "type": "string",
     "enum": [
      "temperature",
+     "temperature_ext",
      "humidite",
      "co2",
      "lux",

@@ -3402,7 +3402,7 @@ export interface components {
          * SensorType
          * @enum {string}
          */
-        SensorType: "temperature" | "humidite" | "co2" | "lux" | "ph" | "ec" | "ec_drainage" | "temp_eau" | "niveau_cuve" | "pression" | "presence" | "humidite_sol";
+        SensorType: "temperature" | "temperature_ext" | "humidite" | "co2" | "lux" | "ph" | "ec" | "ec_drainage" | "temp_eau" | "niveau_cuve" | "pression" | "presence" | "humidite_sol";
         /** Serie */
         Serie: {
             /** Type */

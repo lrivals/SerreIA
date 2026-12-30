@@ -75,7 +75,7 @@ from . import risk, safety, stages
 from .config import DEFAULT_CONFIG, ConfigWatcher, Greenhouse
 from .context import Ctx, make_ctx
 from .decisions import DecisionFactory, Order, Proposal
-from .forecast import Level2, load_forecaster
+from .forecast import Level2, load_forecaster, outdoor_history
 from .persist import MAX_AGE, Store
 from .rules import Rules
 from .state import GreenhouseState, Pending, ZoneState
@@ -191,6 +191,7 @@ class Controller:
                     ctxs[z.id] = make_ctx(gh, self.state.zone(z.id), now)
             proposals = [p for p in stages.changes(gh, self.stades) if p.zone in ctxs]
             self.stades = stages.auto_stages(gh)
+            self.level2.dehors = outdoor_history(self.state)
             for zone, ctx in ctxs.items():
                 for step in (
                     safety.watch_zone,

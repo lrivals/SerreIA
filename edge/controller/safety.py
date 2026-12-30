@@ -40,6 +40,7 @@ IRRIGATION_MIN_S = 1800.0  # shortest delay of `_missing_irrigation` (pump witho
 # Noisy measurements: an identical value for `capteur_fige_s` means a frozen sensor.
 FROZEN_CHECK = (
     SensorType.TEMPERATURE,
+    SensorType.TEMPERATURE_EXT,
     SensorType.HUMIDITE,
     SensorType.PRESSION,
     SensorType.CO2,

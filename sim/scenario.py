@@ -42,7 +42,7 @@ weather in its windows (cloud cover, outside T° and HR, held values); `modele` 
 parameters of a zone model (`ZoneParams`, e.g. a heater sized for the frost of `hiver_gel`);
 `modele_physique: true` runs the physical model of the zones (`ZoneModelPhysique`, docs/18
 S3) instead of the simple one, which the other scenarios are written for (`--modele` wins).
-With `redemarrages`, the
+`sonde_ext: true` adds an outdoor T° probe to the air node of z1. With `redemarrages`, the
 controller keeps its state in a temporary directory (`edge/controller/persist.py`): it is
 saved at the stop and read back by the new controller, which receives no message while
 stopped but the retained ones when it subscribes again. `run_fast` replays a
@@ -59,7 +59,7 @@ from pathlib import Path
 
 import yaml
 
-from common.mqtt import Detection, VisionResult, vision_topic
+from common.mqtt import Detection, SensorType, VisionResult, vision_topic
 
 from .faults import Faults, parse_fault
 from .model import ZoneParams
@@ -181,6 +181,7 @@ class Scenario:
     configs: list[ConfigEdit] = field(default_factory=list)
     modele: dict[str, dict[str, float]] = field(default_factory=dict)  # zone -> ZoneParams
     modele_physique: bool = False  # ZoneModelPhysique au lieu de ZoneModel (docs/18 S3)
+    sonde_ext: bool = False  # sonde de T° dehors sur le nœud air de z1 (docs/06 §4)
     path: Path | None = None
 
     @classmethod
@@ -250,6 +251,7 @@ class Scenario:
             configs=sorted(configs, key=lambda c: c.t),
             modele=modele,
             modele_physique=bool(raw.get("modele_physique", False)),
+            sonde_ext=bool(raw.get("sonde_ext", False)),
             path=path,
         )
         sc.faults()  # validates the fault syntax early
@@ -293,6 +295,9 @@ class Injector:
         self.cameras = {c.id: c for c in layout.cameras}
         if not scenario.cameras:
             layout.cameras = []
+        if scenario.sonde_ext:
+            node = next(n for n in layout.sensor_nodes if n.id == "esp32-01")
+            node.sensors = [*node.sensors, (SensorType.TEMPERATURE_EXT, None)]
         for zone, params in scenario.modele.items():  # before the zone models are built
             if zone not in layout.zones:
                 raise ValueError(f"modèle : zone {zone!r} inconnue")

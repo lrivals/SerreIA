@@ -400,5 +400,10 @@ d'humidité jamais ensemble sous 90 % d'HR). Le texte d'origine est gardé ci-de
   après tout changement de règle, il n'est pas suivi par git ;
 - agent avec Claude réel sur l'historique figé (`make agent-eval HISTORIQUE=…`) : taux de
   réussite, coût par conversation ;
-- scénario `hiver_gel` : la ventilation de température démarre encore à fond au passage à la
-  consigne de nuit, faute de T° extérieure dans la règle ; elle s'arrête maintenant à temps.
+- scénario `hiver_gel` : la ventilation de température démarre à fond au passage à la consigne
+  de nuit, et s'arrête à temps. Réduire sa puissance selon la T° extérieure a été essayé le
+  30/12/2026 et **non retenu** : sur `hiver_gel` et six journées simulées de novembre à mars,
+  avec et sans la règle, T° minimale à 0,2 °C près, 0 à 7 démarrages par jour et par zone,
+  chauffage sans écart de sens constant. À reprendre si la vraie serre se refroidit
+  davantage à ces démarrages.
+- `sonde_ext: true` dans un scénario ajoute la sonde `temperature_ext` au nœud air de z1.

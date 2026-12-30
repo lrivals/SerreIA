@@ -7,8 +7,8 @@
     python -m edge.controller.forecast campagne --graines 0 1 2 3 4   # banc P4 (docs/24)
 
 - Inputs, a 24 h window at a 10 min step: sensors (with the 3 h pressure trend of the
-  BMP280), actuator states, outside temperature (weather API, simulator), hour and season
-  (sin / cos), vision outputs (anomaly score, green area).
+  BMP280), actuator states, outside temperature (`temperature_ext` probe, simulator), hour
+  and season (sin / cos), vision outputs (anomaly score, green area).
 - Outputs: T, HR, pH and EC at +1 h and +6 h.
 - Model: GRU (Temporal Fusion Transformer later if the data allow it), trained with torch
   (`vision` extra) and exported to ONNX; the Pi runs it with onnxruntime, like edge/vision.
@@ -37,6 +37,7 @@ import json
 import logging
 import math
 from collections import deque
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -48,7 +49,7 @@ from common.mqtt import Actuator, PreuvePrevision, Preuves, SensorType
 
 from .context import Ctx
 from .decisions import AlertSpec, Order, Proposal, evidence, fmt, rule
-from .state import ZoneState
+from .state import GreenhouseState, ZoneState
 from .vision_alerts import abnormal_score
 
 log = logging.getLogger(__name__)
@@ -359,8 +360,20 @@ def train(
 # --- runtime (onnxruntime, Pi) ------------------------------------------------------------
 
 
-def history_frame(zs: ZoneState, now: datetime):
-    """Wide frame of the last 24 h of a zone, from the controller state."""
+def outdoor_history(state: GreenhouseState) -> deque | None:
+    """History of the outdoor probe: one serves every zone, whatever the zone of its node
+    (the one that spoke last if there are several); None without a probe."""
+    s = SensorType.TEMPERATURE_EXT
+    return max(
+        (h for zs in state.zones.values() if (h := zs.history.get(s))),
+        key=lambda h: h[-1][0],
+        default=None,
+    )
+
+
+def history_frame(zs: ZoneState, now: datetime, dehors: Iterable | None = None):
+    """Wide frame of the last 24 h of a zone, from the controller state; `dehors`: the
+    (instant, °C) of the outdoor probe (`outdoor_history`), the `t_ext` of the model."""
     import pandas as pd
 
     start = now - STEP * (WINDOW + 18)  # + the pressure trend lag
@@ -374,6 +387,9 @@ def history_frame(zs: ZoneState, now: datetime):
                 cols[name] = pd.Series(
                     [v for _, v in pts], index=pd.DatetimeIndex([t for t, _ in pts])
                 )
+    ext = [(t, v) for t, v in dehors or () if t >= start]
+    if ext:
+        cols["t_ext"] = pd.Series([v for _, v in ext], index=pd.DatetimeIndex([t for t, _ in ext]))
     vis = [(r.ts, abnormal_score(r), r.surface_verte_px) for r in zs.vision if r.ts >= start]
     if vis:
         idx = pd.DatetimeIndex([t for t, _, _ in vis])
@@ -457,6 +473,7 @@ class Level2:
     predictions: dict[str, dict[tuple[str, str], float]] = field(default_factory=dict)
     due: dict[str, deque] = field(default_factory=dict)  # zone -> (due ts, grandeur, value)
     residuals: dict[tuple[str, str], Residuals] = field(default_factory=dict)
+    dehors: deque | None = None  # `outdoor_history`, set by the controller at every tick
 
     def evaluate(self, ctx: Ctx) -> list[Proposal]:
         if self.forecaster is None:
@@ -465,7 +482,7 @@ class Level2:
         last = self.last.get(ctx.zone)
         if last is None or ctx.now - last >= self.period:
             self.last[ctx.zone] = ctx.now
-            pred = self.forecaster.predict(history_frame(ctx.zs, ctx.now))
+            pred = self.forecaster.predict(history_frame(ctx.zs, ctx.now, self.dehors))
             if pred is not None:
                 self.predictions[ctx.zone] = pred
                 q = self.due.setdefault(ctx.zone, deque())

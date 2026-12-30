@@ -140,6 +140,7 @@ const FAMILLE: Record<string, string> = {
   ph: "eau",
   ec: "eau",
   temp_eau: "eau",
+  temperature_ext: "dehors",
   niveau_cuve: "eau",
 };
 

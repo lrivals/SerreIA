@@ -129,7 +129,7 @@ SHT41 (×2 prévus dans `serre.yaml` : z1 et z2 — vérifier qu'il y en a deux)
 | **Capteur PAR** (quantum) : Apogee SQ-500 (≈ 400 €) ou capteur RS485 générique (60–120 €) + transceiver MAX3485 (2 €) | 60–400 € | le lux est faux sous LED horticole ; le complément DLI ([06 §6](06-capteurs-controle.md#6-implémentation-et-test-sur-pc), `lux_vers_ppfd`) gagnerait en justesse. Option bon marché : capteur spectral **AS7341** (≈ 15 €) étalonné une fois contre un vrai PAR |
 | **Débitmètre** à effet Hall (YF-S201 ou YF-B5) | 5–10 € | confirme que la pompe tourne réellement (`etat/`), détecte tuyau bouché ou pompe désamorcée |
 | **Humectation foliaire** (capteur à peigne, ou LWS Meter ≈ 150 €) | 10–150 € | l'indice de risque mildiou estime l'humectation à partir de l'HR ; une mesure directe valide l'idée L6 de [22](22-idees-litterature.md) |
-| T° / HR **extérieure** (SHT41 dans un abri, sur un nœud existant) | 10 € | l'API météo n'est pas encore branchée ([06 §6](06-capteurs-controle.md#6-implémentation-et-test-sur-pc)) ; une mesure locale sert au modèle thermique et au GRU |
+| T° **extérieure** : **DS18B20** étanche dans un abri, sur un nœud existant (pas un second SHT41 : même adresse I²C 0x44 que celui du nœud) | 3–6 € | mesure `temperature_ext` déjà comprise par le logiciel ([06 §1.2](06-capteurs-controle.md#12-capteurs-bom)), choisie à la place d'une API météo ; sert à l'historique et à l'entrée `t_ext` du GRU |
 | Mesure d'énergie : Shelly (déjà en §3) ou **INA219/INA226** sur le 12 V | 3–5 € | valide la consommation estimée par `backend/consumption` |
 
 ## 5. Arrosage de la zone terre (z1)

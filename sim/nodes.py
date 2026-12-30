@@ -49,6 +49,7 @@ log = logging.getLogger(__name__)
 PERIOD_S = 30.0
 NOISE = {
     SensorType.TEMPERATURE: 0.1,
+    SensorType.TEMPERATURE_EXT: 0.1,
     SensorType.HUMIDITE: 0.8,
     SensorType.CO2: 10.0,
     SensorType.LUX: 0.02,

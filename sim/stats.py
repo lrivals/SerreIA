@@ -30,6 +30,7 @@ LUX_VERS_PPFD = 0.0185  # default of the serre table (docs/09 §5)
 PHYSICAL_BOUNDS: dict[str, tuple[float, float]] = {
     "temperature": (-20.0, 60.0),  # °C, air
     "temp_eau": (0.0, 50.0),  # °C
+    "temperature_ext": (-30.0, 50.0),  # °C
     "humidite": (0.0, 100.0),  # % RH
     "humidite_sol": (0.0, 100.0),  # %
     "co2": (0.0, 10_000.0),  # ppm
