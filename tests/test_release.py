@@ -288,6 +288,17 @@ def test_failed_version_is_rolled_back(pi, etat):
 
 
 @needs_tools
+def test_failed_first_version_can_be_installed_again(pi):
+    r = pi.run("1.0.0", "--depuis", pi.release("1.0.0", etat="muet"))
+    assert r.returncode == 1 and "corriger puis relancer" in r.stderr
+    assert "exporter SERREIA_MQTT_USER" in r.stderr  # anonymous check: the likely cause
+    assert pi.link("current") is None
+    r = pi.run("1.0.0", "--depuis", pi.release("1.0.0"))
+    assert r.returncode == 0, r.stderr
+    assert pi.link("current") == "1.0.0"
+
+
+@needs_tools
 def test_failed_install_changes_nothing(pi):
     assert pi.run("1.0.0", "--depuis", pi.release("1.0.0")).returncode == 0
     r = pi.run("2.0.0", "--depuis", pi.release("2.0.0", etat="casse"))

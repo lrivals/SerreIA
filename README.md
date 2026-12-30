@@ -41,6 +41,8 @@ Choix structurants :
 | 21 | [Configurateur des pièces imprimées](docs/21-configurateur-impression-3d.md) | Écran `/impression` : choix des pièces selon la serre, matériaux, cotes, export de `hardware/mesures.toml` |
 | 22 | [Idées tirées de la littérature](docs/22-idees-litterature.md) | 16 idées sourcées (consignes, VPD, risque maladie, nutrition, vision, simulateur, prévision, agent) et tableau `recettes.yaml` contre littérature |
 | 23 | [Audit du matériel](docs/23-audit-materiel.md) | Matériel à acheter (calcul, nœuds, capteurs, arrosage, hydroponie, climat, LED), fournisseurs, budget par phase, bilan énergétique et intérêt du solaire |
+| 24 | [Protocoles expérimentaux](docs/24-protocoles-experimentaux.md) | Mesures à faire, critères fixés d'avance (P1 à P7) ; [résultats de la campagne de pannes](docs/24-p5-pannes.md) |
+| 25 | [Mise en service](docs/25-mise-en-service.md) | Le jour du matériel : Pi, broker, première version, nœuds, actionneurs, caméra, avec un contrôle par étape |
 | — | [Données sur Google Drive](docs/data-drive.md) | Archives des datasets, rclone, Colab, rapatriement des sorties |
 
 ## État actuel (17/10/2026)

@@ -54,12 +54,14 @@ rclone copy data_archives/<jeu>.tar.sha256 gdrive:SerreIA/data
 
 | Jeu | Contenu archivé (`data/…`) | Taille | Marqueur (`data/…`) | Sur le Drive | Remarque |
 |---|---|---|---|---|---|
-| `index` | `index.parquet`, `index_rejets.txt` | 7,4 Mo | `index.parquet` | 12/10/2026 | à repousser après chaque `build_index` |
-| `plantvillage` | `plantvillage/{color,segmented}` | 1,53 Go | `plantvillage/segmented/Tomato___healthy` | 12/10/2026 | `grayscale/` exclu (inutilisé) |
+| `index` | `index.parquet`, `index_rejets.txt` | 7,4 Mo | `index.parquet` | 30/12/2026 | à repousser après chaque `build_index` |
+| `plantvillage` | `plantvillage/{color,segmented}` | 1,53 Go | `plantvillage/segmented/Tomato___healthy` | 30/12/2026 | `grayscale/` exclu (inutilisé) |
 | `ccmt` | `ccmt/raw` | 1,36 Go | `ccmt/raw/Tomato/healthy` | 12/10/2026 | `augmented/` (6,9 Go, fuite) exclu |
-| `plantdoc` | `plantdoc/{train,test,crops}` | 1,71 Go | `plantdoc/crops/test` | 12/10/2026 | images VOC + crops du classifieur |
-| `backgrounds` | `backgrounds` | — | `backgrounds` | — | 126 fonds (docs/24 P3), archive poussée le 25/12/2026 |
+| `plantdoc` | `plantdoc/{train,test,crops}` | 1,71 Go | `plantdoc/crops/test` | 30/12/2026 | images VOC + crops du classifieur |
+| `backgrounds` | `backgrounds` | 45,6 Mo | `backgrounds` | 25/12/2026 | 126 fonds (docs/24 P3) |
 | `yolo` | `yolo` | — | `yolo/data.yaml` | — | jeu de détection (docs/04 §2), liens suivis ; reconstructible en ~1 min (`build_yolo_dataset`) |
+
+`plantvillage` et `plantdoc`, retirées du Drive le 23/12/2026 pour faire de la place, y sont revenues le 30/12 avec l'index à jour. Ce jour-là, les cinq archives du Drive (hors `yolo`) étaient identiques à celles du PC (MD5) et ont toutes leur manifest.
 
 Tailles : taille des archives (`ls -l data_archives/`). Après un envoi, remplir la colonne « Sur le Drive » avec la date. Vérifier l'espace avec `rclone about gdrive:` avant un gros envoi.
 
@@ -100,6 +102,7 @@ Colab écrit dans une base MLflow séparée (`mlruns/colab/mlflow.db`) : la réc
 - Seul le tar est lu sur le Drive, d'un bloc ; jamais les fichiers à travers le montage.
 - `pack` écrit `<jeu>.tar.part` puis le renomme : un `.tar` est complet. Un `.part` restant peut être supprimé.
 - `unpack` interrompu (Ctrl-C, session Colab coupée) peut laisser un dossier `data/.unpack-<jeu>.*` : il peut être supprimé, le jeu n'a pas été marqué prêt.
+- Comparer sans télécharger : `rclone hashsum MD5 gdrive:SerreIA/data` contre `md5sum data_archives/*.tar`. Le SHA-256 côté Drive n'est pas disponible avec toutes les versions de rclone (« hash type not supported »).
 - `SHA-256 MISMATCH` après `pull` : relancer `pull` (téléchargement abîmé). Si l'archive du Drive a été reconstruite sans son manifest, le réécrire (`manifest`) et le repousser.
 - Gros envoi : renvoyer aussi le manifest (`rclone copy data_archives/<jeu>.tar.sha256 gdrive:SerreIA/data`).
 - Gros envoi (> 10 Go) : le Drive met plusieurs minutes à finaliser ; rclone peut renvoyer tout le fichier sans le dire. Ne pas relancer `push` (il reconstruit l'archive) : renvoyer le tar existant puis comparer les tailles :

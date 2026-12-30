@@ -1,5 +1,7 @@
 # Exploitation du Pi (docs/05 §6)
 
+Première installation, dans l'ordre et avec un contrôle à chaque étape : [docs/25](../../docs/25-mise-en-service.md).
+
 Services systemd, redémarrage automatique (`Restart=always`) et watchdog logiciel
 (`WatchdogSec`, notifications `WATCHDOG=1` envoyées par les services) :
 

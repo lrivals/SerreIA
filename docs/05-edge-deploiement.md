@@ -9,7 +9,7 @@
 | Stockage | SSD NVMe (via HAT) ou USB | éviter la carte SD pour les écritures d'images |
 | Caméras | Camera Module 3 (CSI, ×2 ports) + webcams USB si besoin | NoIR possible plus tard (NDVI) |
 | Alimentation | 27 W officielle | |
-| OS | Raspberry Pi OS 64 bits (Bookworm), `hailo-all` | |
+| OS | Raspberry Pi OS 64 bits (**Trixie**, Python 3.13), `hailo-all` | pas Bookworm : son Python 3.11 est refusé par `serreia` (3.12 au moins) ; ordre des gestes : [25](25-mise-en-service.md) |
 
 ## 2. Chaîne d'export — `vision/export/`
 
