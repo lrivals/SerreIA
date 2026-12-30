@@ -49,6 +49,7 @@ from vision.eval.metrics import (
     threshold_at_specificity,
 )
 from vision.eval.p1 import p1_markdown, p1_report
+from vision.eval.p3 import PREDICTIONS, save_predictions
 from vision.eval.temperature import CALIBRATED, read_temperatures, softmax
 from vision.train.config import ROOT, resolve
 from vision.train.train_classifier import (
@@ -255,7 +256,8 @@ def run_eval(ckpt_path: Path, device, subset: int = 0, out_dir: Path | None = No
             continue
         df = df.reset_index(drop=True)
         if subset:
-            df = stratified_subset(df, subset, cfg["seed"])
+            # Fixed seed: every run of a smoke test sees the same crops (paired comparison, P3).
+            df = stratified_subset(df, subset, 0)
         log.info("%s : %d images", split, len(df))
         frames[split] = df
         # Classe metrics on PlantDoc only make sense on the classes it shares with training.
@@ -289,6 +291,13 @@ def run_eval(ckpt_path: Path, device, subset: int = 0, out_dir: Path | None = No
         scenes = {k: frames[k]["path"].astype(str).map(plantdoc_scene) for k in XDOMAIN_SPLITS}
         p1 = p1_report(val, test, *scenes.values(), temperatures, labels, restrict)
         log.info("P1 : %s %s", p1["verdict"], p1["raisons"])
+        save_predictions(
+            out_dir / PREDICTIONS,
+            all_preds,
+            {k: frames[k]["path"].astype(str).tolist() for k in XDOMAIN_SPLITS},
+            list(labels.classes),
+            restrict,
+        )
         if not np.isnan(seuil["seuil"]):
             results["test_xdomain"]["all"].update(
                 {
