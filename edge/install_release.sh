@@ -141,7 +141,9 @@ redemarrer() {  # vrai si tout est actif, le reste, si le contrôleur est en lig
     if deploye "$CONTROLEUR"; then
         # Le statut est retenu : `offline` (dernière volonté) si le contrôleur est tombé.
         until [[ $(mosquitto_sub -h localhost "${MQTT_AUTH[@]}" -t "$STATUS_TOPIC" -C 1 -W 5 2>/dev/null) == online ]]; do
-            ((SECONDS < fin)) || { echo "contrôleur absent de MQTT ($STATUS_TOPIC)" >&2; return 1; }
+            ((SECONDS < fin)) || { echo "contrôleur absent de MQTT ($STATUS_TOPIC)" >&2
+                ((${#MQTT_AUTH[@]})) || echo "broker avec mots de passe : exporter SERREIA_MQTT_USER et SERREIA_MQTT_PASSWORD (docs/25)" >&2
+                return 1; }
             sleep 1
         done
     fi
@@ -154,7 +156,10 @@ mettre_en_service() {  # <version> <version à rétablir en échec, ou vide>
     basculer current "$1"
     redemarrer && return
     echo "échec de $1" >&2
-    [[ -n $2 ]] || die "$1 ne démarre pas, et aucune version précédente à rétablir"
+    if [[ -z $2 ]]; then
+        rm "$PREFIX/current"  # sinon la même commande, relancée, répondrait « déjà en service »
+        die "$1 ne démarre pas, et aucune version précédente à rétablir : corriger puis relancer"
+    fi
     basculer current "$2"
     redemarrer || die "RETOUR ARRIÈRE EN ÉCHEC : intervenir sur le Pi"
     die "$1 annulée, $2 en service"
