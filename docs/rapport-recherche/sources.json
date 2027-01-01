@@ -1,0 +1,31 @@
+{
+  "depot": [
+    "README.md",
+    "docs/02-donnees.md",
+    "docs/03-classifieur.md",
+    "docs/04-detection-yolo.md",
+    "docs/06-capteurs-controle.md",
+    "docs/07-roadmap.md",
+    "docs/11-agent-decision.md",
+    "docs/14-resultats-phase1.md",
+    "docs/15-ameliorations-detection.md",
+    "docs/16-test-systeme-simule.md",
+    "docs/22-idees-litterature.md",
+    "docs/24-p5-pannes.md",
+    "docs/24-protocoles-experimentaux.md",
+    "backend/agent/questions.yaml",
+    "tools/backgrounds_manifest.csv",
+    "tools/backgrounds_rejets.csv"
+  ],
+  "donnees": [
+    "reports/1e8dfc9cdd014b6bbc246333319dba67/metrics.json",
+    "reports/1e8dfc9cdd014b6bbc246333319dba67/p2.json",
+    "reports/1e8dfc9cdd014b6bbc246333319dba67/p7.json",
+    "reports/p3*.json",
+    "runs/forecast_p4/resultats.json",
+    "runs/forecast_p4/*/resultat.json",
+    "runs/p5*/synthese.json",
+    "runs/p5*/resultats.jsonl",
+    "data/agent_eval/*.json"
+  ]
+}

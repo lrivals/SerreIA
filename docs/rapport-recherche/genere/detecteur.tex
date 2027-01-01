@@ -1,0 +1,17 @@
+\needspace{12\baselineskip}
+{\small
+\begin{longtable}{lrrrrrr}
+\caption{Détecteur de feuilles YOLOv8n, une graine. Deux sources : PlantDoc et PlantVillage, présentes aussi à l'entraînement (images différentes).}\label{tab:detecteur}\\
+\toprule
+\textbf{Jeu} & \textbf{images} & \textbf{boîtes} & \textbf{précision} & \textbf{rappel} & \textbf{mAP@0.5} & \textbf{mAP@0.5\string:0.95} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Jeu} & \textbf{images} & \textbf{boîtes} & \textbf{précision} & \textbf{rappel} & \textbf{mAP@0.5} & \textbf{mAP@0.5\string:0.95} \\
+\midrule\endhead
+\bottomrule\endfoot
+val, deux sources & 420 & 949 & 0,797 & 0,834 & 0,888 & 0,675 \\
+test, deux sources & 422 & 637 & 0,891 & 0,901 & 0,956 & 0,778 \\
+val, PlantDoc seul & 235 & 764 & 0{,}750 & 0{,}795 & 0{,}837 & 0{,}585 \\
+test, PlantDoc seul & 236 & 452 & 0{,}852 & 0{,}865 & 0{,}929 & 0{,}697 \\
+\end{longtable}
+\vspace{-0.8em}\source{docs/14-resultats-phase1.md §8.2, reports/1e8dfc9c…/p2.json}\par}

@@ -1,0 +1,18 @@
+\needspace{13\baselineskip}
+{\small
+\begin{longtable}{L{6.2cm}rll}
+\caption{Décision par image des deux étages. Cibles : fausses alertes au plus 0,15 et rappel au moins 0,90.}\label{tab:deux_etages}\\
+\toprule
+\textbf{Mesure} & \textbf{images saines} & \textbf{fausses alertes} & \textbf{rappel image} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Mesure} & \textbf{images saines} & \textbf{fausses alertes} & \textbf{rappel image} \\
+\midrule\endhead
+\bottomrule\endfoot
+octobre, TEST : classifieur E, règle « maximum » à 0,5 & 90 & 0{,}422 & 0{,}979 \\
+P2, réglage : règle pondérée & 74 & 0{,}135 & 0{,}938 \\
+\textbf{P2, TEST : règle pondérée} & 90 & 0{,}200 [0{,}125 ; 0{,}291] & 0{,}952 [0{,}916 ; 0{,}985] \\
+P2, réglage, boîtes de vérité & 74 & 0{,}135 [0{,}063 ; 0{,}213] & 0{,}963 [0{,}931 ; 0{,}988] \\
+P2, TEST, boîtes de vérité & 90 & 0{,}178 [0{,}108 ; 0{,}269] & 0{,}959 [0{,}924 ; 0{,}987] \\
+\end{longtable}
+\vspace{-0.8em}\source{docs/14-resultats-phase1.md §8.4, reports/1e8dfc9c…/p2.json}\par}

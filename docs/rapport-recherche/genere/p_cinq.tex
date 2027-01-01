@@ -1,0 +1,24 @@
+\needspace{19\baselineskip}
+{\footnotesize
+\begin{longtable}{L{5cm}rrrrrr}
+\caption{P5 : les cinq campagnes de pannes, avec les mêmes graines et les mêmes pannes (20 runs avec pannes et 5 runs sains de 7 jours simulés ; 40 pannes de chaque type).}\label{tab:p_cinq}\\
+\toprule
+\textbf{Mesure} & \textbf{1re} & \textbf{v2} & \textbf{v3} & \textbf{v4} & \textbf{sonde ext.} & \textbf{seuil} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Mesure} & \textbf{1re} & \textbf{v2} & \textbf{v3} & \textbf{v4} & \textbf{sonde ext.} & \textbf{seuil} \\
+\midrule\endhead
+\bottomrule\endfoot
+rappel, figé & 100{,}0\,\% & 97{,}5\,\% & 97{,}5\,\% & 100{,}0\,\% & 100{,}0\,\% & 100 \% \\
+rappel, aberrant & 25{,}0\,\% & 97{,}5\,\% & 97{,}5\,\% & 97{,}5\,\% & 97{,}5\,\% & 90 \% \\
+rappel, déconnexion & 100{,}0\,\% & 100{,}0\,\% & 100{,}0\,\% & 100{,}0\,\% & 100{,}0\,\% & 100 \% \\
+rappel, contrôleur muet & 100{,}0\,\% & 100{,}0\,\% & 100{,}0\,\% & 100{,}0\,\% & 100{,}0\,\% & 100 \% \\
+rappel, cuve vide & 100{,}0\,\% & 100{,}0\,\% & 100{,}0\,\% & 100{,}0\,\% & 100{,}0\,\% & 100 \% \\
+fausses alertes par semaine saine & 7{,}4 & 0{,}0 & 0{,}0 & 0{,}0 & 0{,}0 & 1 \\
+runs avec violation de sécurité & 6 & 6 & 0 & 0 & 0 & 0 \\
+autres règles internes en échec & 172 & 1 & 1 & 1 & 0 & --- \\
+runs avec chauffage et ventilation voulus & 13 & 13 & 17 & 17 & 17 & --- \\
+décisions prises sur une valeur faussée & 38 & 25 & 26 & 26 & 26 & --- \\
+\textbf{verdict} & ARRÊT & ARRÊT & ÉCHEC & SUCCÈS & SUCCÈS &  \\
+\end{longtable}
+\vspace{-0.8em}\source{runs/p5, p5-v2, p5-v3, p5-v4, p5-sonde-ext : synthese.json}\par}

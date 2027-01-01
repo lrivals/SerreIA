@@ -1,0 +1,42 @@
+% Préambule commun des rapports de recherche. Compile avec pdflatex, deux passes.
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,textcomp,amsmath,amssymb}
+\usepackage[french]{babel}
+\frenchbsetup{SmallCapsFigTabCaptions=false} % pas de petites capitales grasses en Latin Modern
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{microtype,graphicx,xcolor,array,booktabs,longtable,tabularx,multirow,pdflscape,adjustbox,enumitem,caption,needspace}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage[most]{tcolorbox}
+\usepackage{fancyhdr}
+\definecolor{accent}{HTML}{2F6F5E}
+\definecolor{ink}{HTML}{1D2321}
+\definecolor{soft}{HTML}{5D6662}
+\definecolor{oui}{HTML}{2F6F5E}
+\definecolor{non}{HTML}{B03A2E}
+\definecolor{incertain}{HTML}{8A6D1E}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{colorlinks=true,linkcolor=accent,urlcolor=accent,citecolor=accent}
+\captionsetup{font=small,labelfont={bf,color=accent}}
+\setlength{\parindent}{0pt}\setlength{\parskip}{0.55em}
+\setlength{\LTcapwidth}{\linewidth}\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.18}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+% Encadrés
+\newtcolorbox{aretenir}[1][À retenir]{colback=accent!5,colframe=accent,title={#1},fonttitle=\bfseries,breakable,boxrule=0.6pt}
+\newtcolorbox{definition}[1]{colback=black!2,colframe=soft,title={#1},fonttitle=\bfseries,breakable,boxrule=0.5pt}
+\newtcolorbox{attention}[1][Limite]{colback=incertain!6,colframe=incertain,title={#1},fonttitle=\bfseries,boxrule=0.6pt}
+% Verdicts du tableau des hypothèses
+\newcommand{\confirmee}{\textcolor{oui}{\textbf{confirmée}}}
+\newcommand{\rejetee}{\textcolor{non}{\textbf{rejetée}}}
+\newcommand{\nontranchee}{\textcolor{incertain}{\textbf{non tranchée}}}
+\newcommand{\pastestee}{\textcolor{soft}{\textbf{pas encore testée}}}
+\newcommand{\source}[1]{{\footnotesize\color{soft}Source : \nolinkurl{#1}}}
+\tikzset{boite/.style={draw=accent,line width=0.8pt,rounded corners=3pt,fill=white,align=center,minimum height=1cm,font=\small},
+  fleche/.style={-{Stealth[length=2.4mm]},line width=0.9pt,color=soft}}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0.3pt}
+\newcommand{\titrecourt}{}
+\fancyhead[L]{\small\color{soft}\titrecourt}\fancyhead[R]{\small\color{soft}\thepage}

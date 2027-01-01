@@ -1,0 +1,17 @@
+\needspace{12\baselineskip}
+{\footnotesize
+\begin{longtable}{lrrrrrrrrr}
+\caption{Classifieur retenu, mesuré le 25/12/2026 au seuil habituel de 0,5. Rappel, spécificité et précision portent sur la décision « anormal ». Une seule graine.}\label{tab:classifieur}\\
+\toprule
+\textbf{Jeu} & \textbf{n} & \textbf{rappel} & \textbf{spéc.} & \textbf{préc.} & \textbf{F1 santé} & \textbf{AUROC} & \textbf{espèce} & \textbf{F1 classe} & \textbf{top-3} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Jeu} & \textbf{n} & \textbf{rappel} & \textbf{spéc.} & \textbf{préc.} & \textbf{F1 santé} & \textbf{AUROC} & \textbf{espèce} & \textbf{F1 classe} & \textbf{top-3} \\
+\midrule\endhead
+\bottomrule\endfoot
+test, PlantVillage & 5\,431 & 1{,}000 & 0{,}998 & 0{,}999 & 0{,}999 & 0{,}999 & 1{,}000 & 0{,}997 & 1{,}000 \\
+test, CCMT & 2\,453 & 0{,}993 & 0{,}975 & 0{,}996 & 0{,}979 & 0{,}999 & 1{,}000 & 0{,}962 & 0{,}998 \\
+\texttt{val\_xdomain} & 755 & 0{,}995 & 0{,}607 & 0{,}726 & 0{,}796 & 0{,}916 & 0{,}474 & 0{,}301 & 0{,}462 \\
+\texttt{test\_xdomain} & 7\,910 & 0{,}985 & 0{,}493 & 0{,}675 & 0{,}727 & 0{,}879 & 0{,}458 & 0{,}260 & 0{,}435 \\
+\end{longtable}
+\vspace{-0.8em}\source{reports/1e8dfc9c…/metrics.json}\par}
