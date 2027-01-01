@@ -1,0 +1,19 @@
+\needspace{14\baselineskip}
+{\footnotesize
+\begin{longtable}{L{4cm}rrrrrrr}
+\caption{Ablations d'octobre 2026, une graine par variante. Toutes les colonnes sauf la première sont mesurées sur PlantDoc. La spécificité n'a pas été rapportée.}\label{tab:ablations}\\
+\toprule
+\textbf{Variante} & \textbf{F1 (domaine)} & \textbf{rappel} & \textbf{F1 santé} & \textbf{AUROC} & \textbf{F1 classe} & \textbf{top-3} & \textbf{ECE} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Variante} & \textbf{F1 (domaine)} & \textbf{rappel} & \textbf{F1 santé} & \textbf{AUROC} & \textbf{F1 classe} & \textbf{top-3} & \textbf{ECE} \\
+\midrule\endhead
+\bottomrule\endfoot
+A : augmentations légères & 1{,}000 & 0{,}869 & 0{,}705 & 0{,}820 & 0{,}188 & 0{,}390 & 0{,}148 \\
+B : A + augmentations fortes & 1{,}000 & 0{,}960 & 0{,}734 & 0{,}870 & 0{,}286 & 0{,}530 & 0{,}115 \\
+C : B (fond non actif) & 1{,}000 & 0{,}973 & 0{,}735 & 0{,}876 & 0{,}289 & 0{,}535 & 0{,}116 \\
+D : B + CCMT & 0{,}995 & 0{,}987 & 0{,}711 & 0{,}882 & 0{,}242 & 0{,}417 & 0{,}150 \\
+E : D avec ConvNeXt-Nano & 0{,}995 & 0{,}970 & 0{,}734 & 0{,}866 & 0{,}271 & 0{,}400 & 0{,}143 \\
+run retenu (réglages de D) & 0{,}995 & 0{,}986 & 0{,}733 & 0{,}882 & 0{,}264 & 0{,}437 & 0{,}130 \\
+\end{longtable}
+\vspace{-0.8em}\source{docs/14-resultats-phase1.md §4}\par}

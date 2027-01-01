@@ -1,0 +1,21 @@
+\needspace{16\baselineskip}
+{\small
+\begin{longtable}{lrrrr}
+\caption{P4 : nombre de graines où le premier modèle a l'erreur la plus basse, et gain relatif de la GRU sur LightGBM (négatif : la GRU est moins bonne). LGBM : LightGBM ; P : persistance ; P24 : persistance à 24 h.}\label{tab:p_quatre_victoires}\\
+\toprule
+\textbf{Saison, grandeur, horizon} & \textbf{LGBM $<$ P} & \textbf{LGBM $<$ P24} & \textbf{GRU $<$ LGBM} & \textbf{gain de la GRU} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Saison, grandeur, horizon} & \textbf{LGBM $<$ P} & \textbf{LGBM $<$ P24} & \textbf{GRU $<$ LGBM} & \textbf{gain de la GRU} \\
+\midrule\endhead
+\bottomrule\endfoot
+printemps, T° +1 h & 4/5 & 5/5 & 0/5 & $-$0{,}33 $\pm$ 0{,}18 \\
+printemps, T° +6 h & 5/5 & 1/5 & 2/5 & $-$0{,}08 $\pm$ 0{,}17 \\
+printemps, HR +1 h & 3/5 & 5/5 & 0/5 & $-$0{,}17 $\pm$ 0{,}10 \\
+printemps, HR +6 h & 5/5 & 5/5 & 1/5 & $-$0{,}17 $\pm$ 0{,}27 \\
+été, T° +1 h & 5/5 & 5/5 & 0/5 & $-$0{,}47 $\pm$ 0{,}18 \\
+été, T° +6 h & 5/5 & 5/5 & 0/5 & $-$0{,}27 $\pm$ 0{,}20 \\
+été, HR +1 h & 5/5 & 5/5 & 0/5 & $-$0{,}34 $\pm$ 0{,}06 \\
+été, HR +6 h & 5/5 & 5/5 & 1/5 & $-$0{,}13 $\pm$ 0{,}15 \\
+\end{longtable}
+\vspace{-0.8em}\source{runs/forecast_p4/resultats.json et runs/forecast_p4/<saison>_graine<n>/resultat.json}\par}

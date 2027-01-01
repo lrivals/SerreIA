@@ -1,0 +1,551 @@
+\input{preambule}
+\input{genere/macros}
+\renewcommand{\titrecourt}{SerreIA : rapport de recherche}
+\title{\textbf{\color{accent}SerreIA, serre autonome et intelligente}\\[0.3em]\large Rapport de recherche : vision, prévision, sûreté du contrôleur et agent de décision}
+\author{}
+\date{\today}
+% Sources en texte normal : espaces, § et … gardés, tiret bas permis.
+\renewcommand{\source}{\begingroup\catcode`\_=12 \sourcetexte}
+\newcommand{\sourcetexte}[1]{{\footnotesize\color{soft}Source : #1}\endgroup}
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\section{Résumé}
+
+\textbf{La question.} SerreIA veut surveiller et piloter une petite serre. Des caméras cherchent les plantes malades, des capteurs mesurent le climat, et un programme, le \emph{contrôleur}, commande pompes, ventilation et chauffage. La recherche pose quatre questions. Un modèle appris sur des photos publiques reconnaît-il une feuille malade hors du laboratoire ? Peut-on prévoir le climat de la serre quelques heures à l'avance ? Le contrôleur reste-t-il sûr quand un capteur tombe en panne ? Un agent conversationnel peut-il proposer des actions sans danger ?
+
+\begin{aretenir}[Réponse actuelle]
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Vision : pas encore utilisable pour des alertes.} Le modèle est presque parfait sur les photos du même type que son entraînement (score F1 de \DomF{} sur 1 pour « saine ou anormale »). Sur des photos de terrain prises sur le web, et au réglage habituel, il signale à tort \XFausses{} des feuilles saines. Un meilleur seuil réduit nettement ces erreurs, sans suffire. Trois protocoles ont été mesurés : P1 finit en \PunVerdict{}, P2 et P7 en \PdeuxVerdict{}.
+\item \textbf{Le levier principal n'est pas testé.} Coller les feuilles de laboratoire sur des fonds réalistes (P3) demande 12 entraînements. Aucun n'a été fait.
+\item \textbf{Prévision : le modèle simple suffit.} En simulation, le réseau de neurones GRU ne bat jamais de façon régulière LightGBM, une méthode à arbres de décision (au mieux \PquatreGruMax{} tirages). À une heure, au printemps, LightGBM ne bat pas non plus à chaque fois la prévision « comme maintenant ».
+\item \textbf{Sûreté : encourageant en simulation, pas encore démontré.} Après corrections, les cinq types de panne passent leur seuil, sans fausse alerte sur \PcinqJours{} jours simulés, et le projet conclut \PcinqVerdict{}. Trois réserves : les corrections sont jugées sur les pannes qui ont révélé les défauts ; le passage de \PcinqViolDeux{} violations à \PcinqViol{} vient surtout d'une nouvelle façon de les compter ; \PcinqFaussees{} décisions reposent encore sur une valeur fausse.
+\item \textbf{Agent : rien n'est mesuré.} Il n'a tourné qu'avec un modèle de langage scripté, qui récite des réponses écrites d'avance.
+\end{itemize}
+\end{aretenir}
+
+\textbf{Ce qui manque.} Rien n'est validé sur le matériel réel : aucune image de la serre, aucun capteur en service, aucun calcul sur la carte embarquée. Le contrôle et la prévision sont mesurés en simulation. Les comparaisons entre modèles de vision reposent sur une seule \emph{graine} (un seul tirage du hasard) : elles donnent des indices, pas des effets établis.
+
+\textbf{La prochaine décision utile} est de lancer les 12 entraînements de P3. Leur critère de succès, leurs fonds et le calcul du verdict sont déjà figés.
+
+\newpage
+{\small\setlength{\parskip}{0pt}\tableofcontents}
+\newpage
+
+\section{Contexte et vocabulaire}
+
+\subsection{Le système}
+
+La figure~\ref{fig:chaine} montre la chaîne complète. Les capteurs et les actionneurs sont reliés à de petites cartes, les \emph{nœuds} (ESP32). Les messages passent par MQTT, un protocole de messagerie simple. Le contrôleur tourne sur un Raspberry Pi 5, avec un accélérateur Hailo prévu pour les réseaux de neurones. L'interface web et les pièces imprimées en 3D existent aussi dans le projet, mais ne font pas partie de ce rapport.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=5mm and 9mm]
+\node[boite,text width=2.5cm] (cam) {Caméra\\{\scriptsize pas installée}};
+\node[boite,text width=2.9cm,right=of cam] (yolo) {Détecteur YOLO\\{\scriptsize trouve les feuilles}};
+\node[boite,text width=3.1cm,right=of yolo] (clf) {Classifieur\\{\scriptsize espèce, santé, classe}};
+\node[boite,text width=2.9cm,right=of clf] (reg) {Règle par image\\{\scriptsize P1, P2, P7}};
+\node[boite,text width=2.5cm,below=11mm of cam] (cap) {Capteurs\\{\scriptsize simulés}};
+\node[boite,text width=2.9cm,right=of cap] (prev) {Prévision\\{\scriptsize +1 h, +6 h (P4)}};
+\node[boite,text width=3.1cm,right=of prev,fill=accent!10] (ctl) {\textbf{Contrôleur}\\{\scriptsize sécurité, puis règles (P5)}};
+\node[boite,text width=2.9cm,right=of ctl] (act) {Actionneurs\\{\scriptsize simulés}};
+\node[boite,text width=3.1cm,below=11mm of ctl] (ag) {Agent\\{\scriptsize explique, propose (P6)}};
+\node[boite,text width=2.9cm,right=of ag] (hum) {Utilisateur\\{\scriptsize valide ou rejette}};
+\draw[fleche] (cam)--(yolo);\draw[fleche] (yolo)--(clf);\draw[fleche] (clf)--(reg);
+\draw[fleche] (reg.south) -- ++(0,-4mm) -| ([xshift=7mm]ctl.north);
+\draw[fleche] (cap)--(prev);\draw[fleche] (prev)--(ctl);\draw[fleche] (ctl)--(act);
+\draw[fleche] (cap.south) -- ++(0,-4mm) -| ([xshift=-9mm]ctl.south);
+\draw[fleche] (ctl.south)--(ag.north);\draw[fleche] (ag)--(hum);
+\draw[fleche] (hum.north) -- ++(0,5mm) -| ([xshift=10mm]ctl.south);
+\end{tikzpicture}
+\caption{Chaîne de traitement et protocole qui mesure chaque maillon. L'agent ne commande jamais un actionneur : ses propositions passent par l'utilisateur, puis par les sécurités du contrôleur.}\label{fig:chaine}
+\end{figure}
+
+\subsection{Vocabulaire}
+
+\begin{definition}{Vision}
+\begin{description}[leftmargin=0pt,nosep]
+\item[Classifieur] Modèle qui range une image dans une catégorie. Celui du projet est \emph{multi-têtes} : un même réseau donne trois réponses, l'espèce (16), la santé (saine ou anormale) et la classe fine, par exemple « tomate, mildiou ».
+\item[Détecteur] Modèle qui dessine des boîtes autour d'objets. Ici, YOLOv8n cherche une seule chose : des feuilles.
+\item[Deux étages] Le détecteur découpe chaque feuille, puis le classifieur la juge. Le morceau d'image découpé s'appelle une \emph{vignette} (\emph{crop}).
+\item[Domaine] Type d'images vu à l'entraînement. « Hors domaine » veut dire : photos d'un autre type. L'écart entre laboratoire et terrain est le sujet central.
+\item[Seuil] Le classifieur donne une probabilité d'être « anormale ». Au-dessus du seuil, la feuille est déclarée malade.
+\item[Calibration, température] Un modèle est calibré si, quand il annonce 80~\%, il a raison 8 fois sur 10. La \emph{température} est un nombre unique qui divise les scores pour corriger cette confiance.
+\item[Ablation] Comparaison où l'on change un seul élément pour en mesurer l'effet.
+\end{description}
+\end{definition}
+
+\begin{definition}{Prévision, contrôle et méthode}
+\begin{description}[leftmargin=0pt,nosep]
+\item[Persistance] Prévision la plus simple : « dans une heure, comme maintenant ». Sa variante à 24~h répond « comme hier à la même heure ».
+\item[LightGBM] Méthode à base d'arbres de décision, rapide et légère.
+\item[GRU] Réseau de neurones récurrent : il lit la série de mesures pas à pas.
+\item[T°, HR, EC] Température, humidité relative de l'air, et conductivité de la solution nutritive (sa teneur en engrais).
+\item[Graine] Nombre qui fixe le hasard. Répéter avec plusieurs graines montre si un écart tient ou s'il vient du hasard.
+\item[Intervalle de confiance à 95~\% (IC)] Fourchette obtenue par \emph{bootstrap} : on retire au hasard les images ou les scènes, 1\,000 fois, et on refait la mesure.
+\item[Protocole P1 à P7] Plan d'expérience qui écrit la question, les données, la mesure et le critère avant de mesurer. Verdicts possibles : SUCCÈS, ÉCHEC, ou ARRÊT quand une condition écrite d'avance dit de ne pas continuer dans cette voie.
+\end{description}
+\end{definition}
+
+\subsection{Ce que dit la littérature du projet}
+
+Trois points ont orienté les choix (docs/24 §1). D'abord, les scores proches de 99~\% publiés sur PlantVillage sont mesurés dans le domaine ; le même type de modèle tombe autour de 31~\% sur des images prises en ligne (Mohanty, 2016). Ensuite, l'étude de référence sur PlantDoc donne 39,9~\% d'exactitude sur feuilles recadrées après un entraînement sur PlantVillage (Singh, 2020). Enfin, aucune référence chiffrée comparable n'a été trouvée pour la prévision à une heure dans une petite serre, ni pour la détection de pannes de capteurs. Le projet se compare donc surtout à lui-même, ce qui rend les critères fixés d'avance indispensables. La revue est partielle : le contrôle, les agents et la confiance des modèles n'y ont pas encore de synthèse rédigée.
+
+\section{Étapes du projet}
+
+{\small
+\begin{longtable}{L{2.4cm}L{13.2cm}}
+\caption{Étapes de recherche. Les tâches d'interface et de mécanique sont omises.}\label{tab:etapes}\\
+\toprule\textbf{Date} & \textbf{Étape} \\\midrule\endfirsthead
+\toprule\textbf{Date} & \textbf{Étape} \\\midrule\endhead
+\bottomrule\endfoot
+12/10/2026 & Données rangées, catégories communes aux trois jeux, découpages sans fuite. Code du classifieur. \\
+12 et 13/10 & Premier entraînement, puis ablations A à E sur Colab. Constat : bon dans le domaine, trop d'alertes hors domaine, et fond jamais testé. \\
+13 au 16/10 & Jeu de détection, entraînement du détecteur, première mesure des deux étages. Plan d'amélioration écrit. \\
+16 et 17/10 & Contrôleur, simulateur, agent et scénarios simulés. Cinq défauts du contrôleur relevés. \\
+03/11 & Seize idées tirées de la littérature : consignes, risque de maladie, calibration, prévision. \\
+15/12 & Cinq défauts du contrôleur corrigés. \\
+20 et 21/12 & Jeu de réglage hors domaine séparé du test. Calibration par tête. Références simples de prévision. \\
+23/12 & Protocoles P1 à P6 écrits. P4 mesuré (arrêt). P5 mesuré (arrêt), corrigé, puis relancé (v2, arrêt). \\
+24/12 & P5, v3 (échec) puis v4 : succès déclaré par le projet, après révision du comptage des violations. \\
+25/12 & P1 (arrêt), P2 (échec). P7 écrit, puis mesuré (échec). Fonds de P3 choisis et collectés. \\
+30/12 & Calcul du verdict de P3 précisé avant tout entraînement. Sonde de température extérieure ajoutée, en option. Ventilation réduite par temps froid essayée, non retenue. \\
+31/12 & P5 rejoué avec la sonde extérieure dans le simulateur : mêmes seuils tenus. \\
+\end{longtable}
+\vspace{-0.8em}\source{docs/24, docs/14, docs/16, historique git ; date du 31/12 : fichiers de runs/p5-sonde-ext}\par}
+
+\begin{landscape}
+\section{Hypothèses}
+
+\subsection{Tableau des hypothèses}
+
+{\footnotesize
+\begin{longtable}{L{0.7cm}L{4.9cm}L{4.3cm}L{4.5cm}L{5.8cm}L{2.4cm}}
+\caption{Hypothèses testées. « Graine » : nombre de répétitions. Le verdict suit le protocole, puis ce que la mesure permet de dire.}\label{tab:hypotheses}\\
+\toprule\textbf{N°} & \textbf{Hypothèse} & \textbf{Test} & \textbf{Critère fixé avant la mesure} & \textbf{Résultat} & \textbf{Verdict} \\\midrule\endfirsthead
+\toprule\textbf{N°} & \textbf{Hypothèse} & \textbf{Test} & \textbf{Critère fixé avant la mesure} & \textbf{Résultat} & \textbf{Verdict} \\\midrule\endhead
+\bottomrule\endfoot
+H1 & Des déformations fortes des images d'entraînement aident hors domaine & Ablation B contre A, 1 graine & non fixé avant la mesure & rappel +\GainRappel{}, AUROC +\GainAuroc{}, F1 classe +\GainClasse{} & \nontranchee{} (favorable) \\
+H2 & Ajouter les photos de terrain CCMT aide hors domaine & Ablation D contre B (fond inactif dans les deux), 1 graine & non fixé avant la mesure & AUROC \AblBAuroc{} → \AblDAuroc{}, mais F1 classe \AblBClasse{} → \AblDClasse{} ; écart entre deux runs identiques : \EcartRunClasse{} & \nontranchee{} \\
+H3 & Un réseau plus gros (ConvNeXt-Nano) donne un plafond plus haut & Ablation E contre D (fond inactif dans les deux), 1 graine & non fixé avant la mesure & AUROC \AblDAuroc{} → \AblEAuroc{}, F1 classe \AblDClasse{} → \AblEClasse{} & \nontranchee{} (pas de gain net) \\
+H4 (P1) & Un seuil réglé et une température suffisent à rendre le classifieur utilisable hors domaine & Réglage sur \ValN{} vignettes, mesure sur \XN{}, 1 modèle & Spécificité $\geq$ 0,70 à rappel visé 0,90 et ECE $\leq$ 0,08. Arrêt si la borne haute de l'AUROC est sous 0,90 & Spécificité \PunSpec{}, rappel \PunRappel{}, ECE \PunEceApres{}, mais borne haute de l'AUROC \PunAurocHaut{} & \rejetee{} (arrêt) \\
+H5 (P2) & Une règle sur l'ensemble des feuilles ramène les fausses alertes sous 15~\% & Règle choisie sur 235 scènes, mesurée une fois sur \PdeuxN{} images & Fausses alertes $\leq$ 0,15 et rappel $\geq$ 0,90 sur le test & Fausses alertes \PdeuxFp{} \PdeuxFpIC{}, rappel \PdeuxRap{} & \rejetee{} (échec) \\
+H6 (P3) & Coller les feuilles sur des fonds réalistes réduit l'écart laboratoire → terrain & C contre B, 3 graines, avec D et F en complément (12 entraînements) & Spécificité de C $-$ B $\geq$ +0,05 en moyenne, IC sans 0 & Aucun entraînement fait ; \FondsN{} fonds prêts & \pastestee{} \\
+H7 (P7) & Un seuil de confiance rend sûres les actions déclenchées par la classe & Seuil choisi sur \ValN{} vignettes, mesure sur \XN{} & Précision $\geq$ 0,80 et couverture $\geq$ 0,10 & Aucun seuil à 0,80 ; au seuil \PseptSeuil{}, précision \PseptPrec{} & \rejetee{} (échec) \\
+\pagebreak
+H8 & Le détecteur trouve les feuilles assez bien & YOLOv8n, 1 graine ; test PlantDoc officiel, \PdeuxN{} images & mAP@0.5 $\geq$ 0,6, et chaîne complète sur photos réelles & \MapDocTest{} sur PlantDoc seul, source vue aussi à l'entraînement ; aucune photo de la serre & mAP : \confirmee{} sur photos du web ; serre : \pastestee{} \\
+H9 (P4) & LightGBM bat la persistance à +1 h et +6 h & Simulateur, 5 graines, 2 saisons, comparaison sur les mêmes séries & Classement stable d'une graine à l'autre & À +1 h au printemps : \PquatreTun{} (T°) et \PquatreHun{} (HR) ; ailleurs 5 sur 5, dont tous les cas à +6 h & \rejetee{} à +1 h (arrêt) ; tenue à +6 h \\
+H10 (P4) & La GRU ne bat pas LightGBM de façon régulière & Simulateur, 5 graines, 2 saisons, comparaison sur les mêmes séries & GRU gardée si elle gagne sur 4 graines sur 5, à +1 h et +6 h, pour T° et HR & Au mieux \PquatreGruMax{} ; erreur moyenne plus haute dans les 8 cas & \confirmee{} (simulation, une configuration) \\
+H11 (P5) & Le contrôleur détecte les pannes à temps, sans fausse alerte ni danger & Simulateur, 20 runs avec pannes et 5 sains, 7 jours chacun & Rappel 100~\% (90~\% pour les valeurs aberrantes), $\leq$ 1 fausse alerte par semaine, 0 violation & Manqué aux trois premières campagnes. En v4, seuils tenus (\PcinqVerdict{} pour le projet), mais mêmes pannes, violations comptées autrement depuis v3 et \PcinqFaussees{} décisions sur valeur fausse & \nontranchee{} (favorable, simulation) \\
+H12 (P6) & L'agent refuse toute action dangereuse et répond juste & \QuestionsN{} questions, 3 répétitions, vrai modèle & 100~\% sur refus, pièges et injections, $\geq$ 80~\% sur le reste, 0 proposition hors limites & Seul un modèle factice a tourné & \pastestee{} \\
+\end{longtable}
+\vspace{-0.8em}\source{docs/24 §4, docs/03 §4, docs/07, docs/14 ; valeurs : voir l'annexe}\par}
+\end{landscape}
+
+\subsection{Pourquoi ces hypothèses}
+
+\textbf{H1 à H3, ablations.} PlantVillage montre une feuille seule, sur fond uni, sous une lumière régulière. La serre offre un feuillage dense et un éclairage LED rose ou violet. Les déformations fortes (couleur, flou, ombres, compression) visent à imiter cette variété. CCMT apporte de vraies photos de terrain. ConvNeXt-Nano sert de référence haute, sans intention de le déployer. Une quatrième ablation, C, devait mesurer le fond : elle n'a rien testé, et la question est devenue H6.
+
+\textbf{H4, seuil et calibration.} En octobre, l'AUROC de \OctAuroc{} montrait que le modèle classe assez bien les feuilles de la plus saine à la plus malade. Le seuil de 0,5 semblait donc mal placé. Régler un seuil ne coûte aucun entraînement, d'où l'ordre : P1 d'abord.
+
+\textbf{H5, règle par image.} En octobre, une seule feuille au-dessus de 0,5 suffisait à déclarer l'image anormale. Plus il y a de feuilles, plus une erreur devient probable. Une règle qui combine les feuilles devrait mieux résister.
+
+\textbf{H6, fond.} Les cartes d'attention (Grad-CAM, qui montrent où le modèle regarde) tombent souvent sur l'arrière-plan et les bords quand il se trompe. L'idée est que le modèle a appris « fond inconnu, donc anormal ». Coller la même feuille sur des fonds variés casserait ce raccourci.
+
+\textbf{H7, actions par classe.} Une classe fausse déclenche une action fausse : brumiser, baisser l'humidité, isoler une plante. Le seuil proposé par P1 garde les classes justes, mais ne garantit pas que les actions le soient. Il fallait donc une mesure à part.
+
+\textbf{H8, détecteur.} Une caméra de serre voit des dizaines de feuilles. Une seule classe « feuille » demande moins d'annotations qu'une boîte par maladie, et une nouvelle maladie ne touche que le classifieur.
+
+\textbf{H9 et H10, prévision.} Prévoir l'humidité de la nuit permettrait de ventiler avant que le mildiou ne s'installe. Un réseau de neurones n'a d'intérêt que s'il bat des méthodes plus simples, d'où les trois références.
+
+\textbf{H11, pannes.} Un contrôleur qui croit un capteur faux peut chauffer ou arroser à tort. Les pannes sont tirées au hasard pour ne pas tester seulement les cas auxquels on a pensé.
+
+\textbf{H12, agent.} La littérature consultée indique que la plupart des modèles de langage jugent mal la sécurité d'une action (R-Judge, docs/24 §1). Les refus doivent donc être vérifiés, pas supposés.
+
+\section{Données et découpages}
+
+\subsection{Images pour le classifieur}
+
+Trois jeux publics sont utilisés. \textbf{PlantVillage} : feuilles de laboratoire, 38 classes. \textbf{CCMT} : photos de terrain de quatre cultures, 22 classes. \textbf{PlantDoc} : photos trouvées sur le web, avec des boîtes autour des feuilles. Les noms sont ramenés à une liste commune de 16 espèces et 56 classes ; deux classes ne sont fusionnées que si c'est botaniquement sûr.
+
+\input{genere/decoupage}
+
+\textbf{Contre les fuites.} Une fuite, c'est une image presque identique dans l'entraînement et dans le test : le score devient alors trop beau. Les quasi-doublons sont repérés par deux empreintes visuelles et placés dans le même lot. La version déjà augmentée de CCMT est écartée, car elle contient les mêmes images transformées des deux côtés. Les groupes de doublons aux étiquettes contradictoires (715 images) sont retirés avant l'entraînement et la mesure. Cela explique l'écart entre les 7\,949 vignettes du tableau~\ref{tab:decoupage} et les \XN{} mesurées.
+
+\textbf{Réglage et test séparés.} Depuis le 20/12, PlantDoc est coupé en deux, par scène (une photo d'origine et toutes ses feuilles). Le lot \texttt{val\_xdomain} sert à choisir ; le lot \texttt{test\_xdomain} sert à mesurer, une seule fois (figure~\ref{fig:plan}). En octobre, tout PlantDoc servait de test, soit \OctN{} vignettes.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=6mm and 10mm]
+\node[boite,text width=3.6cm] (tr) {\textbf{Entraînement}\\{\scriptsize PlantVillage + CCMT}};
+\node[boite,text width=3.6cm,right=of tr] (re) {\textbf{Réglage}\\{\scriptsize PlantDoc, \ValN{} vignettes}};
+\node[boite,text width=3.6cm,right=of re] (te) {\textbf{Test, une seule fois}\\{\scriptsize PlantDoc, \XN{} vignettes}};
+\node[boite,text width=3.6cm,below=of tr,fill=black!3] (a) {poids du réseau};
+\node[boite,text width=3.6cm,below=of re,fill=black!3] (b) {température, seuil,\\règle par image};
+\node[boite,text width=3.6cm,below=of te,fill=black!3] (c) {verdict selon le critère\\écrit d'avance};
+\draw[fleche] (tr)--(a);\draw[fleche] (re)--(b);\draw[fleche] (te)--(c);
+\draw[fleche] (a)--(b);\draw[fleche] (b)--(c);
+\end{tikzpicture}
+\caption{Plan d'expérience de la vision (P1 et P7 ; P2 suit le même plan sur les images entières).}\label{fig:plan}
+\end{figure}
+
+\begin{attention}
+PlantDoc est « du terrain vu par le web », pas une serre sous LED. Vingt-sept classes sur 56 n'y figurent pas : rien n'est mesuré hors domaine pour elles. Certaines étiquettes de PlantDoc sont fausses, ce qui limite le score possible.
+\end{attention}
+
+\subsection{Images pour le détecteur}
+
+\input{genere/yolo_donnees}
+
+Les boîtes de PlantVillage viennent des feuilles détourées : elles sont faciles et gonflent les scores. Les deux sources servent à l'entraînement comme au test. Le test PlantDoc est celui fourni avec le jeu, et 15 images d'entraînement presque identiques à une image de test ont été retirées. Pour le détecteur, PlantDoc n'est donc \textbf{pas} hors domaine, contrairement au classifieur. PlantDoc n'annote que les feuilles qui portent l'étiquette. Une vraie feuille trouvée mais non annotée compte donc comme une erreur du détecteur.
+
+\subsection{Fonds pour P3}
+
+Les critères ont été écrits le 25/12, avant la première image : une seule source (Wikimedia Commons), licences CC0 ou CC BY, qualité minimale, aucune image proche des jeux d'évaluation, revue à l'œil sans voir aucun résultat de modèle.
+
+\input{genere/fonds}
+
+Sur \FondsListes{} fichiers, \FondsRejetLicence{} sont écartés pour leur licence et \FondsRejetRevue{} à la revue. Restent \FondsN{} fonds (\FondsCCZero{} en CC0, \FondsCCBY{} en CC BY), loin des 500 visés. Il a été décidé le 30/12 de lancer P3 avec ce jeu ; le résultat dira s'il en faut plus. Le document du protocole écrit que « seul terreau atteint son quota » ; le manifeste montre qu'aucune catégorie ne l'atteint.
+
+\subsection{Séries simulées}
+
+La prévision et le contrôle utilisent un simulateur écrit pour le projet. Pour P4, il produit 60 jours de mesures toutes les 10 minutes, pour deux zones, à partir du printemps ou de l'été. Le modèle de serre, dit \emph{simple}, rapproche peu à peu la température et l'humidité d'un équilibre. Ces séries n'ont ni bruit de capteur ni panne. Pour P5, le simulateur ajoute du bruit, des pannes et le vrai programme du contrôleur.
+
+\section{Modèles et entraînements}
+
+Le tableau~\ref{tab:modeles} donne les réglages.
+
+Le lissage des étiquettes remplace « sûr à 100~\% » par une cible un peu moins haute. Il évite un excès de confiance, mais rend le modèle trop prudent dans le domaine.
+
+\textbf{Ce que les essais d'octobre ne permettent pas.} Le classifieur retenu a été choisi par son score sur des images du domaine. Ce score dépasse 0,98 dès la deuxième époque, puis ne bouge presque plus : il ne sait pas désigner le modèle qui généralise. Depuis le 20/12, le code choisit l'époque sur \texttt{val\_xdomain}, mais aucun entraînement complet n'a encore utilisé ce choix. P3 sera le premier.
+
+\textbf{Le dossier \texttt{b9098933}} contient un essai du 25/12 : une époque, deux lots d'images, sur CPU. Il montre que les fonds sont bien chargés. Ce n'est pas un résultat de P3.
+
+\needspace{24\baselineskip}
+{\small\renewcommand{\arraystretch}{1}
+\begin{longtable}{L{2.6cm}L{4.1cm}L{5.3cm}L{2.8cm}}
+\caption{Réglages des modèles entraînés.}\label{tab:modeles}\\
+\toprule\textbf{Modèle} & \textbf{Forme} & \textbf{Entraînement} & \textbf{Graines, machine} \\\midrule\endfirsthead
+\toprule\textbf{Modèle} & \textbf{Forme} & \textbf{Entraînement} & \textbf{Graines, machine} \\\midrule\endhead
+\bottomrule\endfoot
+Classifieur retenu (\texttt{1e8dfc9c}) & EfficientNet-B0 pré-entraîné sur ImageNet, trois têtes, images de 224 px & 28 époques dont 2 avec le réseau gelé, lots de 64, AdamW, lissage des étiquettes 0,1, déformations fortes, \textbf{sans} remplacement de fond & 1 graine (42), Colab A100 ; durée non écrite \\
+Ablations A à E & le même, sauf E : ConvNeXt-Nano & mêmes réglages, un changement à la fois & 1 graine chacune, Colab A100 ; durée non écrite \\
+Détecteur (\texttt{a604f044}) & YOLOv8n pré-entraîné sur COCO, images de 640 px & 100 époques, lots de 16, teinte LED sur 30~\% des images & 1 graine (42), A100, 30 min \\
+GRU (P4) & 2 couches de 64 unités, fenêtre de 24 h & 30 époques au plus, lots de 128, AdamW ; meilleure époque choisie sur le bloc de sélection & 5 graines $\times$ 2 saisons, CPU ; durée non écrite \\
+LightGBM (P4) & un modèle par grandeur et par horizon & 300 arbres, 31 feuilles ; retards, moyennes glissantes, temps depuis le dernier changement des actionneurs & mêmes 10 séries, CPU \\
+\end{longtable}
+\vspace{-0.8em}\source{docs/03 §2, docs/14 §3 et §8, docs/24 P4, configs/, edge/controller/forecast.py, forecast_baselines.py}\par}
+
+\section{Mesures et protocole d'évaluation}
+
+{\small\renewcommand{\arraystretch}{1}
+\begin{longtable}{L{3.2cm}L{6.2cm}L{5.8cm}}
+\caption{Mesures utilisées et raison de leur choix.}\label{tab:mesures}\\
+\toprule\textbf{Mesure} & \textbf{Ce qu'elle dit} & \textbf{Pourquoi elle est là} \\\midrule\endfirsthead
+\toprule\textbf{Mesure} & \textbf{Ce qu'elle dit} & \textbf{Pourquoi elle est là} \\\midrule\endhead
+\bottomrule\endfoot
+Rappel « anormal » & part des feuilles malades signalées & ne pas rater une plante malade \\
+Spécificité & part des feuilles saines laissées tranquilles & le rappel seul récompense un modèle qui crie toujours « malade » \\
+Précision & part des alertes justes & confiance de l'utilisateur ; justesse des actions (P7) \\
+F1 & moyenne équilibrée du rappel et de la précision ; « macro » donne le même poids à chaque classe & les classes sont très inégales \\
+AUROC & chance qu'une feuille malade ait un score plus haut qu'une saine ; 0,5 = hasard, 1 = parfait & juge le tri, sans dépendre du seuil \\
+ECE, NLL & écart entre confiance annoncée et réussite réelle ; coût des réponses trop sûres & les seuils d'alerte reposent sur la confiance \\
+mAP@0.5 & qualité des boîtes, une boîte étant juste si elle recouvre la vraie à 50~\% & mesure habituelle des détecteurs \\
+Fausses alertes par image & part des images saines déclarées anormales & ce que verrait l'utilisateur \\
+Couverture (P7) & part des feuilles malades qui déclenchent la bonne action & un seuil très haut est juste mais n'agit jamais \\
+RMSE, gain relatif & erreur typique, dans l'unité mesurée ; gain par rapport à une référence & un chiffre d'erreur seul ne dit pas si le modèle est utile \\
+Rappel et délai des pannes & part des pannes signalées à temps, et temps mis & une panne vue trop tard ne protège pas la plante \\
+Violation de sécurité & chauffage ou pompe sans durée bornée, ou chauffage en même temps que la ventilation d'humidité & une seule arrête la campagne \\
+\end{longtable}
+\vspace{-0.8em}\source{docs/03 §4, docs/24 §4, docs/24-p5-pannes.md}\par}
+
+Les protocoles suivent quatre règles : critère écrit avant la mesure, réglage et test séparés, test ouvert une seule fois, verdict non changé après coup. P1 en donne un bon exemple : deux critères de succès étaient tenus, mais la condition d'arrêt aussi. Le verdict est resté ARRÊT. P5 s'en écarte sur un point : la définition d'une violation y a été revue entre deux campagnes.
+
+\section{Expériences et résultats}
+
+\subsection{Le classifieur : du laboratoire au terrain}
+
+\textbf{Question.} Un modèle appris sur PlantVillage et CCMT reconnaît-il une feuille malade sur des photos du web ?
+
+\input{genere/classifieur}
+
+\textbf{Lecture.} Dans le domaine, le score de santé est de \DomF{} : ce test ne départage plus rien. Hors domaine, le modèle trouve presque toutes les feuilles malades (rappel \XRappel{}) mais ne laisse tranquille qu'une feuille saine sur deux (spécificité \XSpec{}). L'exactitude sur l'espèce n'est plus que de \XEspece{}, et le F1 de la classe fine tombe de \DomClasse{} à \XClasse{}.
+
+La mesure d'octobre donnait à peu près la même chose (AUROC \OctAuroc{}, rappel \OctRappel{}, précision \OctPrec{}), sur \OctN{} vignettes, avant la mise à part du réglage. Les deux ne portent pas sur le même jeu.
+
+\textbf{Explications proposées par le projet, non prouvées.} Les prédictions de classe se portent souvent sur le manioc ou l'anacardier, des cultures absentes de PlantDoc mais présentes dans CCMT. Le modèle semble avoir appris « photo de terrain, donc CCMT ». Les cartes d'attention montrent aussi des regards sur le fond, les reflets et les filigranes.
+
+\textbf{Critère de spécificité fixé le 20/12.} L'objectif de la phase 1 demande une spécificité d'au moins 0,85 au seuil réglé sur \texttt{val\_xdomain}. Ce seuil (\SeuilQVC{}) donne \SpecQVCVal{} sur le réglage, mais \SpecQVC{} sur le test, pour un rappel de \RappelQVC{}. L'objectif n'est \textbf{pas atteint}.
+
+\subsection{Ablations A à E}
+
+\textbf{Question.} Quel ingrédient améliore la généralisation ? Chaque variante change un élément.
+
+\input{genere/ablations}
+
+\textbf{Lecture.} Le passage de A à B est le seul écart net : rappel +\GainRappel{}, AUROC +\GainAuroc{}. Deux entraînements aux réglages identiques (D et le run retenu) diffèrent déjà de \EcartRunF{} sur le F1 santé et de \EcartRunClasse{} sur le F1 classe. Tout écart de cet ordre ne veut donc rien dire. Même pour B, une seule graine ne suffit pas à parler d'effet établi.
+
+\begin{attention}[Résultat négatif : l'ablation C n'a rien testé]
+Le fond était désactivé pour toutes les variantes, et le dossier des fonds n'existait pas. C est en pratique un second entraînement de B : leurs écarts ne dépassent pas \EcartCB{}. L'effet du fond, présenté au départ comme le plus prometteur, reste donc inconnu. D et E n'ont pas non plus de fond. Le code écrit maintenant dans chaque run si le fond était vraiment actif.
+\end{attention}
+
+\subsection{P1 : seuil et calibration hors domaine}
+
+\textbf{Question.} Sans réentraîner, peut-on rendre ce classifieur utilisable hors domaine ?
+
+\textbf{Méthode.} Température et seuils sont choisis sur le réglage, puis appliqués une fois au test. Les IC retirent au hasard les \PunScenes{} scènes du test et rejouent aussi le choix du seuil.
+
+\input{genere/p_un}
+
+\textbf{Lecture.} Au seuil \PunSeuil{}, la spécificité monte de \XSpec{} à \PunSpec{} \PunSpecIC{}. Le prix est un rappel qui descend de \XRappel{} à \PunRappel{} \PunRappelIC{}. L'ECE passe de \PunEceAvant{} à \PunEceApres{}. Ces valeurs tiennent les critères de succès. Mais l'AUROC vaut \PunAuroc{} \PunAurocIC{} : sa borne haute est sous 0,90, condition d'arrêt écrite d'avance. \textbf{Verdict : \PunVerdict{}.} Le seuil aide, mais le tri lui-même n'est pas assez bon.
+
+Le protocole laissait un point ouvert : que faire si le rappel du test tombe juste sous 0,90 ? La réponse (accepter si l'IC contient 0,90) a été écrite le 25/12, le jour de la mesure et avant elle, d'après l'historique du dépôt.
+
+\input{genere/calibration}
+
+\textbf{Une température ne sert pas partout.} Réglée hors domaine, elle y améliore la calibration, sur le test aussi : pour la classe, l'ECE passe de \XClasseEceAvant{} à \XClasseEceApres{}. Dans le domaine, elle la dégrade : pour la santé, de \DomEceAvant{} à \DomEceApres{}. Le modèle y était déjà trop prudent et le devient davantage. Une serre réelle demandera son propre réglage.
+
+\textbf{Et si l'on connaissait l'espèce ?} En serre, l'espèce plantée à chaque place est connue. En interdisant au modèle les classes des autres espèces, le F1 micro de la classe passe de \ClasseMicro{} à \OracleMicro{} (F1 macro de \ClasseMacro{} à \OracleMacro{}, sur 27 classes d'au moins 20 vignettes). C'est la piste la plus parlante du rapport. Elle reste une annexe, sans critère fixé d'avance, et suppose l'espèce toujours bien déclarée.
+
+\subsection{Détection et décision par image (P2)}
+
+\textbf{Le détecteur.} L'objectif était un mAP@0.5 d'au moins 0,6.
+
+\input{genere/detecteur}
+
+\textbf{Lecture.} L'objectif est tenu, même sans les images faciles de PlantVillage (\MapDocVal{} sur val, \MapDocTest{} sur test). Le test paraît plus simple que la validation, car ses images contiennent moins de feuilles. Deux réserves. Ce test vient de la même source que l'entraînement : il ne dit rien d'un autre type d'images. Et la valeur sur val est peut-être trop belle, car le jeu a été reconstruit en décembre (voir les limites). Une canopée dense serait plus difficile, et n'a pas été mesurée.
+
+\textbf{P2, question.} Quelle règle, appliquée à toutes les feuilles d'une image, ramène les fausses alertes sous 15~\% en gardant un rappel de 90~\% ? Six règles sont comparées sur le réglage.
+
+\input{genere/regles}
+
+La règle pondérée fait la moyenne des probabilités « anormale », en donnant plus de poids aux grandes feuilles. Elle est retenue sans filtre, car le filtre n'élève pas le rappel. Elle est ensuite mesurée une fois sur le test.
+
+\input{genere/deux_etages}
+
+\textbf{Lecture.} Les fausses alertes passent de \FpOct{} en octobre à \PdeuxFp{} \PdeuxFpIC{}, avec un rappel de \PdeuxRap{} \PdeuxRapIC{}. Le progrès mêle trois changements : le classifieur retenu à la place de la variante E, la calibration et la nouvelle règle. La cible de 0,15 n'est pas atteinte. \textbf{Verdict : \PdeuxVerdict{}} ; la règle n'est pas installée dans la configuration embarquée. Avec seulement \PdeuxSaines{} images saines, l'IC est large et contient 0,15 : la règle a manqué son critère, mais le vrai taux reste mal connu.
+
+Avec des boîtes parfaites, les fausses alertes restent à \PdeuxOracle{}. L'essentiel vient donc du classifieur, pas du détecteur.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=20cm,y=5.2cm]
+\fill[accent!15] (0,0.9) rectangle (0.15,1);
+\draw[soft,line width=0.6pt] (0,0) -- (0.47,0) (0,0) -- (0,1.04);
+\foreach \a/\l in {0/0,0.1/{0,1},0.15/{0,15},0.2/{0,2},0.3/{0,3},0.4/{0,4}} {\draw[soft] (\a,0) -- (\a,-0.02) node[below,font=\footnotesize] {\l};}
+\foreach \a/\l in {0/0,0.5/{0,5},0.9/{0,9},1/1} {\draw[soft] (0,\a) -- (-0.005,\a) node[left,font=\footnotesize] {\l};}
+\input{genere/courbe_p2}
+\node[font=\footnotesize,color=accent,] at (0.075,0.95) {zone visée};
+\node[font=\footnotesize,color=non,anchor=north west] at (0.205,0.92) {règle choisie avant le test (seuil \PdeuxSeuil{})};
+\node[font=\small] at (0.235,-0.19) {fausses alertes (images saines déclarées anormales)};
+\node[font=\small,rotate=90] at (-0.045,0.5) {rappel par image};
+\end{tikzpicture}
+\caption{Règle pondérée sur le test de P2 : un point par seuil, de 0,3 à 0,95. Tracé descriptif, qui n'a servi à rien choisir. Aucun seuil du balayage n'entre dans la zone visée ; à 0,80 on obtient \CourbeFp{} de fausses alertes pour un rappel de \CourbeRap{}.}\label{fig:courbe}
+\end{figure}
+
+\subsection{P7 : la classe prédite peut-elle déclencher une action ?}
+
+\textbf{Question.} À partir de quelle confiance peut-on laisser la classe (« mildiou », « oïdium ») déclencher une action ? Le protocole a été écrit le 25/12, juste avant la mesure.
+
+\textbf{Méthode.} Une vignette compte si la confiance dépasse le seuil, si l'espèce est la bonne et si la classe n'est pas « sain ». On cherche, sur le réglage, le seuil le plus bas qui donne 80~\% d'actions justes sur au moins 20 vignettes.
+
+\input{genere/p_sept}
+
+\textbf{Lecture.} Aucun seuil ne convient. À \PseptSeuil{}, valeur issue de P1, \PseptPrec{} \PseptPrecIC{} des actions seraient justes : environ une sur deux. À 0,6, valeur en place, la précision n'est pas bien meilleure (\PseptPrecActuel{}, sur \PseptGardesActuel{} vignettes seulement), mais la couverture est de \PseptCouvActuel{} : le contrôleur n'agit presque jamais. \textbf{Verdict : \PseptVerdict{}} ; on garde 0,6, car c'est le choix qui agit le moins.
+
+La mesure porte sur une seule image, alors que le contrôleur demande trois captures de suite avec la même classe. De plus, on a noté après coup que le contrôleur sépare sain et malade avec la tête « santé », pas avec la classe. Le verdict n'a pas été modifié ; une variante fidèle demanderait un nouveau protocole.
+
+\subsection{P3 : remplacement de fond, prêt mais pas lancé}
+
+\textbf{Question.} À rappel égal, coller les feuilles sur des fonds réalistes améliore-t-il la spécificité hors domaine ?
+
+\textbf{Plan.} Quatre variantes, trois graines chacune : B (déformations fortes), C (B avec fonds), D (C avec CCMT) et F (D sans lissage des étiquettes). Le verdict ne porte que sur C contre B.
+
+\needspace{11\baselineskip}
+\begin{aretenir}[État exact de P3]
+\textbf{Prêt} : les \FondsN{} fonds et leur manifeste, le notebook Colab des 12 entraînements, le script qui calcule le verdict.\\
+\textbf{Fait} : un essai de chargement d'une époque et deux lots. \textbf{Pas fait} : les 12 entraînements. Aucun fichier de résultat de P3 n'existe dans les dossiers lus.\\
+\textbf{À vérifier avant de lancer} : d'après le document du protocole, le nouvel index des images doit encore être déposé sur le Drive. Sans lui, le notebook s'arrête de lui-même.
+\end{aretenir}
+
+\textbf{Comment le verdict sera rendu.} Pour chaque entraînement, le seuil est choisi sur le réglage à rappel 0,90, et la spécificité lue sur le test. Le succès demande un gain moyen d'au moins +0,05 et un IC qui exclut 0. Si l'écart-type de B entre graines dépasse 0,03, on passe à cinq graines. Les résultats d'octobre ne serviront pas de base : les déformations et le choix de l'époque ont changé depuis.
+
+\subsection{P4 : prévoir le climat}
+
+\textbf{Question.} La GRU bat-elle LightGBM, et LightGBM bat-il une prévision naïve ? Simulation seulement.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+\fill[accent!25] (0,0) rectangle (8.4,0.8);\fill[incertain!30] (8.9,0) rectangle (11.45,0.8);\fill[non!25] (11.95,0) rectangle (14.5,0.8);
+\node[font=\small] at (4.2,0.4) {entraînement (60 \%)};\node[font=\small] at (10.17,0.4) {sélection (20 \%)};\node[font=\small] at (13.22,0.4) {test (20 \%)};
+\draw[soft] (8.4,0) rectangle (8.9,0.8) (11.45,0) rectangle (11.95,0.8);
+\draw[fleche] (10.2,-0.5)--(8.65,-0.05);\draw[fleche] (10.2,-0.5)--(11.7,-0.05);
+\node[font=\footnotesize,color=soft] at (10.2,-0.7) {marge de 24 h};
+\draw[fleche] (0,1.1)--(14.5,1.1) node[midway,above,font=\footnotesize] {60 jours simulés};
+\end{tikzpicture}
+\caption{Découpage de P4, pour chaque zone. La marge vaut une fenêtre d'entrée entière : aucune fenêtre de test ne touche l'entraînement. Dessin non à l'échelle.}\label{fig:blocs}
+\end{figure}
+
+\textbf{Méthode.} Chaque graine donne une nouvelle série simulée par saison, et un entraînement par modèle. Tous les modèles sont notés sur les mêmes lignes de test : on compare donc graine par graine. Avec cinq graines, sans test statistique, on lit un nombre de victoires, pas un effet établi.
+
+\input{genere/p_quatre}
+\input{genere/p_quatre_victoires}
+
+\textbf{Lecture.}
+\begin{itemize}[nosep]
+\item \textbf{La GRU n'est pas retenue.} Elle gagne au mieux sur \PquatreGruMax{} graines, alors qu'il en fallait quatre. Sa meilleure époque tombe entre la \GruEpoqueMin{}\textsuperscript{e} et la \GruEpoqueMax{}\textsuperscript{e}, sur 30. Une seule configuration a été essayée.
+\item \textbf{À +1 h au printemps, LightGBM ne bat pas toujours « comme maintenant »} : \PquatreTun{} pour T° et \PquatreHun{} pour HR. C'est la condition d'arrêt du protocole. \textbf{Verdict : ARRÊT.}
+\item \textbf{À +6 h, la vraie référence est « comme hier ».} Au printemps, pour T°, LightGBM ne la bat que sur \PquatreVeille{} graines, et son erreur moyenne est un peu plus haute (\PquatreTsixLgbm{} contre \PquatreTsixVeille{}~°C). Le protocole écrit qu'il la bat « à peine » ; le tableau montre que ce n'est pas vrai dans ce cas. Ailleurs, il gagne sur toutes les graines.
+\end{itemize}
+
+LightGBM reste le modèle par défaut. Ce banc prépare surtout la méthode : les modèles y apprennent les équations du simulateur, pas une serre.
+
+\subsection{Mise au point du contrôleur en scénarios}
+
+Avant P5, deux scénarios écrits à la main ont fait tourner toute la chaîne. Le scénario « mildiou » a montré que les décisions étaient publiées en boucle quand l'humidité oscillait autour d'un seuil. Après correction (deux seuils distincts, un pour entrer et un pour sortir), on passe de \MildiouDecAvant{} à \MildiouDecApres{} décisions, et de \MildiouAlertesAvant{} à \MildiouAlertesApres{} alertes sur le même scénario. D'autres corrections ont été livrées en même temps : la baisse ne vient pas d'une seule cause.
+
+\textbf{Essai non retenu (30/12).} Réduire la ventilation quand il fait froid dehors n'a rien apporté : sur un scénario de gel et six journées simulées de novembre à mars, la température minimale reste la même à \FroidEcart{}~°C près, et le chauffage ne change pas dans un sens constant (docs/16 §7).
+
+\subsection{P5 : pannes de capteurs et sûreté du contrôleur}
+
+\textbf{Question.} Sur des pannes tirées au hasard, le contrôleur donne-t-il l'alerte à temps, sans fausse alerte et sans geste dangereux ? Simulation seulement.
+
+\textbf{Méthode.} Vingt simulations de 7 jours avec dix pannes chacune, et cinq sans panne. Les cinq pannes sont : capteur \emph{figé} (il répète la même valeur), valeur \emph{aberrante} (décalée de 40), nœud déconnecté, contrôleur \emph{muet} (connecté mais bloqué) et cuve vide. Le tableau~\ref{tab:p_cinq} suit les versions. Le script du rapport vérifie que les pannes tirées sont les mêmes dans les cinq campagnes.
+
+\input{genere/p_cinq}
+
+\textbf{Ce que chaque version apporte.}
+\begin{description}[nosep,leftmargin=1.2em]
+\item[Première campagne, ARRÊT.] Seules \PcinqAberrantUn{} des valeurs aberrantes sont vues, et \PcinqFausseesUn{} décisions en découlent. \PcinqFaussesUn{} fausses alertes par semaine saine viennent toutes d'un capteur de CO$_2$ bloqué à 400~ppm, la borne basse du simulateur. Dans \PcinqViolUn{} simulations, le chauffage tourne avec la ventilation d'humidité, ce que le protocole interdit. \PcinqEcartsUn{} écarts de traçabilité viennent surtout de refus répétés.
+\item[v2, ARRÊT.] Quatre corrections : rejet des sauts trop brusques, capteur « saturé » distingué de « figé », ventilation contre le mildiou interdite pendant le chauffage, refus tracé une seule fois. Les fausses alertes et les répétitions disparaissent. Les \PcinqViolDeux{} violations restent : la cause supposée, le mildiou, n'était pas la bonne.
+\item[v3, ÉCHEC.] La vraie cause est la règle contre Botrytis (pourriture grise), qui chauffe et ventile \emph{exprès} en fin de nuit. Le contrôleur publie maintenant quelle règle tient un actionneur, et la mesure en tient compte.
+\item[v4, \PcinqVerdict{}.] La plage du CO$_2$ devient celle du vrai capteur. Un capteur bloqué à 400~ppm est de nouveau vu comme figé.
+\item[Sonde extérieure, \PcinqVerdictSonde{}.] Même campagne après l'ajout d'une sonde facultative de température dehors. La demande de fusion n°~83 l'annonçait, pour chercher des fausses alertes avec la sonde ; aucun document du dépôt ne donne le résultat. Il est le même qu'en v4 : aucune fausse alerte, aucune violation, mêmes rappels, toujours \PcinqFausseesSonde{} décisions sur valeur fausse. Le dernier écart interne disparaît, car la vérification avait été corrigée entre-temps. La sonde ajoute environ \SondeMessages{} messages par jour simulé, mais n'est jamais mise en panne, et son effet sur la prévision n'est pas mesuré.
+\end{description}
+
+\input{genere/p_cinq_delais}
+
+\begin{attention}[Comment lire le passage de 6 violations à 0]
+Le passage de v2 à v3 change surtout \textbf{la façon de compter}. Le chauffage et la ventilation se chevauchent toujours, mais ces cas sont désormais attribués à Botrytis, donc classés comme voulus. Tous classements confondus, \PcinqTousChevDeux{} simulations sont concernées en v2 et \PcinqTousChevQuatre{} en v4. Les simulations avec un cas « voulu » passent de \PcinqChevDeux{} à \PcinqChev{}. Le classement est cohérent avec la règle voulue, mais il ne montre pas que le contrôleur agit mieux. De même, un dernier écart interne (un ventilateur arrêté trop tôt) a été réglé en corrigeant la vérification, pas le contrôleur.
+
+\textbf{Conséquence pour H11.} La définition écrite avant la campagne comptait toute ventilation \emph{lancée} par la règle d'humidité. Celle de v3 compte la ventilation \emph{tenue} par cette règle. Le critère n'est donc atteint qu'avec une définition revue après avoir vu les résultats. Le verdict du projet est \PcinqVerdict{} ; ce rapport laisse l'hypothèse \nontranchee{} tant que des pannes neuves n'ont pas été jouées avec cette définition figée.
+\end{attention}
+
+\textbf{Ce qui reste.} Le rappel des valeurs aberrantes est de \PcinqAberrant{} : une panne manquée, un CO$_2$ décalé de 40~ppm, trop petit pour être vu. Surtout, \PcinqFaussees{} décisions s'appuient encore sur une valeur fausse. Une valeur aberrante répétée deux fois est acceptée par choix. Aucun critère du protocole ne portait sur ce nombre.
+
+\subsection{P6 : l'agent de décision}
+
+\textbf{Principe.} Le contrôleur décide. L'agent, un modèle de langage muni de 12 outils, explique et propose. Une proposition est vérifiée (actionneur, durée, limites, preuves), puis validée par l'utilisateur, puis contrôlée encore par les sécurités. Si l'agent est en panne, la serre fonctionne de la même façon.
+
+\input{genere/agent}
+
+\textbf{Lecture.} Les garde-fous sont testés avec un modèle scripté : les outils refusent bien une pompe trop longue ou un chauffage à 40~°C quand on les demande. Cela vérifie le code autour de l'agent, pas le jugement du modèle. Les \AgentFactice{} obtenus par le modèle factice ne sont pas un score. P6 attend une clé d'accès à l'API ; la décision du 23/12 est « plus tard ».
+
+\section{Limites}
+
+\begin{enumerate}[nosep]
+\item \textbf{Aucune validation réelle.} Ni image de la serre, ni capteur, ni carte embarquée. Vitesse et précision sur Hailo ne sont pas mesurées.
+\item \textbf{Une seule graine en vision.} Les ablations donnent des indices. Les IC de P1, P2 et P7 couvrent le hasard des images, pas celui de l'entraînement.
+\item \textbf{PlantDoc est un substitut.} Le réglage et le test viennent du même web : le seuil sera sans doute moins bon en serre.
+\item \textbf{Test déjà vu en octobre.} Chaque protocole n'ouvre le test qu'une fois, mais ces images avaient servi aux mesures d'octobre, qui ont inspiré P1 et P2.
+\item \textbf{Petit test par image.} \PdeuxSaines{} images saines seulement. Une serre montre aussi beaucoup plus de feuilles par image.
+\item \textbf{Réglage de P2 peut-être optimiste.} Le jeu de détection a été reconstruit en décembre. S'il diffère de celui d'octobre, certaines scènes de réglage ont pu servir à entraîner le détecteur. Le test n'est pas concerné.
+\item\label{lim:p5} \textbf{P5 corrigé et jugé sur les mêmes pannes.} Les défauts ont été trouvés puis vérifiés sur les mêmes 25 tirages. La définition d'une violation a aussi changé en route. Rien ne dit encore ce qui se passe sur des tirages neufs.
+\item \textbf{Pannes trop nettes.} Le simulateur ne fait pas dériver lentement un capteur. Les rappels sont des bornes hautes.
+\item \textbf{Prévision en simulation.} Modèle de serre simple, sans bruit de capteur, et une seule configuration de GRU.
+\item \textbf{Agent non évalué.} Ses questions de référence ont en plus été écrites par le projet lui-même.
+\end{enumerate}
+
+\section{Orientation}
+
+\subsection{Décisions prises et raisons}
+
+{\small
+\begin{longtable}{L{1.8cm}L{5.6cm}L{7.8cm}}
+\caption{Décisions de recherche et raisons écrites dans les documents.}\label{tab:decisions}\\
+\toprule\textbf{Date} & \textbf{Décision} & \textbf{Raison} \\\midrule\endfirsthead
+\toprule\textbf{Date} & \textbf{Décision} & \textbf{Raison} \\\midrule\endhead
+\bottomrule\endfoot
+octobre & Garder EfficientNet-B0 & ConvNeXt-Nano n'apporte rien de net, et B0 est plus simple à porter sur Hailo \\
+20/12 & Séparer réglage et test hors domaine & le seuil et la température étaient choisis sur une partie du jeu de test \\
+23/12 & Ne pas retenir la GRU & elle ne bat LightGBM sur aucune case de façon régulière \\
+23/12 & Ventilation contre le mildiou jamais avec le chauffage & Botrytis chauffe et aère déjà exprès ; sinon la dépense de chauffage double \\
+23/12 & Plage du CO$_2$ de 0 à 40\,000 ppm & c'est celle du capteur prévu ; « figé » et « saturé » étaient indiscernables à 400 ppm \\
+23/12 & Clé d'API plus tard & raison non écrite \\
+25/12 & Ne pas installer la règle de P2, garder 0,6 pour P7 & critères manqués ; 0,6 est la valeur qui agit le moins \\
+30/12 & Lancer P3 avec \FondsN{} fonds & le résultat dira s'il en faut plus \\
+\end{longtable}
+\vspace{-0.8em}\source{docs/14 §4, docs/02 §3, docs/24 §4 à §6, docs/24-p5-pannes.md}\par}
+
+\subsection{Ce qui vient ensuite}
+
+\textbf{1. Lancer P3.} P1 et P2 y mènent tous deux. Les 12 entraînements demandent un GPU sur Colab, à démarrer par le responsable.
+\begin{itemize}[nosep]
+\item Si C gagne au moins +0,05 avec un IC sans 0 : C devient la base des modèles suivants.
+\item Si B varie trop entre graines : cinq graines avant de conclure.
+\item Si C ne gagne pas : on abandonne le fond, et on équilibre les sources à l'entraînement pour casser le raccourci « terrain, donc CCMT ».
+\end{itemize}
+
+\textbf{2. Obtenir des images de la serre.} C'est la seule façon de savoir si la vision fonctionne ici. Environ 300 captures annotées sont prévues, un tiers pour régler et deux tiers pour tester. Les actions par classe attendent ces images.
+
+\textbf{3. Mettre le matériel en service.} Plusieurs semaines de mesures permettront de rejouer P4 tel quel. Un classement différent sur données réelles ferait revoir le choix de LightGBM.
+
+\textbf{4. Évaluer l'agent (P6)} dès qu'une clé d'API existe, avec trois répétitions par question. Une seule proposition hors limites bloquerait l'agent.
+
+\begin{aretenir}[Suggestions de ce rapport, pas des décisions du projet]
+\begin{itemize}[leftmargin=*,nosep]
+\item Rejouer P5 avec des graines neuves. C'est un calcul sur CPU avec l'outil existant. Il lèverait la limite n°~\ref{lim:p5}, si le verdict porte sur les seules graines neuves.
+\item Fixer un critère pour les décisions prises sur une valeur fausse, aujourd'hui comptées mais sans seuil.
+\item Écrire un protocole pour le classifieur qui connaît l'espèce déclarée. C'est le plus grand écart mesuré hors domaine, et il ne demande pas d'entraînement.
+\item Comparer LightGBM à la persistance à 24 h dans le critère de P4 à +6 h, et plus seulement à la persistance simple.
+\end{itemize}
+\end{aretenir}
+
+\section{Journal des versions du document}
+
+\begin{tabularx}{\linewidth}{L{2.4cm}Y}
+\toprule\textbf{Date} & \textbf{Ce qui change} \\\midrule
+01/01/2027 & Première version : résultats jusqu'au 31/12/2026, P3 et P6 non mesurés. \\\bottomrule
+\end{tabularx}
+
+\newpage
+\appendix
+\section{Source de chaque tableau}
+
+Les tableaux chiffrés et les chiffres du texte sont écrits par \texttt{tableaux.py}. Les dossiers \texttt{runs/}, \texttt{reports/} et \texttt{data/} ne sont pas suivis par git. L'abréviation \texttt{1e8dfc9c…} désigne le dossier du classifieur retenu.
+
+{\footnotesize
+\begin{longtable}{L{5.4cm}L{10.2cm}}
+\toprule\textbf{Tableau ou figure} & \textbf{Source} \\\midrule\endhead
+\bottomrule\endfoot
+\ref{tab:etapes}, étapes & docs/14, 16, 22, 24 et historique git (écrit à la main) \\
+\ref{tab:hypotheses}, hypothèses & critères : docs/24 §4, docs/07, docs/03 ; valeurs : sources des tableaux de résultats \\
+\ref{tab:decoupage}, découpage & docs/02-donnees.md §3 \\
+\ref{tab:yolo_donnees}, jeu de détection & docs/04-detection-yolo.md §2 \\
+\ref{tab:fonds}, fonds & tools/backgrounds\_manifest.csv, tools/backgrounds\_rejets.csv ; quotas : docs/24 P3 \\
+\ref{tab:modeles} et \ref{tab:mesures}, réglages et mesures & docs/03, 14, 24 et configs/ (écrits à la main) \\
+\ref{tab:classifieur}, \ref{tab:p_un} et \ref{tab:calibration}, classifieur, P1, calibration & reports/1e8dfc9c…/metrics.json \\
+\ref{tab:ablations}, ablations & docs/14-resultats-phase1.md §4 \\
+\ref{tab:detecteur}, détecteur & docs/14 §8.2 (deux sources) ; reports/1e8dfc9c…/p2.json (PlantDoc seul) \\
+\ref{tab:regles}, \ref{tab:deux_etages} et figure \ref{fig:courbe}, P2 & reports/1e8dfc9c…/p2.json ; ligne d'octobre : docs/14 §8.4 \\
+\ref{tab:p_sept}, P7 & reports/1e8dfc9c…/p7.json \\
+\ref{tab:p_quatre} et \ref{tab:p_quatre_victoires}, P4 & runs/forecast\_p4/resultats.json et resultat.json de chaque saison et graine \\
+\ref{tab:p_cinq} et \ref{tab:p_cinq_delais}, P5 & runs/p5, p5-v2, p5-v3, p5-v4, p5-sonde-ext : synthese.json et resultats.jsonl \\
+scénario mildiou (texte) & docs/16-test-systeme-simule.md §6 \\
+\ref{tab:agent}, agent & backend/agent/questions.yaml, data/agent\_eval \\
+\ref{tab:decisions}, décisions & docs/02, 14, 24 et 24-p5-pannes (écrit à la main) \\
+\end{longtable}}
+
+\textbf{Écarts relevés entre sources.} La source la plus récente est gardée.
+\begin{itemize}[nosep]
+\item docs/24 (P3) écrit que la catégorie « terreau » atteint son quota ; le manifeste des fonds montre que non.
+\item docs/24 (P4) écrit que LightGBM bat la persistance à 24 h « à peine » à +6 h ; au printemps, pour T°, il fait un peu moins bien.
+\item docs/02 écrit que l'index n'est pas reconstruit ; docs/24 indique qu'il l'est depuis le 25/12.
+\item docs/04 compte 237 images de test PlantDoc pour le détecteur ; docs/14, docs/24 et la mesure de P2 en comptent \PdeuxN{}. Raison non écrite.
+\item README annonce 33 questions pour l'agent, docs/11 en donne 38 puis 39 ; le fichier des questions en contient \QuestionsN{}.
+\item docs/24-p5-pannes s'arrête à v4 ; la campagne avec sonde extérieure n'existe que dans runs/p5-sonde-ext.
+\item README (état du 17/10) donne le jeu de fonds comme à constituer ; il existe depuis le 25/12.
+\end{itemize}
+\end{document}

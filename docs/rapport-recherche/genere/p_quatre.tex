@@ -1,0 +1,21 @@
+\needspace{16\baselineskip}
+{\small
+\begin{longtable}{lrrrr}
+\caption{P4 : erreur RMSE sur le bloc de test, moyenne et écart-type sur 5 graines de simulateur (°C pour T°, points d'humidité pour HR). Plus bas est meilleur. Simulation seulement.}\label{tab:p_quatre}\\
+\toprule
+\textbf{Saison, grandeur, horizon} & \textbf{persistance} & \textbf{persistance 24 h} & \textbf{LightGBM} & \textbf{GRU} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Saison, grandeur, horizon} & \textbf{persistance} & \textbf{persistance 24 h} & \textbf{LightGBM} & \textbf{GRU} \\
+\midrule\endhead
+\bottomrule\endfoot
+printemps, T° +1 h & 2{,}05 $\pm$ 0{,}06 & 3{,}21 $\pm$ 0{,}20 & 1{,}94 $\pm$ 0{,}11 & 2{,}56 $\pm$ 0{,}19 \\
+printemps, T° +6 h & 7{,}02 $\pm$ 0{,}45 & 3{,}23 $\pm$ 0{,}19 & 3{,}30 $\pm$ 0{,}27 & 3{,}54 $\pm$ 0{,}44 \\
+printemps, HR +1 h & 4{,}69 $\pm$ 0{,}33 & 8{,}35 $\pm$ 1{,}12 & 4{,}48 $\pm$ 0{,}49 & 5{,}24 $\pm$ 0{,}47 \\
+printemps, HR +6 h & 13{,}58 $\pm$ 1{,}62 & 8{,}41 $\pm$ 1{,}11 & 6{,}98 $\pm$ 0{,}67 & 8{,}01 $\pm$ 1{,}05 \\
+été, T° +1 h & 1{,}76 $\pm$ 0{,}08 & 2{,}66 $\pm$ 0{,}22 & 1{,}42 $\pm$ 0{,}05 & 2{,}09 $\pm$ 0{,}33 \\
+été, T° +6 h & 6{,}12 $\pm$ 0{,}40 & 2{,}67 $\pm$ 0{,}22 & 2{,}39 $\pm$ 0{,}18 & 3{,}02 $\pm$ 0{,}43 \\
+été, HR +1 h & 4{,}32 $\pm$ 0{,}26 & 7{,}59 $\pm$ 1{,}18 & 3{,}87 $\pm$ 0{,}31 & 5{,}18 $\pm$ 0{,}49 \\
+été, HR +6 h & 12{,}31 $\pm$ 1{,}51 & 7{,}65 $\pm$ 1{,}18 & 6{,}41 $\pm$ 0{,}87 & 7{,}18 $\pm$ 0{,}64 \\
+\end{longtable}
+\vspace{-0.8em}\source{runs/forecast_p4/resultats.json}\par}
