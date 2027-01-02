@@ -59,7 +59,7 @@ Les articles cités ici, avec leur alias. Tous sont dans `bases/serre/papers/<pa
 | `2019-santiago` | `2019-santiago-integrated-pest-management-manual-greenhouses` | Santiago et al., *IPM Manual for Greenhouses*, UNL 2019 | rapport de master, compilation ⚠ |
 | `2021-nikolaou` | `2021-nikolaou-energy-water-related-parameters-tomato` | Nikolaou et al., *Irrigation and Fertigation* (tomate, concombre), Horticulturae 2021 | revue ; EC de la solution **apportée** |
 | `1990-hochmuth` | `1990-hochmuth-fertilizer-management-greenhouse-vegetables-florida` | Hochmuth, *Fertilizer Management for Greenhouse Vegetables*, UF/IFAS (révision 2012) | guide de vulgarisation, Floride ⚠ |
-| `2018-savvas` | `2018-savvas-application-soilless-culture-technologies-modern` | Savvas & Gruda, *Soilless culture technologies*, Eur. J. Hortic. Sci. 2018 | revue ; Table 3 (EC tomate) sans corps extrait |
+| `2018-savvas` | `2018-savvas-application-soilless-culture-technologies-modern` | Savvas & Gruda, *Soilless culture technologies*, Eur. J. Hortic. Sci. 2018 | revue ; Table 3 (EC tomate) absente des passages, lue sur le PDF (p. 7) |
 | `2020-miller` | `2020-miller-maximizing-productivity-greenhouse-grown-hydroponic` | Miller et al., *Hydroponic Lettuce during Winter*, HortScience 2020 | essai d'hiver ; T° air et DLI solaire mesurés **sous** l'optimum ⚠ |
 | `2023-ertle` | `2023-ertle-reduced-daily-light-integral-end` | Ertle & Kubota, *Reduced DLI… Tipburn… Indoor Lettuce*, HortScience 2023 | chambre de culture, conditions choisies pour **induire** le tipburn ⚠ |
 | `2013-brechner` | `2013-brechner-cornell-hydroponic-lettuce-handbook` | Brechner & Both, *Hydroponic Lettuce Handbook*, Cornell CEA 2013 | handbook, « ce qui a marché chez nous » ⚠ |
@@ -139,19 +139,21 @@ d'alerte quand la lumière naturelle la dépasse (`rules.py:253-309`). Les plant
 **Littérature.**
 - EC par âge : 0,25 dS/m en pépinière (`2020-miller#003.1`) ; 0,5–0,75 (j 1–20), 0,75–1,0
   (j 21–30), 1,0–2,0 (j 31–40) (`2020-miller#006.0`). Programme appliqué, non comparé à
-  d'autres ⚠.
-- EC optimale 0,9 dS/m, plage équivalente 0,9–1,5, chute nette à 0,5 ; dépasser l'optimum
-  pénalise moins que rester en dessous (`2021-hosseini#010.0`). Ebb-flow : non transférable tel
-  quel à NFT ou DWC, d'après les auteurs.
+  d'autres ; l'EC a dépassé 2,0 au 35ᵉ jour après repiquage, sans doute par évaporation ⚠.
+- EC optimale 0,9 dS/m, plage équivalente 0,9–1,5 ; dépasser l'optimum pénalise moins que
+  rester en dessous (`2021-hosseini#010.0`) ; chute nette de 0,9 à 0,5 (`2021-hosseini#005.1`).
+  Ebb-flow : non transférable tel quel à NFT ou DWC, d'après les auteurs.
 - Seuil de tipburn : symptômes au-delà de 13 mol/m²/j en lumière continue et de 15 en 16 h
   (`2023-ertle#000.2`). Valeurs citées de Caplan 2018 et Sago 2016, non mesurées par Ertle ⚠.
 - Fin de cycle : DLI réduit à 9,5 (55 %) pendant les 12 derniers jours, seul niveau rentable et
   pour un cultivar sur deux (`2023-ertle#003.1`, `2023-ertle#008.0`). Perte de rendement jusqu'à
   26 % (`2023-ertle#006.0`).
-- DLI 17 avec flux d'air vertical, 15 déjà au maximum pour certains cultivars, 12 sans flux
-  d'air (`2013-brechner#011`, `2013-brechner#012`) ⚠.
+- DLI 17 avec flux d'air vertical, 15 déjà au maximum pour certains cultivars
+  (`2013-brechner#023.1`), 12 sans flux d'air (exemple pour le seul cultivar Ostinata, qui
+  n'est plus vendu, `2013-brechner#027.0`) ⚠.
 - DLI 12–15 (`2020-miller#001.0`), valeur de revue citée par Miller.
-- Pépinière : 11 j à 24 h et 250 µmol/m²/s (`2013-brechner#007`, `2013-brechner#002`) ⚠.
+- Pépinière : 11 j (`2013-brechner#000.2`), au moins 50 µmol/m²/s le premier jour puis 250
+  pendant 10 j, à 24 h (`2013-brechner#016.0`) ⚠.
 
 **Proposition.**
 1. `recettes.yaml` : trois stades pour `laitue-hydro`, `pepiniere` (EC [0.25, 0.5] *déduit*,
@@ -162,7 +164,10 @@ d'alerte quand la lumière naturelle la dépasse (`rules.py:253-309`). Les plant
    manuel reste prioritaire. Le changement de stade devient une décision tracée
    ([10](10-decisions-tracabilite.md)).
 3. `StageSetpoints` : champ `dli_max`, 13 pour la laitue (`2023-ertle#000.2`) ou 15 avec un
-   ventilateur de brassage déclaré (`2013-brechner#011`). Dans `rules.py`, la règle `light` lève
+   ventilateur de brassage déclaré (choix prudent, *déduit* : Brechner vise 17 avec flux d'air, 15 au
+   plus pour certains cultivars, `2013-brechner#023.1`). ⚠ Chez Ertle, 13 est le seuil en 24 h et 15
+   celui en 16 h, la photopériode de la recette ; sans flux d'air, Brechner cite 12 pour le cultivar
+   Ostinata (`2013-brechner#027.0`). Choix à relire par Léonard. Dans `rules.py`, la règle `light` lève
    une alerte `info` si le DLI mesuré dépasse `dli_max`, et coupe tout complément LED au-delà.
 4. La réduction de fin de cycle (`2023-ertle#003.1`) reste une proposition de l'agent : elle coûte
    du rendement.
@@ -189,7 +194,7 @@ basilic (`edge/controller/recettes.yaml:5-61`). La taxonomie vision n'a pas de f
   (`2016-depardieu#006.0`) ; en janvier–mars, 16 / 12 °C et HR 60 % ; en mars–avril,
   19–20 / 12–14 °C et HR 50 % (`2016-depardieu#006.3`).
 - EC apportée 1,0–1,5 dS/m (recommandation du Québec, `2016-depardieu#016.1`) ; 0,6 à la reprise
-  puis jusqu'à 1,6, et 1,2 en floraison et fructification (programme CTIFL, `2016-depardieu#007.0`) ;
+  puis jusqu'à 1,6, et 1,2 en floraison et fructification (programme CTIFL, `2016-depardieu#007.1`) ;
   0,6–1,8 cité (`2016-depardieu#002.0`).
 - EC ≤ 1 dS/m, prudence au-delà de 1,2 (goût « water-rich ») (`2026-garcia#000.0`) ⚠ diapositives.
 - pH 5,5 (`2020-preciado-rangel#011.0`) ; plage observée 5,0–6,6, non un optimum
@@ -201,7 +206,9 @@ basilic (`edge/controller/recettes.yaml:5-61`). La taxonomie vision n'a pas de f
   stade (`2016-depardieu#007.0`, `2016-depardieu#007.1`). Voir [L10](#l10--irrigation-en-tension-ou-en-fraction-deau-disponible-p1).
 - Brumisation de nuit, HR 95 % au niveau des plantes pendant au moins 3 h, en climat sec
   (`2026-garcia#005.0`) ⚠.
-- Photopériode, CO₂, T° racines, VPD : **n/r** dans les quatre fiches.
+- Photopériode, CO₂, T° racines, VPD : **n/r** dans les quatre fiches. Depardieu donne seulement
+  les horaires des lampes d'appoint, 10 h 30–16 h (`2016-depardieu#006.1`) et 9 h–21 h
+  (`2016-depardieu#006.3`) : ce n'est pas une photopériode recommandée.
 
 **Proposition.** Ajouter `fraise-substrat` à `recettes.yaml`, un seul stade `production` au départ :
 `temperature: {jour: [19, 23], nuit: [12, 17]}`, `humidite: [50, 60]`, `ec: [1.0, 1.5]`,
@@ -229,6 +236,9 @@ mais aucune règle ne le lit. Le simulateur fait suivre l'air à l'eau, sans cha
 - Laitue : solution à 18,8 °C (consigne 20) → masse sèche maximale avec éclairage d'appoint ;
   13,2 °C non chauffée ; sans éclairage d'appoint, pas de gain significatif
   (`2020-miller#004.3`, `2020-miller#007.0`, `2020-miller#009.0`).
+- Laitue, consigne du manuel Cornell : eau à 25 °C au plus, refroidir à 26, chauffer à 24
+  (`2013-brechner#037.0`) ⚠. Plus chaud que la consigne de 20 °C de Miller, qui n'a rien testé
+  au-dessus.
 - Basilic : solution à 22,1 ± 0,5 °C, O₂ dissous 8,3 ppm (`2018-walters#002.4`), un seul niveau
   testé.
 - Tomate : 27 (Jones), 25 (Ntatsi), 23 en été (Li) ; 15 °C sous-optimal (`2018-shamshiri#004.0`).
@@ -236,12 +246,14 @@ mais aucune règle ne le lit. Le simulateur fait suivre l'air à l'eau, sans cha
   cible 20–24 °C (`2026-fanourakis#027.1`, `2026-fanourakis#027.2`).
 - Semis : ne pas rester longtemps sous 60 °F, environ 15,6 °C (`1990-hochmuth#002.1`) ⚠.
 - Solution chaude en système flottant : moins d'O₂, sans seuil chiffré (`2018-savvas#009.0`).
-- Oxygène dissous ≥ 4 ppm satisfaisant, cible 7–10 (`2013-brechner#022`) ⚠.
+- Oxygène dissous ≥ 4 ppm satisfaisant, maintenu à 8 (7–10) (`2013-brechner#034.2`) ; consigne 7
+  (`2013-brechner#037.0`) ⚠.
 
 **Proposition.**
 1. `StageSetpoints` : champ `temp_racines: [min, max]` (tomate [22, 25], laitue [18, 22],
    basilic [20, 24]). Ces plages sont *déduites* : elles bornent les valeurs lues par le risque
-   Fusarium et Pythium.
+   Fusarium et Pythium. ⚠ Laitue : une eau à 24–25 °C, consigne de Cornell
+   (`2013-brechner#037.0`), serait en alerte ; plage à relire par Léonard.
 2. `rules.py` : règle `hydro.temperature_solution`, alerte seule tant qu'aucun actionneur ne chauffe
    ou ne refroidit la cuve. Si un chauffe-eau est ajouté, couplage avec le DLI
    (`2020-miller#007.0`) : ne chauffer que si le DLI du jour dépasse ~12 (*déduit*).
@@ -266,20 +278,23 @@ HR < min, de jour comme de nuit (`rules.py:156-169`). [18 S3](18-ameliorations-l
 prévoit seulement d'exposer le VPD dans le simulateur.
 
 **Littérature.**
-- Tomate : VPD 0,5–1,2 kPa, marginal 0,45–1,25 ; seuils de commande < 0,45 déshumidifier,
-  > 1,25 brumiser (`2018-shamshiri#006.0`). Sources Argus et blog de producteur ⚠.
-- Tomate : 0,5–0,8 (Barker) ; 0,4–0,79 (Omafra) (`2018-shamshiri#005.3`).
+- Tomate : VPD optimal 0,5–1,2 kPa, marginal 0,4–1,37 (Argus) ; 0,75–1,06, marginal 0,45–1,25,
+  avec commandes < 0,45 déshumidifier et > 1,25 brumiser (Just4Growers) (`2018-shamshiri#006.0`).
+  Une société commerciale et un blog ⚠.
+- La plupart des cultures sous serre : 0,5–0,8 (Barker, `2018-shamshiri#005.3`) ; 0,4–0,79
+  (Omafra, `2018-shamshiri#005.5`).
 - Le VPD seul ne peut pas servir de retour en boucle fermée : 0,85 kPa = 15 °C à 50 % ou
   34 °C à 84 % (`2018-shamshiri#008.0`).
-- Risque : VPD < 0,43 kPa → champignons et carences ; < 0,2 → infection la plus grave ; < 0,2 ou
-  > 2,2 → risque accru (`2018-shamshiri#011.0`).
+- Risque : VPD < 0,43 kPa → champignons et carences ; < 0,2 → infection la plus grave
+  (`2018-shamshiri#011.2`) ; < 0,2 ou > 2,2 → risque accru (`2018-shamshiri#011.3`).
 - Référence de calcul : HR 90 % à 25 °C donne 0,317 kPa (Table 5, `2018-shamshiri#016`).
 - Tomate, été chaud : cible de midi 1–2 kPa ; brumisation on au-dessus de 1,2, off à 0,5
   (`2017-zhang#009.2`). Rendement +22,7 % (`2017-zhang#004.1`), effet confondu avec la baisse de
   T° (fiche, Limites).
 - Gestion phytosanitaire : HR 60–75 % et VPD ≈ 0,6–1,0 kPa (`2026-fanourakis#013.2`,
-  `2026-fanourakis#035.0`) ; VPD < 0,4 favorise Botrytis, Phytophthora, Cladosporium ; > 1,2
-  favorise acariens et thrips (`2026-fanourakis#035.0`).
+  `2026-fanourakis#035.0`, `2026-fanourakis#035.1`) ; VPD < 0,4 favorise Botrytis, Phytophthora,
+  Cladosporium (`2026-fanourakis#035.1`) ; > 1,2 favorise acariens et thrips
+  (`2026-fanourakis#035.0`).
 - Laitue : consigne de jour 0,87 kPa, mesuré 0,50–0,75 (`2023-ertle#013.0`), dans un essai qui
   induit le tipburn ⚠.
 - Basilic : **n/r**. Fraise : **n/r**.
@@ -322,12 +337,16 @@ le début de l'infection. La prévision ventile la nuit si l'HR prévue à +6 h 
 - Modèle en deux étages (mildiou du concombre, *Pseudoperonospora cubensis*) : infection si
   LWD ≥ 2 h, T° pendant l'humectation dans [5, 30] °C et LWD × TLWD ≥ 40 h·°C ; incubation par
   cumul horaire, 0,015 h⁻¹ à 20 °C, soit 67 h jusqu'aux symptômes (`2022-liu#004.0`).
+- L'article donne le taux en fonction de la T° (Éq. 2, p. 3 du PDF, perdue à l'extraction) :
+  y = 0,0165 / (1 + 10389,2 · exp(−0,5743 · T)), T en °C. Il ne donne pas de plage de validité, et
+  le taux de l'équation ne baisse pas aux fortes chaleurs. Calculé ici avec cette équation
+  (*déduit*) : environ 0,006 h⁻¹ à 15 °C (175 h) et 0,016 à 25 °C (61 h).
 - Recalcul horaire sur un horizon glissant de 72 h (`2022-liu#007.0`) ; préavis de 2 à 3 jours
   avec la prévision météo (`2022-liu#013.0`).
 - Sur l'unique événement, fin d'incubation prévue le 24 avril 11:15 (capteurs), symptômes observés
   le 24 avril ; 2 faux positifs les 15 et 16 avril (`2022-liu#009.0`) ⚠ un événement.
-- *Phytophthora infestans* (tomate) : 18–24 °C, HR > 90 %, VPD < 0,4, eau libre nécessaire ; durée
-  **n/r** (`2026-fanourakis#027.1`).
+- *Phytophthora infestans* (tomate) : 18–24 °C, HR > 90 %, VPD < 0,4 (`2026-fanourakis#027.1`) ;
+  eau libre nécessaire (`2026-fanourakis#003.2`) ; durée **n/r**.
 - Le seuil « 10 h » n'est retrouvé dans aucune fiche (`2026-fanourakis`, `2015-rowlandson`,
   `2022-liu` : n/r).
 
@@ -405,7 +424,7 @@ n'a pas de règle. Pour le mildiou, la consigne d'HR max est abaissée de 10 poi
   d'HR et le manque d'UV (`2026-fanourakis#027.0`, `2026-fanourakis#003.1`).
 - Sous HR 55–60 % : acariens, thrips et Tuta favorisés (`2026-fanourakis#035.0`,
   `2026-fanourakis#031.0`).
-- Laitue : HR élevée → Botrytis et mildiou favorisés, sans seuil (`2013-brechner#019`) ⚠.
+- Laitue : HR élevée → Botrytis et mildiou favorisés, sans seuil (`2013-brechner#034.0`) ⚠.
 - Fraise, basilic : **n/r** dans `2026-fanourakis`. Basilic : le mildiou est une des deux maladies
   principales (`2022-johnnys#005.0`) ⚠, sans conditions chiffrées.
 
@@ -415,7 +434,9 @@ n'a pas de règle. Pour le mildiou, la consigne d'HR max est abaissée de 10 poi
    T° d'air comme proxy de condensation *déduit*) et `oidium` (20–28 °C, HR 60–80 %, amplitude
    d'HR sur 24 h).
 2. Réponse Botrytis : cycle chauffage puis ventilation en fin de nuit, comme pour le mildiou
-   (`2026-fanourakis#027.0`), à l'intérieur des limites de `safety.py`.
+   (`2026-fanourakis#003.1` : cycles de ventilation et de chauffage de nuit ; l'ordre et le placement
+   en fin de nuit sont *déduits*). La Table 2 (`2026-fanourakis#027.0`) cite la ventilation de nuit,
+   pas le chauffage. Le tout reste à l'intérieur des limites de `safety.py`.
 3. `vision_rules.py:277` : remplacer la condition HR 40–70 % par 60–80 % (`2026-fanourakis#027.0`)
    et prendre les seuils dans `pathogenes.yaml`.
 4. `regles.yaml` : plancher `hr_min_abaissement: 60` sous lequel l'abaissement mildiou ne descend
@@ -479,17 +500,25 @@ solution apportée de la solution drainée ou de la zone racinaire.
 **Littérature.**
 - Solution apportée, climat méditerranéen : 2,80 / 2,50 / 2,40 / 2,40 / 2,30 dS/m du stade I
   (départ) au stade V (> 10 grappes), pH 5,6 (Table 10, `2021-nikolaou#027.0`). L'EC **décroît**.
-- Europe du Nord : 2,60 (A) et 1,6 (B), systèmes A et B non définis dans l'extrait
-  (`2021-nikolaou#026.0`).
-- Drainage en boucle fermée à 3 ± 0,8 dS/m (`2021-nikolaou#002.1`), citation de Neto et al.
+- Europe du Nord : 2,60 en système ouvert (A) et 1,6 en système fermé (B) (Table 9,
+  `2021-nikolaou#026.0` ; note de la table lue sur le PDF, p. 14).
+- EC du drainage tenue à 3 ± 0,8 dS/m par un asservissement de l'irrigation
+  (`2021-nikolaou#002.1`), citation de Neto et al.
 - Formule 4 (Floride), stades A à E : EC 0,8 / 1,0 / 1,4 / 1,6 / 2,0, pH 5,5 (`1990-hochmuth#033.2`) ⚠
   climat chaud ; l'auteur prévient que les programmes nordiques sont souvent excessifs.
 - Écart EC substrat − EC apportée à garder dans ± 1,0 dS/m (`1990-hochmuth#014.1`) ⚠. Eau
   d'appoint > 1,5 dS/m = mauvaise qualité (`1990-hochmuth#007.1`) ⚠. Ne pas piloter à l'EC seule
   (fiche `1990-hochmuth`, Limites).
 - La solution apportée n'est qu'un moyen ; la cible est la zone racinaire, estimée via le drainage
-  (`2018-savvas#025.0`, `2018-savvas#025.1`). La Table 3 (EC tomate par stade) n'a pas de corps
-  extrait : **n/r**.
+  (`2018-savvas#025.0`, `2018-savvas#025.1`).
+- Tomate, climat méditerranéen, stade végétatif / reproductif (`2018-savvas`, Table 3, p. 7 du PDF,
+  hors passages) : EC apportée 2,80 / 2,70 dS/m en système ouvert et 2,30 / 2,10 en système fermé ;
+  cible en zone racinaire 3,20 / 3,40. pH 5,60 apporté (système ouvert), 5,80–6,70 en zone racinaire.
+  Valeurs pour 1 mmol/L de NaCl dans l'eau d'irrigation.
+- En système fermé, l'EC cible de la solution envoyée aux plantes, après mélange au drainage
+  recyclé, est d'habitude proche de celle du système ouvert (`2018-savvas#029.0`). Les 2,30 / 2,10
+  seraient donc l'EC de la solution neuve avant mélange (*déduit* de `2018-savvas#029.1` : la table
+  ne le dit pas).
 - Limite d'EC de l'eau brute : 1,0 dS/m en drain ouvert, < 0,5 en système fermé
   (`2021-nikolaou#005.3`).
 
@@ -500,10 +529,17 @@ solution apportée de la solution drainée ou de la zone racinaire.
    casser `serre.yaml` ni les attendus.
 2. `SensorType.EC_DRAINAGE` (nouveau, facultatif) pour une sonde dans le bac de drainage.
    `rules.py` : si EC drainage > `ec_drainage.max`, alerte « lessiver ou augmenter la fraction
-   drainée » ; si |EC drainage − EC apport| > 1,0, alerte (`1990-hochmuth#014.1`).
+   drainée » ; si |EC drainage − EC apport| > 1,0, alerte (`1990-hochmuth#014.1`). En système
+   ouvert, les cibles de Savvas (Table 3) ont un écart zone racinaire − apport de 0,4 puis 0,7, dans
+   la limite. En système fermé, mesurer l'apport après mélange avec le drainage (*déduit*).
 3. Recirculation (NFT, DWC) : la cuve est un mélange apport-drainage (*déduit*) ; on y applique
-   `ec_apport` seule.
-4. pH tomate : [5.6, 6.2] plutôt que [5.8, 6.3] (`2021-nikolaou#027.0`, `2018-savvas#026.2`).
+   `ec_apport` seule. ⚠ Les EC plus basses données pour un système fermé, 2,30 / 2,10
+   (`2018-savvas`, Table 3) et 1,6 (`2021-nikolaou#026.0`), semblent être celles de la solution neuve,
+   pas du mélange (*déduit* de `2018-savvas#029.1`). Pour le mélange, Savvas donne une cible proche
+   du système ouvert (`2018-savvas#029.0`). À relire par Léonard.
+4. pH tomate : [5.6, 6.2] plutôt que [5.8, 6.3] (`2021-nikolaou#027.0`, `2018-savvas#026.2`). Le
+   5,6 est un pH de solution apportée (`2021-nikolaou#027.0`) ; en zone racinaire, Savvas donne
+   5,5–6,5 en général (`2018-savvas#026.2`) et 5,80–6,70 pour la tomate (Table 3).
 
 **Validation.** Tests de chargement (ancienne clé `ec` acceptée). Tests de `rules.py` sur
 `ec_drainage`. Le scénario `journee` reste vert sans modification de ses attendus.
@@ -523,7 +559,9 @@ Le simulateur sèche le sol à taux constant (`sim/model.py:103-106`).
   est consommée ; arrêt à la capacité du conteneur (`2018-savvas#038.0`). Ajouter 20 à 30 % de
   drainage au pilotage par rayonnement (`2018-savvas#036.0`).
 - Fraise : −1,0 kPa (coco), −1,5 kPa (écorce, sciure) ; plus sec, moins de rendement
-  (`2016-depardieu#007.0`) ; −1,2 / −1,5 en production (`2016-depardieu#007.1`). La teneur en eau
+  (`2016-depardieu#007.0`) ; en production, −1,0 (coco) / −1,8 (écorce, sciure) dans l'essai 2 ;
+  −1,2 / −1,5 dans l'essai 3, sur les engrais (`2016-depardieu#007.0`,
+  `2016-depardieu#007.1`). La teneur en eau
   volumique comme seuil : **n/r**.
 - Laine de roche : 5 à 6 arrosages par heure, jusqu'à 30 par jour en été méditerranéen ; petites
   doses fréquentes en perlite (`2021-nikolaou#004.1`, `2021-nikolaou#004.2`).
@@ -561,15 +599,18 @@ remplacement de fond n'a jamais été évalué, faute de `data/backgrounds/`
 classe « fond » ; le détecteur n'a qu'une classe `feuille` ([19](19-notebooks-analyse-datasets.md)).
 
 **Littérature.**
-- Écart labo → terrain : 99,34 % en domaine, 31,40 % sur des images de terrain
-  (`2016-mohanty#009.3`) ; la version segmentée n'est qu'à peine inférieure en domaine
+- Écart labo → terrain : 99,34 % en domaine (`2016-mohanty#009.0`), 31,40 % sur des images
+  trouvées en ligne (`2016-mohanty#009.3`) ; la version segmentée n'est qu'à peine inférieure en
+  domaine
   (`2016-mohanty#009.2`) : le fond n'explique pas tout.
 - Affiner sur des images de terrain : 39,87 → 70,53 % (InceptionResNetV2, PlantDoc recadré,
-  `1911.10317#024.0`). Le 70,53 est in-domain ⚠.
+  `1911.10317#024.0`). Le 70,53 est in-domain, et les deux chiffres n'ont pas le même test (100 %
+  puis 20 % du jeu recadré) : l'écart n'est pas un gain mesuré à test égal ⚠.
 - Classes de contrôle « fond » et « feuille saine » pour guider l'apprentissage
   (`2305.11533#017.0`) ; classe de fond apprise comme négative (`2021-fuentes#011.0`).
 - Masques SAM : Dice 88 %, sur un test in-domain à pseudo-labels (`2025-kwong#030.3`) ⚠. Aucun
-  tableau ne compare images segmentées et non segmentées (`2022-shoaib#019.0`) ⚠.
+  tableau ne compare images segmentées et non segmentées ; le texte affirme pourtant que les images
+  non segmentées font mieux (`2022-shoaib#019.0`) ⚠.
 - Adaptation de domaine non supervisée, PlantVillage → PlantDoc recadré, 27 classes : 30,78 %
   sans adaptation, 56,06 % avec MSUN (`2023-wu#030.0`) ; l'entropie seule apporte 4,4 points
   (51,65 → 56,06, `2023-wu#034.0`). Test transductif ⚠.
@@ -614,9 +655,11 @@ branche non poussée, à vérifier.
 - Le label smoothing rend le modèle sous-confiant ; mieux vaut entraîner sans, puis calibrer
   (App. D, chunk n/r) (`2106.07998`).
 - Hailo-8L INT8 sur Pi 5 : calibration de 128 à 1 024 échantillons, effet marginal
-  (ΔPearson 0,003, Table 8, chunk n/r) (`2026-juniar`) ⚠ autre tâche (signal sismique).
+  (ΔPearson 0,003 selon le texte, mais 0,6672 à 0,6743 dans la Table 8, soit 0,007 ; chunk n/r)
+  (`2026-juniar`) ⚠ autre tâche (signal sismique).
 - Une conversion vers un accélérateur peut dégrader la détection sans erreur visible : confiance
-  moyenne 0 % pour YOLOv3-tiny sur NCS2 (`2022-feng#027.0`, `2022-feng#017.0`).
+  moyenne 0 % pour YOLOv3-tiny sur NCS2 (`2022-feng#027.0`, `2022-feng#017.0`). Une seule vidéo sur
+  deux : sur l'autre, le NCS2 donne 61,5 % contre 54,1 % sur Jetson (Table 3).
 
 **Proposition.** Elle complète [18 V2](18-ameliorations-logicielles.md#8-modèles-et-données-vision-v) :
 1. `vision/eval/temperature.py` (à créer s'il n'existe pas) : un T par tête (`sante`, `classe`),
@@ -652,11 +695,13 @@ psychrométrie, mais pas les LED ni les parois.
 - Sortie des lampes (Table 4, chunk n/r) : LED 31 % PAR, 2 % NIR, 2,37 % FIR, 1,63 % convectif et
   63 % extraits par le refroidissement à l'eau ; HPS 36 % PAR, 22 % NIR, 32,5 % FIR, 9,5 % convectif
   (`2020-katzin`). Pour des LED passives, la chaleur est surtout convective et la lampe monte vers
-  55 °C en environ 30 min (`2020-katzin#012.0`) ; un état T_lamp avec capacité thermique
+  55 °C en environ 30 min, valeurs supposées par les auteurs (`2020-katzin#012.0`) ;
+  un état T_lamp avec capacité thermique
   (`2020-katzin#007.3`).
 - Coefficient d'échange couverture–air de 3,5 W m⁻² K⁻¹ dans l'essai (`2020-katzin#009`).
-- Erreurs de référence : RMSE T° 1,74–2,04 °C, HR 5,52–8,5 % (`2020-katzin#000.0`) ; RRMSE < 10 %
-  (`2020-katzin#018.0`) ; HR surestimée par une transpiration mal modélisée (`2020-katzin#018.2`).
+- Erreurs de référence : RMSE T° 1,74–2,04 °C, HR 5,52–8,5 % (`2020-katzin#000.0`) ; RRMSE < 10 %,
+  sauf l'HR du compartiment HPS, un peu au-dessus (`2020-katzin#018.0`) ;
+  HR surestimée par une transpiration mal modélisée (`2020-katzin#018.2`).
 - Sur 9 modèles avec éclairage, 6 font une chaleur proportionnelle à la puissance et 2 modèles LED
   l'ignorent (`2022-katzin#032.0`). Les modèles de commande restent simples (`2022-katzin#035.2`).
 - Code ouvert MATLAB : https://github.com/davkat1/GreenLight (`2020-katzin#016.0`), licence n/r.
@@ -692,9 +737,10 @@ sans calibration (`2022-katzin`) ; le temps de simulation des scénarios augment
 - LightGBM : MAE 0,280 / 0,310 / 0,311 °C et RMSE 0,638 / 0,703 / 0,728 °C à +5 / +10 / +15 min
   (Table 4, `2025-cebolla-alemany#032.0`, `2025-cebolla-alemany#032.1`) ; entraînement 8,0 s + 1,0 s
   (`2025-cebolla-alemany#012.0`). Pas de baseline de persistance ni de réseau récurrent ⚠.
-- Pires erreurs autour de la consigne, aux commutations du ventilateur
-  (`2025-cebolla-alemany#013.1`) ; l'état des actionneurs (minutes depuis le dernier on/off) est
-  une entrée explicite (`2025-cebolla-alemany#005.2`).
+- Pires erreurs en milieu de journée, pic vers 14 h (`2025-cebolla-alemany#013.1`), et près de la
+  consigne de 26 °C, aux commutations du ventilateur (`2025-cebolla-alemany#013.0`,
+  `2025-cebolla-alemany#015.4`) ; l'état des actionneurs (minutes depuis le dernier on/off) est
+  une entrée explicite (`2025-cebolla-alemany#005.3`).
 - GRU, 25 min : RMSE 0,5857 °C, R² 0,9848 (Oh 2022, `2025-yu#053.0`) ; deep learning, RMSE
   typique 0,3 à 1,3 °C (`2025-yu#025.0`). Chiffres non comparables entre études (fiche `2025-yu`).
 
@@ -702,7 +748,7 @@ sans calibration (`2022-katzin`) ; le temps de simulation des scénarios augment
 1. `forecast.py` : option `--modele persistance|lgbm|gru`. Persistance = dernière valeur (et
    persistance saisonnière à 24 h pour +6 h, *déduit*). LightGBM sur des features construites :
    lags de 10 à 60 min, moyennes glissantes 30/60/120 min, écart intérieur-extérieur, minutes depuis
-   le dernier changement de chaque actionneur (`2025-cebolla-alemany#005.2`).
+   le dernier changement de chaque actionneur (`2025-cebolla-alemany#005.3`).
 2. `forecast.py evaluate` : découpage temporel (bloc de test contigu final), MAE et RMSE par
    variable et par horizon, et skill score = 1 − RMSE / RMSE_persistance.
 3. Horizon court (+10 min) pour la commande, en plus de +1 h et +6 h.
@@ -726,17 +772,18 @@ quel que soit le stade (`rules.py:253-309`). `co2_max: 1200` pour la tomate (`re
   (`2020-hemming#024.1`) ; référence 33,0 MJ/kg et 27,4 L/kg, meilleure équipe 12,9 MJ/kg et
   25,0 L/kg (Table 2, `2020-hemming#135.0`) ⚠ un site, sans répétition.
 - La lumière est le levier le plus fort ; pas de gain de lumière d'appoint sur plantes jeunes,
-  limitées par les puits ; rentable sur plante adulte ; lampes pas en été (`2020-hemming#030.2`,
+  supposées limitées par les puits (hypothèse du modèle, pas une mesure) ; rentable
+  sur plante adulte ; lampes pas en été (`2020-hemming#030.2`,
   `2020-hemming#030.3`, `2020-hemming#027.0`).
 - CO₂ réalisé 600–900 ppm en milieu de saison ; les équipes étaient près de l'optimum, et en été le
   CO₂ fuit par les ouvrants (`2020-hemming#012.0`, `2020-hemming#025.2`, `2020-hemming#029.4`).
 - Aucune équipe n'atteint l'autonomie complète : toutes gardent un humain dans la décision
-  (`2020-hemming#032.0`) ; architecture à trois niveaux, stratégique, tactique, opérationnel
-  (`2020-hemming#031.3`).
+  (`2020-hemming#032.0`) ; architecture à trois niveaux, stratégique, tactique, opérationnel,
+  chez une équipe (`2020-hemming#031.3`).
 - AGC 2018 (concombre) : profit net de 24,78 €/m² pour la gagnante contre 21,18 pour la référence
-  (Table 1, `2019-hemming#065.0`) ; aucune corrélation entre le nombre de capteurs ajoutés et le
-  résultat (§4.3, chunk n/r) ; une panne de liaison et une irrigation presque nulle pendant
-  plusieurs jours ont ruiné une équipe (§3, chunk n/r).
+  (Table 2, `2019-hemming#064.0`) ; aucune corrélation entre le nombre de capteurs ajoutés et le
+  résultat (§4.3, chunk n/r) ; une panne de liaison et une irrigation très basse pendant
+  plusieurs jours ont causé à une équipe un creux de récolte jamais rattrapé (`2019-hemming#013.0`).
 
 **Proposition.**
 1. `backend/` : table `recolte` (date, plante, masse) saisie dans l'UI, et indicateurs MJ, kWh, L et
@@ -768,8 +815,9 @@ pas de la littérature.
 **Littérature.**
 - Patron de plan vérifiable : DAG et contrats avec préconditions, contraintes, critères de succès
   et preuves jointes (`2601.08308`, chunk n/r).
-- Sans fine-tuning, les LLM de 7 à 13 B ne distinguent presque pas les actions sûres des actions
-  dangereuses (Table 1, chunk n/r) ; demander confirmation même si l'utilisateur le demande (§B.2)
+- Sans fine-tuning, les LLM de 7 à 13 B distinguent mal les actions sûres des actions dangereuses :
+  F1 de 61,0 au mieux (Llama-3-8B-Instruct) contre 51,3 au hasard, les autres à 54,8 ou moins
+  (Table 1, chunk n/r) ; demander confirmation même si l'utilisateur le demande (§B.2)
   (`2401.10019`).
 - Un LLM d'explication sur un contrôleur à règles a halluciné une condition absente de l'algorithme
   (`2405.14411`, chunk n/r).
@@ -800,42 +848,42 @@ diffèrent). Une valeur sourcée n'est pas un optimum validé : voir la nature d
 
 | Grandeur | Valeur actuelle | Valeur sourcée | Écart | Action |
 |---|---|---|---|---|
-| T° jour | 20–25 (semis), 20–26 (croissance), 21–27 (floraison, fructification) °C | 17–27 °C (`2018-shamshiri#003.0`) ; jour 21–29,5 (Jones 2013, `2018-shamshiri#003.2`) ; 24–27 (`2020-moin-eddin-rezvani#009.2`) | dans les plages | garder ; plafond d'alerte entre 30 et 35 °C (`2018-shamshiri#003.1`) |
-| T° nuit | 18–20 (semis), 16–18 (croissance), 16–19 °C | nuit 18,5–21 (`2018-shamshiri#003.2`) ; chute des fleurs sous 12,7 (`2018-shamshiri#009.0`) ; semis : nuit min 18 (`2018-shamshiri#003.2`) | 2 à 2,5 °C sous Jones en croissance et floraison | tester une nuit à 17–19 en floraison (*déduit*) ; plancher d'alerte 14 °C |
+| T° jour | 20–25 (semis), 20–26 (croissance), 21–27 (floraison, fructification) °C | 17–27 °C, cultures de saison chaude sous serre en général (`2018-shamshiri#003.0`) ; jour 21–29,5 (Jones 2013, `2018-shamshiri#003.2`) ; 24–27 (`2020-moin-eddin-rezvani#009.2`) | dans les plages | garder ; plafond d'alerte entre 30 et 35 °C (`2018-shamshiri#003.1`) |
+| T° nuit | 18–20 (semis), 16–18 (croissance), 16–19 °C | nuit 18,5–21 (`2018-shamshiri#003.2`) ; chute des fleurs sous 12,7 (`2018-shamshiri#009.2`) ; semis : nuit min 18, ou T° d'air 16–18,5 pour la plantule selon Jones (`2018-shamshiri#003.2`) | 2 à 2,5 °C sous Jones en croissance et floraison | tester une nuit à 17–19 en floraison (*déduit*) ; plancher d'alerte 14 °C |
 | HR | 65–80 (semis), 60–75 (croissance), 55–70 % | 50–70 %, pollinisation meilleure vers 60 (`2018-shamshiri#005.0`) ; 60–75 en gestion phytosanitaire (`2026-fanourakis#013.2`) ; < 80 contre Botrytis (`2026-fanourakis#036.0`) | +5 à +10 points au semis et en croissance | plafonner à 70–75, garder 80 au semis seulement avec le risque Botrytis actif ([L7](#l7--botrytis-et-oïdium-p1)) |
-| VPD | absent | 0,5–1,2 kPa (`2018-shamshiri#006.0`) ⚠ ; 0,6–1,0 (`2026-fanourakis#035.0`) ; 1–2 à midi en été (`2017-zhang#009.2`) | absent | ajouter [0.5, 1.2] ([L4](#l4--consignes-vpd-p0)) |
-| DLI | 12 (semis), 20 (croissance), 25 mol/m²/j | n/r (`2018-shamshiri#003.1` : non traité ; `2020-hemming` : n/r) | non sourcé | garder, marquer « non sourcé » ; pas de complément sur plante jeune ([L15](#l15--leçons-de-lautonomous-greenhouse-challenge-p2)) |
-| CO₂ | `co2_max` 1200 ppm (croissance) | 600–900 réalisé, gain négligeable au-delà (`2020-hemming#012.0`, `2020-hemming#025.2`) ⚠ ; 700–900 pression parasitaire minimale (`2026-fanourakis#035.0`) | plafond haut sans intérêt démontré | 900 ppm (*déduit*) |
-| pH | 5,8–6,3 | 5,6 (`2021-nikolaou#027.0`) ; 5,5–6,5 zone racinaire (`2018-savvas#026.2`) ; 5,5 (`1990-hochmuth#033.2`) ⚠ | +0,2 sur la cible des tables | [5.6, 6.2] ([L9](#l9--ec-de-la-tomate--apport-et-drainage-p0)) |
-| EC apportée | `ec` 2,0–3,0 (croissance), 2,5–3,5 (floraison, fructification) | 2,80 → 2,30, décroissante par stade (`2021-nikolaou#027.0`) ; 2,6 / 1,6 en Europe du Nord (`2021-nikolaou#026.0`) ; 0,8 → 2,0 en Floride (`1990-hochmuth#033.2`) ⚠ | borne 3,5 sans support pour la solution ; tendance inverse | `ec_apport` 2,8 → 2,3 ([L9](#l9--ec-de-la-tomate--apport-et-drainage-p0)) |
-| EC drainage | absent | 3 ± 0,8 (`2021-nikolaou#002.1`) ; écart drainage − apport ≤ ± 1,0 (`1990-hochmuth#014.1`) ⚠ | absent | `ec_drainage` [2.2, 3.8] et sonde facultative |
+| VPD | absent | 0,5–1,2 kPa (`2018-shamshiri#006.0`) ⚠ ; 0,6–1,0 (`2026-fanourakis#035.1`) ; 1–2 à midi en été (`2017-zhang#009.2`) | absent | ajouter [0.5, 1.2] ([L4](#l4--consignes-vpd-p0)) |
+| DLI | 12 (semis), 20 (croissance), 25 mol/m²/j | n/r (`2018-shamshiri#003.1` : pas de DLI, seulement un rayonnement global minimal de 2,34 kWh/m²/j et 500–550 h de jour en trois mois ; `2020-hemming` : n/r) | non sourcé | garder, marquer « non sourcé » ; pas de complément sur plante jeune ([L15](#l15--leçons-de-lautonomous-greenhouse-challenge-p2)) |
+| CO₂ | `co2_max` 1200 ppm (croissance) | 600–900 réalisé, gain négligeable au-delà (`2020-hemming#012.0`, `2020-hemming#025.2`) ⚠ ; 700–900 pression parasitaire minimale (`2026-fanourakis#035.2`) | plafond haut sans intérêt démontré | 900 ppm (*déduit*) |
+| pH | 5,8–6,3 | 5,6 apporté (`2021-nikolaou#027.0` ; `2018-savvas`, Table 3) ; zone racinaire 5,5–6,5 (`2018-savvas#026.2`), 5,80–6,70 pour la tomate (`2018-savvas`, Table 3) ; 5,5 (`1990-hochmuth#033.2`) ⚠ | +0,2 sur la cible des tables | [5.6, 6.2] ([L9](#l9--ec-de-la-tomate--apport-et-drainage-p0)) |
+| EC apportée | `ec` 2,0–3,0 (croissance), 2,5–3,5 (floraison, fructification) | 2,80 → 2,30, décroissante par stade (`2021-nikolaou#027.0`) ; 2,80 / 2,70 en système ouvert, 2,30 / 2,10 en système fermé (sans doute la solution neuve avant mélange, *déduit*), végétatif / reproductif (`2018-savvas`, Table 3) ; 2,6 (ouvert) / 1,6 (fermé) en Europe du Nord (`2021-nikolaou#026.0`) ; 0,8 → 2,0 en Floride (`1990-hochmuth#033.2`) ⚠ | borne 3,5 sans support pour la solution ; tendance inverse | `ec_apport` 2,8 → 2,3 ; en recirculation, appliquer à la cuve mélangée, à relire par Léonard ([L9](#l9--ec-de-la-tomate--apport-et-drainage-p0)) |
+| EC drainage | absent | 3 ± 0,8 (`2021-nikolaou#002.1`) ; zone racinaire 3,20 / 3,40 (`2018-savvas`, Table 3) ; écart drainage − apport ≤ ± 1,0 (`1990-hochmuth#014.1`) ⚠ | absent | `ec_drainage` [2.2, 3.8] et sonde facultative |
 | T° racines | absent | 27 / 25 / 23 en été, 15 sous-optimal (`2018-shamshiri#004.0`) ; < 25 contre Fusarium (`2026-fanourakis#027.1`) | absent | [22, 25] (*déduit*, [L3](#l3--t-de-la-solution-et-des-racines-p1)) |
 
 ### 11.2 Laitue (`laitue-hydro`)
 
 | Grandeur | Valeur actuelle | Valeur sourcée | Écart | Action |
 |---|---|---|---|---|
-| T° jour | 16–22 °C | 20–24 (revue citée, `2020-miller#006.1`) ; 20 ± 1 non testé (`2021-hosseini#003.0`) ; 23, consigne qui induit le tipburn (`2023-ertle#013.0`) ⚠ | 2 à 4 °C plus frais que la revue citée | n/r solide ; tester 18–22 (*déduit*) |
-| T° nuit | 12–16 °C | 16 ± 2 non testé (`2021-hosseini#003.0`) ; 19 (`2023-ertle#013.0`) ⚠ ; 12,6 mesuré, « bien en dessous de l'optimal » (`2020-miller#003.0`) ⚠ | aucune source d'optimum | garder |
-| HR | 50–70 % | 50–60 non testé (`2021-hosseini#003.0`) ; 75 consigne, mesuré 73–83 (`2023-ertle#013.0`) ⚠ ; HR élevée → Botrytis, mildiou (`2013-brechner#019`) ⚠ | aucune source d'optimum | garder |
+| T° jour | 16–22 °C | 20–24 (cité de Brechner et de Gent, `2020-miller#006.1`) ; 24, consigne Cornell, avec 17 mol/m²/j et 1500 ppm de CO₂ (`2013-brechner#037.0`) ⚠ ; 20 ± 1 non testé (`2021-hosseini#003.0`) ; 23, consigne qui induit le tipburn (`2023-ertle#013.0`) ⚠ | 2 à 4 °C plus frais que la plage citée par Miller ; 2 à 8 °C sous la consigne Cornell | aucun optimum mesuré ; tester 18–22 (*déduit*) ; à relire par Léonard |
+| T° nuit | 12–16 °C | 19, consigne Cornell (`2013-brechner#037.0`) ⚠ ; 16 ± 2 non testé (`2021-hosseini#003.0`) ; 19 (`2023-ertle#013.0`) ⚠ ; 12,6 mesuré (`2020-miller#003.0`) ⚠, avec une moyenne journalière de 12,2–15,2 « bien en dessous » de l'optimal (`2020-miller#006.1`) | 3 à 7 °C sous la consigne Cornell ; aucun optimum mesuré | garder ; à relire par Léonard |
+| HR | 50–70 % | 50–70, consigne Cornell (`2013-brechner#037.0`) ⚠ ; 50–60 non testé (`2021-hosseini#003.0`) ; 75 consigne, mesuré 73–83 (`2023-ertle#013.0`) ⚠ ; HR élevée → Botrytis, mildiou (`2013-brechner#034.0`) ⚠ | identique à la consigne Cornell | garder |
 | VPD | absent | 0,87 consigne, mesuré 0,50–0,75 (`2023-ertle#013.0`) ⚠ | absent | [0.5, 0.9] provisoire ([L4](#l4--consignes-vpd-p0)) |
-| DLI | 14 mol/m²/j | 12–15 (`2020-miller#001.0`) ; tipburn > 13 (24 h) ou > 15 (16 h) (`2023-ertle#000.2`) ⚠ cité ; 17 avec flux d'air, 12 sans (`2013-brechner#011`, `2013-brechner#012`) ⚠ | à la limite du seuil de tipburn | `dli_cible` 12–14, `dli_max` 13 sans brassage ([L1](#l1--laitue--stades-par-âge-programme-dec-et-plafond-de-dli-p0)) |
-| CO₂ | absent | 1000–1500 en serre fermée (`2013-brechner#020`) ⚠ ; 1000 (`2023-ertle#003.0`) | absent, pas d'actionneur | aucune |
-| pH | 5,6–6,2 | 5,8, plage 5,6–6,0 (`2013-brechner#023`) ⚠ ; 5,6–6,0 en hydroponie (`1990-hochmuth#002.0`) ⚠ ; 6,0 ± 0,5 (`2023-ertle#002.3`) | borne haute +0,2 | [5.6, 6.0] |
-| EC apportée | 1,0–1,6 (un seul stade) | 0,9, plage 0,9–1,5 (`2021-hosseini#010.0`) ; 0,25 → 2,0 par âge (`2020-miller#003.1`, `2020-miller#006.0`) ⚠ | pas de programme par âge ; borne basse trop haute avant J30 | programme par stade ([L1](#l1--laitue--stades-par-âge-programme-dec-et-plafond-de-dli-p0)) |
+| DLI | 14 mol/m²/j | 12–15 (`2020-miller#001.0`) ; tipburn > 13 (24 h) ou > 15 (16 h) (`2023-ertle#000.2`) ⚠ cité ; 17 avec flux d'air (`2013-brechner#023.1`), 12 sans (cultivar Ostinata seul, `2013-brechner#027.0`) ⚠ | à la limite du seuil de tipburn | `dli_cible` 12–14, `dli_max` 13 sans brassage (12 chez Brechner pour un cultivar ; à relire par Léonard) ([L1](#l1--laitue--stades-par-âge-programme-dec-et-plafond-de-dli-p0)) |
+| CO₂ | absent | 1000–1500 accélère la croissance (`2013-brechner#034.1`) ; consigne 1500 si lumière, ambiant sinon (`2013-brechner#037.0`) ⚠ ; 1000 (`2023-ertle#003.0`) | absent, pas d'actionneur | aucune |
+| pH | 5,6–6,2 | 5,8, plage 5,6–6,0 (`2013-brechner#034.3`, `2013-brechner#037.0`) ⚠ ; 5,6–6,0 en hydroponie (`1990-hochmuth#002.0`) ⚠ ; 6,0 ± 0,5 (`2023-ertle#002.3`) | borne haute +0,2 | [5.6, 6.0] |
+| EC apportée | 1,0–1,6 (un seul stade) | 0,9, plage 0,9–1,5 (`2021-hosseini#010.0`) ; 0,25 → 2,0 par âge (`2020-miller#003.1`, `2020-miller#006.0`) ⚠ ; 1,2 en bassin (`2013-brechner#020.0`) ⚠ ; 2,0 ± 0,2, essai qui induit le tipburn (`2023-ertle#002.3`) ⚠ | pas de programme par âge ; borne basse trop haute avant J30 | programme par stade ([L1](#l1--laitue--stades-par-âge-programme-dec-et-plafond-de-dli-p0)) |
 | EC drainage | absent | n/r | sans objet en NFT et DWC (*déduit*) | aucune |
-| T° racines | absent | 18,8 (consigne 20) avec éclairage d'appoint, contre 13,2 (`2020-miller#004.3`, `2020-miller#009.0`) | absent | [18, 22] (*déduit*, [L3](#l3--t-de-la-solution-et-des-racines-p1)) |
+| T° racines | absent | 18,8 (consigne 20) avec éclairage d'appoint, contre 13,2 (`2020-miller#004.3`, `2020-miller#009.0`) ; consigne Cornell 24–25, refroidir à 26 (`2013-brechner#037.0`) ⚠ | absent ; consignes différentes, non comparées entre elles | [18, 22] (*déduit*, [L3](#l3--t-de-la-solution-et-des-racines-p1)), à relire par Léonard |
 
 ### 11.3 Basilic (`basilic-standard`)
 
 | Grandeur | Valeur actuelle | Valeur sourcée | Écart | Action |
 |---|---|---|---|---|
-| T° jour | 20–27 °C | 18–21 (`2022-johnnys#008.0`) ⚠ commercial ; T° moyenne optimale 32,6–35,5 pour la masse fraîche (`2023-walters#000.1`) ; 21 ± 1 en moyenne (`2018-walters#002.2`) | sources contradictoires | garder ; T° moyenne selon le DLI à tester (`2023-walters`) |
-| T° nuit | 16–20 °C | n/r ; T° de base 10,9–12,1 (`2023-walters#001.3`, valeurs citées) | non sourcé | plancher d'alerte 12 °C (*déduit*) |
-| HR | 50–70 % | n/r (toutes les fiches basilic) | non sourcé | garder, marquer « non sourcé » |
+| T° jour | 20–27 °C | 18–21 (`2022-johnnys#008.0`) ⚠ commercial ; T° moyenne optimale 32,6–35,5 pour la masse fraîche (`2023-walters#000.1`) ; 21 ± 1 en moyenne (`2018-walters#002.2`) ; 20 ± 1 non testé (`2021-hosseini#003.0`) | sources contradictoires | garder ; T° moyenne selon le DLI à tester (`2023-walters`) |
+| T° nuit | 16–20 °C | 16 ± 2 non testé (`2021-hosseini#003.0`, laitue et basilic dans le même essai, `2021-hosseini#005.0`) ; T° de base 10,9–12,1 (`2023-walters#001.3`, valeurs citées) | consigne d'essai seulement, aucun optimum | plancher d'alerte 12 °C (*déduit*) |
+| HR | 50–70 % | 50–60 non testé (`2021-hosseini#003.0`) ; n/r dans les autres fiches basilic | consigne d'essai seulement, aucun optimum | garder ; marquage « non sourcé » à relire par Léonard |
 | VPD | absent | n/r | — | aucune |
 | DLI | 15 mol/m²/j | optimum 11,8–13,2 pour la masse fraîche (`2023-walters#011.3`) ; > 10 pour une bonne qualité (`2018-walters#006.3`) ; 15 donne ×2,4 de masse fraîche par rapport à 7 (`2018-walters#014.1`) ; ≥ 12 (`2022-johnnys#008.0`) ⚠ | cible au-dessus de l'optimum de Walters 2023 | 12–15 ; alerte sous 10 |
-| CO₂ | absent | n/r | — | aucune |
+| CO₂ | absent | 450 ppm non testé (`2021-hosseini#003.0`) | absent, pas d'actionneur | aucune |
 | pH | 5,8–6,5 | 6,0 (`2018-walters#002.3`) ; 5,8–6,2 (`2022-johnnys#008.0`) ⚠ | borne haute +0,3 | [5.8, 6.2] |
 | EC apportée | 1,0–1,6 | 1,2, plage 0,9–1,5 (`2021-hosseini#010.0`) ; pas d'effet de 0,5 à 4,0 (`2018-walters#000.0`) ; 1,0–1,4 (`2022-johnnys#008.0`) ⚠ | recouvre | garder |
 | EC drainage | absent | n/r | sans objet en NFT (*déduit*) | aucune |
@@ -852,18 +900,21 @@ diffèrent). Une valeur sourcée n'est pas un optimum validé : voir la nature d
 | DLI | absent | 17–20 en serre (`2026-garcia#001.0`) ⚠ | recette absente | 17 |
 | CO₂ | absent | n/r | — | aucune |
 | pH | absent | 5,5 (`2020-preciado-rangel#011.0`) ; 5,0–6,6 observé, non optimum (`2016-depardieu#007.1`) | recette absente | [5.5, 6.2] (*déduit* pour la borne haute) |
-| EC apportée | absent | 1,0–1,5 (`2016-depardieu#016.1`) ; 0,6 à la reprise, 1,2 en floraison (`2016-depardieu#007.0`) ; ≤ 1, prudence au-delà de 1,2 (`2026-garcia#000.0`) ⚠ | conflit entre sources | [1.0, 1.5], conflit à arbitrer par l'utilisateur |
+| EC apportée | absent | 1,0–1,5 (`2016-depardieu#016.1`) ; 0,6 à la reprise (`2016-depardieu#007.0`), 1,2 en floraison (`2016-depardieu#007.1`) ; ≤ 1, prudence au-delà de 1,2 (`2026-garcia#000.0`) ⚠ | conflit entre sources | [1.0, 1.5], conflit à arbitrer par l'utilisateur |
 | EC drainage | absent | n/r ; fraction drainée ~20 % (`2016-depardieu#007.1`), 20–30 % (`2026-garcia#000.0`) ⚠ | — | suivre la fraction drainée ([L10](#l10--irrigation-en-tension-ou-en-fraction-deau-disponible-p1)) |
 | T° racines | absent | n/r | — | aucune |
 
 ## 12. Limites de ce document
 
 - Les fiches sont des lectures critiques d'un LLM vérifiées par `bin/pdb verify`. Plusieurs
-  tableaux d'articles n'ont pas de corps extrait (Shamshiri Tables 1, 2, 4 ; Savvas Table 3 ;
-  workbook CEAC). Une valeur **n/r** ici peut exister dans le PDF : à relire avant de conclure.
+  tableaux d'articles n'ont pas de corps extrait (Shamshiri Tables 1, 2, 4 ;
+  workbook CEAC). Une valeur **n/r** ici peut exister dans le PDF : à relire avant de conclure. C'était
+  le cas de Savvas Table 3, de l'Éq. 2 de Liu 2022 et des consignes de Brechner §3.3, ajoutées le
+  01/01/2027.
 - Les consignes de culture de la base couvrent bien la tomate, moyennement la laitue et le
   basilic, mal la fraise. Le risque maladie est sourcé pour la tomate et le concombre seulement.
-- Aucune fiche ne donne d'optimum de T° jour/nuit séparé pour le basilic, ni de photopériode, de
+- Aucune fiche ne donne d'optimum de T° jour/nuit séparé pour le basilic (Hosseini : 20 / 16 °C,
+  consigne d'essai non testée), ni de photopériode, de
   CO₂ ou de T° racines pour la fraise, ni de durée d'humectation pour le mildiou de la tomate :
   ce sont des gaps de la base (voir `bases/serre/gaps.md`) et des candidats pour `/paper-discover`.
 - `vision/eval/temperature.py` et `decision_search.py` sont donnés comme existants par la demande
@@ -939,7 +990,7 @@ Troisième lot :
 
 | # | Fait | Reste à faire |
 |---|---|---|
-| L5 | `edge/controller/pathogenes.yaml` (+ `pathogenes.py`) : paramètres de mildiou par espèce, chacun avec ses sources et sa force. `concombre` reprend `2022-liu#004.0` (LWD ≥ 2 h, 5–30 °C, 40 h·°C, incubation de 0,015 h⁻¹ à 20 °C). Toute autre espèce, tomate comprise, garde les 10 h à 10–25 °C de `serre.yaml`, marqués `non_source`. `risk.py` : T° prise **pendant** l'humectation, degrés-heures, machine à états `infection → incubation → symptomes_attendus` dans `ZoneState.infections`, date des symptômes dans l'explication et les preuves, alerte info tant qu'une incubation court par temps sec. `maladie.mildiou.ventilation` passe en v3 (hystérésis et épisodes de [18 C5](18-ameliorations-logicielles.md) gardés). Les infections survivent à un redémarrage du contrôleur (`etat.json`). Préavis `prevision.maladie.preavis` (niveau 2) : le même critère appliqué à l'humectation projetée à +6 h | taux d'incubation à d'autres T° (seul 20 °C est sourcé) ; durée d'humectation pour la tomate (n/r) ; préavis au-delà de +6 h (L14) |
+| L5 | `edge/controller/pathogenes.yaml` (+ `pathogenes.py`) : paramètres de mildiou par espèce, chacun avec ses sources et sa force. `concombre` reprend `2022-liu#004.0` (LWD ≥ 2 h, 5–30 °C, 40 h·°C, incubation de 0,015 h⁻¹ à 20 °C). Toute autre espèce, tomate comprise, garde les 10 h à 10–25 °C de `serre.yaml`, marqués `non_source`. `risk.py` : T° prise **pendant** l'humectation, degrés-heures, machine à états `infection → incubation → symptomes_attendus` dans `ZoneState.infections`, date des symptômes dans l'explication et les preuves, alerte info tant qu'une incubation court par temps sec. `maladie.mildiou.ventilation` passe en v3 (hystérésis et épisodes de [18 C5](18-ameliorations-logicielles.md) gardés). Les infections survivent à un redémarrage du contrôleur (`etat.json`). Préavis `prevision.maladie.preavis` (niveau 2) : le même critère appliqué à l'humectation projetée à +6 h | taux d'incubation à d'autres T° : l'Éq. 2 de Liu 2022 (p. 3) les donne, sans plage de validité ([L5](#l5--mildiou--infection-incubation-et-préavis-p0)), le fichier ne reprend que le point à 20 °C, à relire par Léonard ; durée d'humectation pour la tomate (n/r) ; préavis au-delà de +6 h (L14) |
 | L7 | `maladie.botrytis.chauffage_ventilation` : de nuit, T° moyenne sur 1 h dans 15–22 °C avec HR > 90 % **et** VPD < 0,5 kPa → alerte ; dans les 2 h avant le jour, chauffage et ventilation de 15 min, une fois par `risque.periode_s`. Hystérésis et fermeture différée de l'alerte comme pour le mildiou. L'oïdium (vision) lit ses seuils dans `pathogenes.yaml` et cite l'amplitude d'HR sur 24 h. Scénario `botrytis_nuit` | proxy de condensation sur la paroi (T° de paroi, L13) ; durée d'humectation de Botrytis (n/r) |
 
 Écarts à la proposition, et pourquoi :
