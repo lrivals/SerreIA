@@ -18,8 +18,9 @@ nor in the history, so no rule uses it. The next reading confirms it when it sta
 noted in `sauts`, for the alert of `safety.watch_zone`.
 """
 
+from bisect import bisect_left
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Literal
@@ -38,6 +39,53 @@ JUMP_PERIOD_S = 30.0  # `saut_max` is given for readings this far apart
 HISTORY = timedelta(hours=26)  # forecast window (24 h) + margin
 VISION_HISTORY = timedelta(hours=48)
 Key = tuple[str, str | None]  # (sensor type, emplacement)
+
+
+class Series:
+    """History of one measure: (ts, value) points in the order they came.
+
+    Only what the history needs (append, drop the oldest, read from either end), so that the
+    three lists cannot get out of step. A late reading is not in time order: `_floor[i]` is the
+    oldest ts from the point i on, sorted whatever the order of arrival, so `since` finds its
+    start by bisection instead of reading the window at every call."""
+
+    __slots__ = ("_ts", "_values", "_floor")
+
+    def __init__(self):
+        self._ts: list[datetime] = []
+        self._values: list[float] = []
+        self._floor: list[datetime] = []
+
+    def append(self, point: tuple[datetime, float]) -> None:
+        ts, value = point
+        i = len(self._floor)
+        while i and self._floor[i - 1] > ts:  # late: only the points stamped after it
+            i -= 1
+            self._floor[i] = ts
+        self._floor.append(ts)
+        self._ts.append(ts)
+        self._values.append(value)
+
+    def popleft(self) -> None:
+        del self._ts[0], self._values[0], self._floor[0]
+
+    def __len__(self) -> int:
+        return len(self._ts)
+
+    def __getitem__(self, i: int) -> tuple[datetime, float]:
+        return self._ts[i], self._values[i]
+
+    def __iter__(self) -> Iterator[tuple[datetime, float]]:
+        return zip(self._ts, self._values, strict=True)
+
+    def __reversed__(self) -> Iterator[tuple[datetime, float]]:
+        return zip(reversed(self._ts), reversed(self._values), strict=True)
+
+    def since(self, now: datetime, window: timedelta) -> list[float]:
+        """Values after the last point older than `window`, latest first."""
+        out = self._values[bisect_left(self._floor, True, key=lambda t: now - t <= window) :]
+        out.reverse()
+        return out
 
 
 @dataclass
@@ -101,7 +149,7 @@ class Episode:
 class ZoneState:
     zone: str
     readings: dict[Key, SensorReading] = field(default_factory=dict)
-    history: dict[str, deque[tuple[datetime, float]]] = field(default_factory=dict)
+    history: dict[str, Series] = field(default_factory=dict)
     actuators: dict[str, ActuatorState] = field(default_factory=dict)
     pending: dict[str, Pending] = field(default_factory=dict)
     last_on: dict[str, datetime] = field(default_factory=dict)  # last "on" sent per actuator
@@ -170,7 +218,7 @@ class ZoneState:
         if r.qualite == "erreur":
             return
         self.accepted[(sensor, r.emplacement)] = (r.ts, r.valeur)
-        h = self.history.setdefault(sensor, deque())
+        h = self.history.setdefault(sensor, Series())
         h.append((r.ts, r.valeur))
         while h and r.ts - h[0][0] > HISTORY:
             h.popleft()
@@ -195,7 +243,7 @@ class ZoneState:
         if s.action == "off" and self.actuator_on(actuator):
             self.last_off[actuator] = s.ts
         self.actuators[actuator] = s
-        h = self.history.setdefault(f"etat_{actuator}", deque())  # forecast input
+        h = self.history.setdefault(f"etat_{actuator}", Series())  # forecast input
         if not h or s.ts >= h[-1][0]:  # a retained `etat/` replayed after a restart is in it
             h.append((s.ts, self.actuator_level(actuator)))
         while h and s.ts - h[0][0] > HISTORY:
@@ -236,14 +284,9 @@ class ZoneState:
         return sorted(e for s, e in self.readings if s == sensor and e is not None)
 
     def recent(self, sensor: str, now: datetime, window: timedelta) -> list[float]:
-        """Values of the last `window` (latest first); the history is in time order, so
-        only its end is read (this runs at every tick)."""
-        out = []
-        for t, v in reversed(self.history.get(sensor, ())):
-            if now - t > window:
-                break
-            out.append(v)
-        return out
+        """Values of the last `window` (latest first), from the last older reading on."""
+        h = self.history.get(sensor)
+        return h.since(now, window) if h else []
 
     def mean(self, sensor: str, now: datetime, window: timedelta) -> float | None:
         values = self.recent(sensor, now, window)

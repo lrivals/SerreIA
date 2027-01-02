@@ -13,7 +13,7 @@ Two files in the state directory (`python -m edge.controller --etat DIR`):
   one, never half of one.
 - `historique.db`: SQLite with the 26 h history of the series (`ZoneState.history`) and the
   48 h of vision results, appended at every snapshot and rotated (older rows deleted, the
-  file keeps its size). At the start it fills the in-memory deques again, which
+  file keeps its size). At the start it fills the in-memory series again, which
   `ZoneState.recent` reads as before: no SQL at every tick.
 
 At the start, the snapshot is read if it is less than `max_age` old (6 h by default,
@@ -30,14 +30,22 @@ import logging
 import os
 import sqlite3
 import tempfile
-from collections import deque
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from common.mqtt import ActuatorState, Decision, SensorReading, VisionResult
 
-from .state import HISTORY, VISION_HISTORY, Episode, Infection, Pending, Spell, ZoneState
+from .state import (
+    HISTORY,
+    VISION_HISTORY,
+    Episode,
+    Infection,
+    Pending,
+    Series,
+    Spell,
+    ZoneState,
+)
 
 log = logging.getLogger("controller.persist")
 
@@ -261,14 +269,14 @@ class History:
             self.db = None
 
     def load(self, state, now: datetime) -> None:
-        """Fill the deques of `state` with the rows still inside their window."""
+        """Fill the series of `state` with the rows still inside their window."""
         since = (now - HISTORY).timestamp()
         rows = self.db.execute(
             "SELECT zone, serie, ts, valeur FROM serie WHERE ts >= ? ORDER BY ts", (since,)
         )
         for zone, serie, ts, valeur in rows:
             t = datetime.fromtimestamp(ts, UTC)
-            state.zone(zone).history.setdefault(serie, deque()).append((t, valeur))
+            state.zone(zone).history.setdefault(serie, Series()).append((t, valeur))
             self.saved[(zone, serie)] = t
         since = (now - VISION_HISTORY).timestamp()
         rows = self.db.execute(

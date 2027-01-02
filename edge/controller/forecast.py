@@ -49,7 +49,7 @@ from common.mqtt import Actuator, PreuvePrevision, Preuves, SensorType
 
 from .context import Ctx
 from .decisions import AlertSpec, Order, Proposal, evidence, fmt, rule
-from .state import GreenhouseState, ZoneState
+from .state import GreenhouseState, Series, ZoneState
 from .vision_alerts import abnormal_score
 
 log = logging.getLogger(__name__)
@@ -360,7 +360,7 @@ def train(
 # --- runtime (onnxruntime, Pi) ------------------------------------------------------------
 
 
-def outdoor_history(state: GreenhouseState) -> deque | None:
+def outdoor_history(state: GreenhouseState) -> Series | None:
     """History of the outdoor probe: one serves every zone, whatever the zone of its node
     (the one that spoke last if there are several); None without a probe."""
     s = SensorType.TEMPERATURE_EXT
@@ -473,7 +473,7 @@ class Level2:
     predictions: dict[str, dict[tuple[str, str], float]] = field(default_factory=dict)
     due: dict[str, deque] = field(default_factory=dict)  # zone -> (due ts, grandeur, value)
     residuals: dict[tuple[str, str], Residuals] = field(default_factory=dict)
-    dehors: deque | None = None  # `outdoor_history`, set by the controller at every tick
+    dehors: Series | None = None  # `outdoor_history`, set by the controller at every tick
 
     def evaluate(self, ctx: Ctx) -> list[Proposal]:
         if self.forecaster is None:

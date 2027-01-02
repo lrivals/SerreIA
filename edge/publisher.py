@@ -5,6 +5,7 @@ import logging
 import os
 import re
 from collections.abc import Callable, Mapping
+from functools import lru_cache
 from typing import Protocol
 
 from common.mqtt import TOPIC_POLICY, encode, parse_topic, status_topic
@@ -96,6 +97,7 @@ class LoopbackBus:
                 handler(t, p)
 
 
+@lru_cache(maxsize=1024)  # a few patterns times the topics of a greenhouse
 def _matches(pattern: str, topic: str) -> bool:
     import paho.mqtt.client as mqtt
 
